@@ -115,7 +115,7 @@ export function renderBreedSelect(
     inp.oninput = () => (st.names[i] = inp.value.trim() || n);
   });
   const foot = h('div', 'foot', undefined, el);
-  h('span', 'small', L('Všichni tři králíci budou stejného plemene. Budeš je krmit a vážit 10 období.', 'All three rabbits will be the same breed. You will feed and weigh them over 10 periods.'), foot);
+  h('span', 'small', L(`Všichni tři králíci budou stejného plemene. Budeš je krmit a vážit ${CYCLES} období.`, `All three rabbits will be the same breed. You will feed and weigh them over ${CYCLES} periods.`), foot);
   const ok = h('button', 'primary', st.sel ? `${L('Vybrat', 'Choose')}: ${breedName(BREEDS[st.sel])}` : L('Vyber plemeno', 'Pick a breed'), foot);
   ok.disabled = !st.sel;
   ok.style.opacity = st.sel ? '1' : '0.5';

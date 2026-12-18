@@ -22,7 +22,7 @@ export const FEEDS: Record<FeedId, FeedDef> = {
   turbo: { grams: 100, equiv: 1.25, fiber: false, mutagen: 1 },
 };
 
-export const CYCLES = 10;
+export const CYCLES = 5;
 
 export interface LogRow {
   /** 0 = arrival weighing; k = end of interval k */

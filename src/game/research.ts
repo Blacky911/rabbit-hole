@@ -19,6 +19,7 @@ import {
 } from '../ui/raisingPanels';
 import { GARDEN_HALF, LAYOUT } from '../world/garden';
 import { HUTCH, HutchModel } from '../world/hutch';
+import { nailGame } from '../ui/nailgame';
 import { ball, box, cone, cyl, group, rng } from '../world/lowpoly';
 import type { Game, Interactable } from './game';
 import { CYCLES, FEEDS, Raising, type FeedId, type RabbitSim } from './raising';
@@ -59,7 +60,6 @@ export class Research {
   private logTab = { i: 0 };
   private breedState: { sel: BreedId | null; names: string[] } = { sel: null, names: [] };
   private rand = rng(99);
-  private hammerT = 0;
   /** true while a scripted sequence runs (no new interactions) */
   busy = false;
   onFinished: (() => void) | null = null;
@@ -129,6 +129,7 @@ export class Research {
   }
 
   private spawnSessionFood(): void {
+    this.g.gear.spawnScrap();
     for (const c of this.carrots) {
       c.avail = true;
       c.obj.visible = true;
@@ -215,7 +216,7 @@ export class Research {
       radius: 1.6,
       label: () => L('Nabrat granule (KKS)', 'Scoop pellets'),
       enabled: raisingOn,
-      act: () => this.take('pellets', 15, L('Plná odměrka granulí', 'Scoops of pellets')),
+      act: () => this.take('pellets', 30, L('Plná odměrka granulí', 'Scoops of pellets')),
     });
     I({
       x: HAYRACK.x,
@@ -223,7 +224,7 @@ export class Research {
       radius: 1.6,
       label: () => L('Vzít seno', 'Take hay'),
       enabled: raisingOn,
-      act: () => this.take('hay', 8, L('Seno', 'Hay')),
+      act: () => this.take('hay', 12, L('Seno', 'Hay')),
     });
     I({
       x: STRAW.x,
@@ -330,6 +331,27 @@ export class Research {
     this.g.player.pos.set(HUTCH.x + 1.0, 0, HUTCH.z + 2.2);
     this.g.player.yaw = Math.PI;
     this.g.refreshObjective();
+    this.hutch.setBuildProgress(0.05);
+    nailGame(this.g.hud, {
+      title: L('Stavba králíkárny', 'Building the hutch'),
+      nails: 10,
+      onHit: (d, n) => {
+        this.hutch.setBuildProgress(Math.max(0.05, d / n));
+        this.g.sfx('hammer');
+        this.g.player.swing = 0.5;
+        setTimeout(() => (this.g.player.swing = -1), 150);
+      },
+      onMiss: () => {
+        this.g.sfx('player_hurt', { volume: 0.4, pitch: 1.4 });
+        this.g.shake(0.15);
+      },
+      onDone: () => {
+        this.hutch.setBuildProgress(1);
+        this.building = 1;
+        this.busy = false;
+        this.afterBuild();
+      },
+    });
   }
 
   // ------------------------------------------------------------------ breed choice
@@ -533,7 +555,7 @@ export class Research {
     if (unweighed.length) blocking = L(`Nejdřív zvaž: ${unweighed.join(', ')}.`, `Weigh first: ${unweighed.join(', ')}.`);
     for (const r of R.rabbits) {
       if (R.fedGrams(r) === 0) warnings.push(L(`${r.name} nemá žádné krmivo!`, `${r.name} has no feed!`));
-      if (!r.watered) warnings.push(L(`${r.name} nemá vodu.`, `${r.name} has no water.`));
+      if (!r.watered && !this.g.gear.flags.autowater) warnings.push(L(`${r.name} nemá vodu.`, `${r.name} has no water.`));
       if (r.dirty >= 2) warnings.push(L(`${r.name} má špinavý box.`, `${r.name}'s box is dirty.`));
       const { weightRow, feedRow } = R.currentRows(r);
       if (weightRow.weightEntered === null) warnings.push(L(`Chybí zápis hmotnosti: ${r.name}.`, `Weight not logged: ${r.name}.`));
@@ -558,6 +580,7 @@ export class Research {
     this.busy = true;
     const before = R.accuracy();
     let reports: ReturnType<Raising['sleep']> = [];
+    if (this.g.gear.flags.autowater) for (const r of R.rabbits) r.watered = true;
     await this.g.fade(() => {
       reports = R.sleep();
       this.spawnSessionFood();
@@ -609,17 +632,6 @@ export class Research {
 
   // ------------------------------------------------------------------ per-frame
   update(dt: number): void {
-    if (this.building >= 0 && this.building < 1) {
-      this.building = Math.min(1, this.building + dt / 6);
-      this.hutch.setBuildProgress(this.building);
-      this.hammerT += dt * 2.2;
-      this.g.player.swing = this.hammerT % 1;
-      if (Math.floor(this.hammerT) !== Math.floor(this.hammerT - dt * 2.2)) this.g.sfx('hammer');
-      if (this.building >= 1) {
-        this.busy = false;
-        this.afterBuild();
-      }
-    }
     const R = this.raising;
     if (!R) return;
     R.rabbits.forEach((r, i) => {
@@ -735,7 +747,7 @@ export class Research {
     const list = [{ text: `${L('Zvážit', 'Weigh')} ${cnt((r) => r.weighedThisSession)}/${n}`, done: R.allWeighed() }];
     if (!R.finished) {
       list.push({ text: `${L('Nakrmit', 'Feed')} ${cnt((r) => R.fedGrams(r) > 0)}/${n}`, done: cnt((r) => R.fedGrams(r) > 0) === n });
-      list.push({ text: `${L('Napojit', 'Water')} ${cnt((r) => r.watered)}/${n}`, done: cnt((r) => r.watered) === n });
+      if (!this.g.gear.flags.autowater) list.push({ text: `${L('Napojit', 'Water')} ${cnt((r) => r.watered)}/${n}`, done: cnt((r) => r.watered) === n });
       const dirty = cnt((r) => r.dirty >= 2);
       if (dirty) list.push({ text: `${L('Vyčistit boxy', 'Clean boxes')} (${dirty})`, done: false });
     }

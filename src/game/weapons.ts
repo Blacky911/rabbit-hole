@@ -19,7 +19,7 @@ export type WoundType =
   | 'holeBig'
   | 'saw';
 
-export type WeaponId = 'stick' | 'rake' | 'hammer' | 'shovel' | 'pitchfork' | 'knife' | 'shears' | 'axe' | 'scythe' | 'pistol' | 'vz58' | 'shotgun' | 'chainsaw';
+export type WeaponId = 'stick' | 'nailbat' | 'rake' | 'hammer' | 'shovel' | 'pitchfork' | 'knife' | 'shears' | 'axe' | 'scythe' | 'pistol' | 'vz58' | 'shotgun' | 'chainsaw';
 
 export interface WeaponDef {
   id: WeaponId;
@@ -45,22 +45,23 @@ export interface WeaponDef {
 }
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
-  stick: { id: 'stick', cs: 'Klacek', en: 'Stick', kind: 'melee', damage: 7, range: 1.7, arc: 0.9, cooldown: 0.42, wound: 'bruise', knockback: 0.3, color: '#7a5634' },
+  stick: { id: 'stick', cs: 'Klacek', en: 'Stick', kind: 'melee', damage: 8, range: 1.7, arc: 0.9, cooldown: 0.42, wound: 'bruise', knockback: 0.3, color: '#7a5634' },
+  nailbat: { id: 'nailbat', cs: 'Klacek s hřebíky', en: 'Nail bat', kind: 'melee', damage: 16, range: 1.7, arc: 0.9, cooldown: 0.5, wound: 'holes3', knockback: 0.5, color: '#7a5634' },
   rake: { id: 'rake', cs: 'Hrábě', en: 'Rake', kind: 'melee', damage: 10, range: 2.1, arc: 0.8, cooldown: 0.6, wound: 'scratch4', knockback: 0.2, color: '#a87c4f' },
-  hammer: { id: 'hammer', cs: 'Kladivo', en: 'Hammer', kind: 'melee', damage: 11, range: 1.4, arc: 0.8, cooldown: 0.48, wound: 'dentSmall', knockback: 0.4, color: '#7b5a3a' },
-  shovel: { id: 'shovel', cs: 'Lopata', en: 'Shovel', kind: 'melee', damage: 16, range: 1.9, arc: 0.9, cooldown: 0.8, wound: 'dent', knockback: 1.2, color: '#6b6f73' },
-  pitchfork: { id: 'pitchfork', cs: 'Vidle', en: 'Pitchfork', kind: 'melee', damage: 15, range: 2.4, arc: 0.45, cooldown: 0.7, wound: 'holes3', knockback: 0.8, color: '#8a9399' },
-  knife: { id: 'knife', cs: 'Kuchyňský nůž', en: 'Kitchen knife', kind: 'melee', damage: 10, range: 1.25, arc: 0.8, cooldown: 0.28, wound: 'cut', knockback: 0.1, color: '#c9d1d6' },
-  shears: { id: 'shears', cs: 'Zahradní nůžky', en: 'Garden shears', kind: 'melee', damage: 13, range: 1.35, arc: 0.6, cooldown: 0.55, wound: 'snip', knockback: 0.2, sever: 0.35, color: '#d14b3a' },
-  axe: { id: 'axe', cs: 'Sekera', en: 'Axe', kind: 'melee', damage: 24, range: 1.75, arc: 0.7, cooldown: 0.9, wound: 'gash', knockback: 0.7, sever: 0.2, color: '#8f979c' },
-  scythe: { id: 'scythe', cs: 'Kosa', en: 'Scythe', kind: 'melee', damage: 20, range: 2.7, arc: 1.25, cooldown: 1.0, wound: 'longCut', knockback: 0.4, color: '#b9c0c5' },
-  pistol: { id: 'pistol', cs: 'Pistole', en: 'Pistol', kind: 'gun', damage: 17, range: 30, arc: 0, cooldown: 0.3, wound: 'holeSmall', knockback: 0.2, magazine: 8, ammoItem: 'ammo9', pellets: 1, spread: 0.03, reload: 1.2, color: '#2e3236' },
-  vz58: { id: 'vz58', cs: 'SA vz. 58', en: 'SA vz. 58', kind: 'gun', damage: 9, range: 35, arc: 0, cooldown: 0.105, wound: 'holeMid', knockback: 0.25, magazine: 30, ammoItem: 'ammo762', pellets: 1, spread: 0.045, reload: 2.0, color: '#4a4f3a' },
-  shotgun: { id: 'shotgun', cs: 'Brokovnice', en: 'Shotgun', kind: 'gun', damage: 8, range: 16, arc: 0, cooldown: 0.9, wound: 'holeBig', knockback: 2.2, magazine: 2, ammoItem: 'shells', pellets: 9, spread: 0.16, reload: 1.6, color: '#5a3d27' },
-  chainsaw: { id: 'chainsaw', cs: 'Motorová pila', en: 'Chainsaw', kind: 'saw', damage: 5, range: 1.6, arc: 0.6, cooldown: 0.09, wound: 'saw', knockback: 0.05, color: '#f07c1f' },
+  hammer: { id: 'hammer', cs: 'Kladivo', en: 'Hammer', kind: 'melee', damage: 18, range: 1.4, arc: 0.8, cooldown: 0.48, wound: 'dentSmall', knockback: 0.4, color: '#7b5a3a' },
+  shovel: { id: 'shovel', cs: 'Lopata', en: 'Shovel', kind: 'melee', damage: 22, range: 1.9, arc: 0.9, cooldown: 0.8, wound: 'dent', knockback: 1.2, color: '#6b6f73' },
+  pitchfork: { id: 'pitchfork', cs: 'Vidle', en: 'Pitchfork', kind: 'melee', damage: 25, range: 2.4, arc: 0.45, cooldown: 0.7, wound: 'holes3', knockback: 0.8, color: '#8a9399' },
+  knife: { id: 'knife', cs: 'Kuchyňský nůž', en: 'Kitchen knife', kind: 'melee', damage: 15, range: 1.25, arc: 0.8, cooldown: 0.28, wound: 'cut', knockback: 0.1, color: '#c9d1d6' },
+  shears: { id: 'shears', cs: 'Zahradní nůžky', en: 'Garden shears', kind: 'melee', damage: 14, range: 1.35, arc: 0.6, cooldown: 0.55, wound: 'snip', knockback: 0.2, sever: 0.35, color: '#d14b3a' },
+  axe: { id: 'axe', cs: 'Sekera', en: 'Axe', kind: 'melee', damage: 40, range: 1.75, arc: 0.7, cooldown: 0.9, wound: 'gash', knockback: 0.7, sever: 0.2, color: '#8f979c' },
+  scythe: { id: 'scythe', cs: 'Kosa', en: 'Scythe', kind: 'melee', damage: 30, range: 2.7, arc: 1.25, cooldown: 1.0, wound: 'longCut', knockback: 0.4, color: '#b9c0c5' },
+  pistol: { id: 'pistol', cs: 'Pistole', en: 'Pistol', kind: 'gun', damage: 25, range: 30, arc: 0, cooldown: 0.3, wound: 'holeSmall', knockback: 0.2, magazine: 8, ammoItem: 'ammo9', pellets: 1, spread: 0.03, reload: 1.2, color: '#2e3236' },
+  vz58: { id: 'vz58', cs: 'SA vz. 58', en: 'SA vz. 58', kind: 'gun', damage: 35, range: 35, arc: 0, cooldown: 0.105, wound: 'holeMid', knockback: 0.25, magazine: 30, ammoItem: 'ammo762', pellets: 1, spread: 0.045, reload: 2.0, color: '#4a4f3a' },
+  shotgun: { id: 'shotgun', cs: 'Brokovnice', en: 'Shotgun', kind: 'gun', damage: 10, range: 16, arc: 0, cooldown: 0.9, wound: 'holeBig', knockback: 2.2, magazine: 2, ammoItem: 'shells', pellets: 9, spread: 0.16, reload: 1.6, color: '#5a3d27' },
+  chainsaw: { id: 'chainsaw', cs: 'Motorová pila', en: 'Chainsaw', kind: 'saw', damage: 10, range: 1.6, arc: 0.6, cooldown: 0.09, wound: 'saw', knockback: 0.05, color: '#f07c1f' },
 };
 
-export const WEAPON_ORDER: WeaponId[] = ['stick', 'rake', 'hammer', 'shovel', 'pitchfork', 'knife', 'shears', 'axe', 'scythe', 'pistol', 'vz58', 'shotgun', 'chainsaw'];
+export const WEAPON_ORDER: WeaponId[] = ['stick', 'nailbat', 'rake', 'hammer', 'shovel', 'pitchfork', 'knife', 'shears', 'axe', 'scythe', 'pistol', 'vz58', 'shotgun', 'chainsaw'];
 
 export function weaponName(id: WeaponId): string {
   return L(WEAPONS[id].cs, WEAPONS[id].en);
@@ -73,6 +74,13 @@ export function weaponModel(id: WeaponId): THREE.Group {
   switch (id) {
     case 'stick':
       return group(cyl(0.025, 0.035, 1.0, '#6e4b2c', 5, { y: -0.4, rz: 0.05 }), cyl(0.012, 0.015, 0.25, '#6e4b2c', 4, { y: -0.55, x: 0.06, rz: 0.6 }));
+    case 'nailbat':
+      return group(
+        cyl(0.025, 0.045, 0.95, '#6e4b2c', 6, { y: -0.42 }),
+        ...Array.from({ length: 7 }, (_, i) =>
+          box(0.12, 0.008, 0.008, '#b9c0c5', { y: -0.62 - (i % 4) * 0.07, ry: i * 0.9, x: 0 }),
+        ),
+      );
     case 'rake':
       return group(
         cyl(0.02, 0.02, 1.5, wood, 5, { y: -0.6 }),

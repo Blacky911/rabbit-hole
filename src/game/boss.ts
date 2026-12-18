@@ -15,6 +15,16 @@ export interface BossHooks {
   telegraph(from: THREE.Vector3, to: THREE.Vector3, t: number): void;
 }
 
+/** 0 = giant, 1 = medium (after the first split), 2 = small */
+export type Tier = 0 | 1 | 2;
+
+/** Realistic-ish hit points per tier (before breed modifier). */
+export const TIER_HP: Record<Tier, number> = { 0: 400, 1: 120, 2: 40 };
+/** Damage multipliers per tier (bite 18 / 12 / 7 etc.). */
+const TIER_DMG: Record<Tier, number> = { 0: 1, 1: 0.65, 2: 0.4 };
+/** Visual root scale per tier (on top of the 2.6× mutation scale). */
+export const TIER_SCALE: Record<Tier, number> = { 0: 1.7, 1: 0.95, 2: 0.55 };
+
 export class Boss {
   pos = new THREE.Vector3();
   yaw = 0;
@@ -46,13 +56,19 @@ export class Boss {
     private col: Colliders,
     private noGo: Region,
     private hooks: BossHooks,
+    readonly tier: Tier = 0,
   ) {
     const b = breed.boss;
-    this.maxHp = Math.round(560 * b.hp * (1 + boost * 0.5));
+    const hpMul = Math.min(1.35, Math.max(0.9, b.hp));
+    this.maxHp = Math.round(TIER_HP[tier] * hpMul * (1 + boost * 0.25));
     this.hp = this.maxHp;
-    this.speed = 4.2 * b.speed;
-    this.dmgMul = b.damage * (1 + boost * 0.3);
-    this.armor = breed.id === 'bo' ? 0.7 : 1;
+    this.speed = (tier === 0 ? 4.2 : tier === 1 ? 5.0 : 6.2) * b.speed;
+    this.dmgMul = b.damage * (1 + boost * 0.2) * TIER_DMG[tier];
+    if (tier > 0) {
+      this.dashCd = 2 + Math.random() * 2;
+      this.stompCd = tier === 1 ? 6 : 999;
+    }
+    this.armor = breed.id === 'bo' ? 0.8 : 1;
     this.cdMul = breed.id === 'hyla' ? 0.72 : 1;
     this.dodgeChance = breed.id === 'cs' ? 0.35 : 0.08;
     this.stompR = breed.id === 'mb' ? 5.2 : 3.6;
@@ -62,8 +78,24 @@ export class Boss {
     return Math.max(0.6, this.vis.radius() * this.vis.root.scale.x);
   }
 
+  /** called once when hp reaches 0 */
+  onDeath: ((b: Boss) => void) | null = null;
+
   get alive(): boolean {
     return this.state !== 'dead';
+  }
+
+  /** Push the enemy (e.g. when it is spawned out of a burst). */
+  takeKnock(dir: THREE.Vector3, force: number): void {
+    this.knock.addScaledVector(dir.clone().setY(0).normalize(), force);
+  }
+
+  /** Full heal and back on its feet (retry). */
+  revive(): void {
+    this.hp = this.maxHp;
+    this.state = 'chase';
+    this.t = 0;
+    this.vis.play('roar');
   }
 
   /** Called by combat when the player starts an attack nearby – agile breeds may hop aside. */
@@ -87,15 +119,16 @@ export class Boss {
     if (this.hp <= 0) {
       this.state = 'dead';
       this.vis.play('die');
-      this.hooks.sfx('mutant_roar', { pitch: 0.6, volume: 1 });
+      this.hooks.sfx('mutant_roar', { pitch: 0.6 + this.tier * 0.35, volume: 1 });
+      this.onDeath?.(this);
       return dmg;
     }
-    if (knock > 1.5 && this.state !== 'slam') {
+    if (knock > (this.tier === 0 ? 1.5 : 0.7) && this.state !== 'slam') {
       this.state = 'stunned';
       this.t = 0;
     }
     if (Math.random() < 0.3 || knock > 1) this.vis.play('hit');
-    if (!this.enraged && this.hp < this.maxHp * 0.4) {
+    if (!this.enraged && this.tier === 0 && this.hp < this.maxHp * 0.4) {
       this.enraged = true;
       this.speed *= 1.25;
       this.cdMul *= 0.8;
@@ -151,12 +184,12 @@ export class Boss {
     const toP = player.clone().sub(this.pos).setY(0);
     const dist = toP.length();
     const dir = dist > 0.001 ? toP.clone().divideScalar(dist) : new THREE.Vector3(0, 0, 1);
-    const reach = this.radius + 1.0;
+    const reach = this.radius + (this.tier === 2 ? 0.7 : 1.0);
     let speedAnim = 0;
 
     switch (this.state) {
       case 'intro':
-        if (this.t > 3.2) this.state = 'chase';
+        if (this.t > (this.tier === 0 ? 3.2 : 0.6)) this.state = 'chase';
         this.face(player, dt, 2);
         break;
       case 'chase': {
@@ -175,11 +208,11 @@ export class Boss {
           this.state = 'windup';
           this.t = 0;
           this.hooks.sfx('mutant_growl', { pitch: 1.2 });
-        } else if (dist < this.stompR * 0.9 && this.stompCd <= 0) {
+        } else if (this.tier === 0 && dist < this.stompR * 0.9 && this.stompCd <= 0) {
           this.state = 'rear';
           this.t = 0;
           this.vis.play('stomp');
-        } else if (dist > 5 && dist < 16 && this.dashCd <= 0) {
+        } else if (this.tier < 2 && dist > 5 && dist < 16 && this.dashCd <= 0) {
           this.state = 'windup';
           this.t = -0.5; // longer telegraph for the dash
           this.dashDir.copy(dir);
@@ -215,7 +248,7 @@ export class Boss {
         if (!this.hitDone && this.t > 0.12) {
           this.hitDone = true;
           const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dir.x, dir.z) - this.yaw), Math.cos(Math.atan2(dir.x, dir.z) - this.yaw)));
-          if (dist < reach + 0.4 && ang < 1.0) this.hooks.damagePlayer(14 * this.dmgMul, this.pos, 1);
+          if (dist < reach + 0.4 && ang < 1.0) this.hooks.damagePlayer(18 * this.dmgMul, this.pos, this.tier === 2 ? 0.4 : 1);
         }
         if (this.t > 0.45) {
           this.state = 'recover';
@@ -228,7 +261,7 @@ export class Boss {
         speedAnim = 1;
         if (!this.hitDone && dist < this.radius + 0.7) {
           this.hitDone = true;
-          this.hooks.damagePlayer(18 * this.dmgMul, this.pos, 2.2);
+          this.hooks.damagePlayer(20 * this.dmgMul, this.pos, 2.2 - this.tier * 0.8);
         }
         if (this.t > 0.55 || this.stuckT > 0.15) {
           if (this.stuckT > 0.15) {
@@ -247,7 +280,7 @@ export class Boss {
           this.hooks.sfx('mutant_stomp', { volume: 1 });
           this.hooks.shake(0.7);
           this.hooks.shockwave(this.pos.x, this.pos.z, this.stompR);
-          if (dist < this.stompR) this.hooks.damagePlayer(20 * this.dmgMul * (1 - (dist / this.stompR) * 0.5), this.pos, 1.8);
+          if (dist < this.stompR) this.hooks.damagePlayer(22 * this.dmgMul * (1 - (dist / this.stompR) * 0.5), this.pos, 1.8);
         }
         break;
       case 'slam':

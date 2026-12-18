@@ -45,6 +45,10 @@ export class Garden {
   readonly features: MapFeature[] = [];
   /** Objects hidden when the player is inside the house. */
   private houseHide: THREE.Object3D[] = [];
+  /** building meshes the camera collides with */
+  readonly occluders: THREE.Object3D[] = [];
+  /** other buildings: roofs hidden while the player is inside */
+  private roofZones: { r: Region; objs: THREE.Object3D[] }[] = [];
   houseRegion!: Region;
   private exclusions: Region[] = [];
   private water!: THREE.Mesh;
@@ -92,6 +96,10 @@ export class Garden {
     const r = this.houseRegion;
     const inside = px > r.x1 && px < r.x2 && pz > r.z1 && pz < r.z2;
     for (const o of this.houseHide) o.visible = !inside;
+    for (const z of this.roofZones) {
+      const inZ = px > z.r.x1 && px < z.r.x2 && pz > z.r.z1 && pz < z.r.z2;
+      for (const o of z.objs) o.visible = !inZ;
+    }
     const wp = this.water.geometry.attributes.position;
     for (let i = 0; i < wp.count; i++) {
       const x = wp.getX(i);
@@ -214,8 +222,9 @@ export class Garden {
       box(0.05, 1.0, 1.7 * 0 + 0.05, '#7a5634', { y: 0.6, x: 1.65 }),
     );
     gate.position.set(gw, 0, H);
-    gate.rotation.y = -1.2;
+    gate.rotation.y = Math.PI; // closed
     fence.add(gate);
+    this.colliders.addBox(0, H, gw * 2 + 0.4, 0.4); // nobody leaves the garden
     this.root.add(fence);
   }
 
@@ -380,6 +389,7 @@ export class Garden {
     // gun safe pedestal sits at (2.6, hd-1.0) – the safe mesh itself is added by the game.
     this.root.add(g);
     this.houseRegion = { x1: x - hw, z1: z - hd, x2: x + hw, z2: z + hd + 0.2 };
+    this.occluders.push(g);
     this.exclude(x, z, w, d, 3);
     this.features.push({ kind: 'rect', x, z, w, d, color: '#c8b8a0', label: 'place.house' });
   }
@@ -395,7 +405,10 @@ export class Garden {
     // open east side with posts
     g.add(box(0.2, h, 0.2, c, { x: x + w / 2, y: h / 2, z: z - d / 2 }));
     g.add(box(0.2, h, 0.2, c, { x: x + w / 2, y: h / 2, z: z + d / 2 }));
-    g.add(box(w + 0.8, 0.12, d + 0.8, '#56575a', { x, y: h + 0.25, z, rz: 0.12 }));
+    const shedRoof = box(w + 0.8, 0.12, d + 0.8, '#56575a', { x, y: h + 0.25, z, rz: 0.12 });
+    g.add(shedRoof);
+    this.roofZones.push({ r: { x1: x - w / 2, z1: z - d / 2, x2: x + w / 2 + 0.6, z2: z + d / 2 }, objs: [shedRoof] });
+    this.occluders.push(g);
     g.add(box(w, 0.08, d, '#6f6a5f', { x, y: 0.04, z, shadow: false }));
     // workbench
     g.add(box(0.8, 0.9, 3, '#8a6a46', { x: x - w / 2 + 0.6, y: 0.45, z }));
@@ -432,8 +445,9 @@ export class Garden {
     g.add(box(0.1, 3, 1.8, '#8a3328', { x: -w / 2 - 0.9, y: 1.5, z: -2.6, ry: 1.1 }));
     g.add(box(0.1, 3, 1.8, '#8a3328', { x: -w / 2 - 0.9, y: 1.5, z: 2.6, ry: -1.1 }));
     const roof = this.gableRoof(w, d, 2.6, h, '#4b4b50');
-    roof.rotation.y = 0;
     g.add(roof);
+    this.roofZones.push({ r: { x1: x - w / 2 - 0.5, z1: z - d / 2, x2: x + w / 2, z2: z + d / 2 }, objs: [roof] });
+    this.occluders.push(g);
     g.add(box(w, 0.08, d, '#a48a5c', { y: 0.04, shadow: false }));
     // hay bales
     const bale = (bx: number, bz: number, by = 0.35) => {
@@ -476,6 +490,7 @@ export class Garden {
     roofB.position.z = z + d / 4;
     roofB.rotation.x = -0.45;
     g.add(roofA, roofB);
+    this.roofZones.push({ r: { x1: x - w / 2, z1: z - d / 2, x2: x + w / 2 + 0.4, z2: z + d / 2 }, objs: [roofA, roofB] });
     // tomato plants
     const r = rng(5);
     for (let i = 0; i < 8; i++) {

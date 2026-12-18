@@ -1,6 +1,6 @@
 // In-game HUD: objective, minimap, interaction prompt, toasts, inventory window, full map, pause.
 import { events } from '../core/events';
-import { t } from '../core/i18n';
+import { getLang, t } from '../core/i18n';
 import type { Inventory } from '../core/state';
 import { ITEMS } from '../data/items';
 import type { MapFeature } from '../world/garden';
@@ -71,6 +71,19 @@ export class Hud {
   setDay(text: string | null): void {
     this.dayEl.style.display = text ? 'block' : 'none';
     if (text) this.dayEl.textContent = text;
+  }
+
+  private cross: HTMLDivElement | null = null;
+  private lockHint: HTMLDivElement | null = null;
+  /** crosshair in the screen centre + "click to control camera" hint */
+  setCrosshair(show: boolean, hint: boolean): void {
+    if (!this.cross) {
+      this.cross = h('div', 'crosshair', undefined, this.root);
+      this.lockHint = h('div', 'panel lockhint', '', this.root);
+    }
+    this.cross.style.display = show ? 'block' : 'none';
+    this.lockHint!.style.display = show && hint ? 'block' : 'none';
+    if (show && hint) this.lockHint!.textContent = getLang() === 'en' ? '🖱 Click to control the camera with the mouse' : '🖱 Klikni pro ovládání kamery myší';
   }
 
   setPrompt(text: string | null): void {
@@ -161,8 +174,15 @@ export class Hud {
     h('small', '', keyHint, h2);
   }
 
+  /** optional custom inventory renderer (equipment, actions) */
+  inventoryRenderer: ((el: HTMLDivElement) => void) | null = null;
+
   private renderInventory(): void {
     if (!this.winEl) return;
+    if (this.inventoryRenderer) {
+      this.inventoryRenderer(this.winEl);
+      return;
+    }
     this.winEl.innerHTML = '';
     const inv = this.inv();
     this.header(t('hud.inventory'), `[I] ${t('hud.close')}`);

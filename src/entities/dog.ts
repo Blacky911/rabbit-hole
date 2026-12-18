@@ -16,6 +16,8 @@ export interface DogRig {
   bark(): void;
   lunge(): void;
   wag(): void;
+  /** happy jump + spin (petting) */
+  happy(): void;
 }
 
 export function createDog(): DogRig {
@@ -100,9 +102,10 @@ export function createDog(): DogRig {
     legs.push(leg);
   }
   // docked tail stub
-  const tail = mesh(new THREE.CylinderGeometry(0.03, 0.02, 0.08, 6), mB, 0, 0.58, -0.47);
+  // tail stub is part of the body so it follows when Max sits
+  const tail = mesh(new THREE.CylinderGeometry(0.032, 0.022, 0.09, 6), mB, 0, 0.07, -0.4);
   tail.rotation.x = -0.8;
-  inner.add(tail);
+  body.add(tail);
   inner.scale.setScalar(1.1);
 
   let t = 0;
@@ -110,6 +113,7 @@ export function createDog(): DogRig {
   let lungeT = -1;
   let wagT = 0;
   let sitAmt = 0;
+  let happyT = -1;
   return {
     root,
     update(dt, s) {
@@ -144,6 +148,18 @@ export function createDog(): DogRig {
         head.rotation.x = -k * 0.25;
         if (barkT > 0.25) barkT = -1;
       } else head.rotation.x = 0;
+      if (happyT >= 0) {
+        happyT += dt;
+        const k = Math.min(1, happyT / 0.9);
+        inner.position.y = Math.sin(k * Math.PI) * 0.35;
+        inner.rotation.y = k * Math.PI * 2;
+        jaw.rotation.x = 0.35;
+        tongue.visible = true;
+        if (happyT > 0.9) {
+          happyT = -1;
+          inner.rotation.y = 0;
+        }
+      }
       if (lungeT >= 0) {
         lungeT += dt;
         const k = Math.sin(Math.min(1, lungeT / 0.35) * Math.PI);
@@ -163,6 +179,10 @@ export function createDog(): DogRig {
     },
     wag() {
       wagT = 2;
+    },
+    happy() {
+      happyT = 0;
+      wagT = 3;
     },
   };
 }

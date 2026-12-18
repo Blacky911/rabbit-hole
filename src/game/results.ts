@@ -135,8 +135,8 @@ export function showResults(g: Game): void {
     const btns = h('div', 'btns', undefined, el);
     const csv = h('button', '', L('Stáhnout data (CSV)', 'Download data (CSV)'), btns);
     csv.onclick = () => downloadCsv(g);
-    const again = h('button', 'primary', L('Hrát znovu', 'Play again'), btns);
-    again.onclick = () => location.reload();
+    const next = h('button', 'primary', L('Pokračovat ▶', 'Continue ▶'), btns);
+    next.onclick = () => showCredits(g, grade, mutant.name);
   };
   g.hud.openCustom('', render, false);
 }
@@ -156,4 +156,40 @@ function downloadCsv(g: Game): void {
   a.download = `rabbit-hole-${R.breed.id}-data.csv`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+
+function showCredits(g: Game, grade: string, mutantName: string): void {
+  const R = g.research.raising!;
+  const fin = g.finale;
+  const survivors = R.rabbits.filter((_, i) => i !== fin.mutantIdx).map((r) => r.name).join(L(' a ', ' and '));
+  g.music('menu');
+  g.hud.openCustom(
+    '',
+    (el) => {
+      el.style.cssText = 'text-align:center;max-width:640px;line-height:1.6';
+      const logo = h('div', '', undefined, el);
+      logo.innerHTML = TORNADO_SVG;
+      logo.style.cssText = 'width:110px;margin:0 auto';
+      h('h2', '', 'RABBIT HOLE', el).style.cssText = 'justify-content:center;font-size:34px';
+      const lines: [string, string][] = [
+        [`${g.state.playerName} obhájila bakalářskou práci za ${grade}. Komise doporučila publikaci.`, `${g.state.playerName} defended the thesis with grade ${grade}. The committee recommended publication.`],
+        [`Firma GeneHop s.r.o. byla zrušena. BunnyBoost™ je zakázán v celé EU.`, 'GeneHop Ltd. was shut down. BunnyBoost™ is banned across the EU.'],
+        [`Rotvajler Max dostal medaili „Strážce zahrady“ a doživotní zásobu buřtů.`, 'Max the rottweiler received the "Guardian of the Garden" medal and a lifetime supply of sausages.'],
+        [`doc. Ušák napsal o případu tři články. ${survivors} jsou v nich uvedeni jako spoluautoři.`, `Prof. Ušák wrote three papers about the case. ${survivors} are listed as co-authors.`],
+        [`${mutantName} … zůstane navždy v našich srdcích. A v kompostu.`, `${mutantName} … will stay in our hearts forever. And in the compost.`],
+      ];
+      for (const [cs, en] of lines) h('p', '', L(cs, en), el);
+      h('p', 'small', L('Pro Pajonado ❤ · Vyrobeno s pomocí Claude', 'For Pajonado ❤ · Made with Claude'), el).style.cssText = 'margin-top:18px;color:var(--ink-dim)';
+      const tease = h('p', '', '', el);
+      tease.style.cssText = 'margin-top:14px;font-style:italic;color:#ff6b5e;opacity:0;transition:opacity 2s';
+      tease.textContent = L('…mezitím v lese za plotem se ve tmě zablýskly dvě rudé oči.', '…meanwhile, in the woods behind the fence, two red eyes glinted in the dark.');
+      setTimeout(() => (tease.style.opacity = '1'), 2500);
+      const b = h('button', 'primary', L('Hrát znovu', 'Play again'), el);
+      b.style.marginTop = '12px';
+      b.onclick = () => location.reload();
+      h('div', 'small', 'THE END', el).style.cssText = 'margin-top:10px;letter-spacing:6px;color:var(--ink-dim)';
+    },
+    false,
+  );
 }

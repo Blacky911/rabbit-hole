@@ -10,8 +10,14 @@ import { breedName } from '../ui/raisingPanels';
 import { LAYOUT } from '../world/garden';
 import { HUTCH } from '../world/hutch';
 import { box, cyl, group } from '../world/lowpoly';
-import { Boss } from './boss';
+import { nailGame } from '../ui/nailgame';
+import { Boss, TIER_HP, TIER_SCALE, type BossHooks, type Tier } from './boss';
+import { makeRabbit } from '../entities/rabbits';
 import type { Game } from './game';
+
+function Game_save_clear(): void {
+  localStorage.removeItem('rh.save.v1');
+}
 import type { RabbitSim } from './raising';
 
 export interface SlaughterResult {
@@ -23,6 +29,13 @@ export interface SlaughterResult {
 }
 
 const TABLE = { x: HUTCH.x + 6.5, z: HUTCH.z + 5.5 };
+const TABLE_PARTS = [
+  { id: 'tabletop', x: 5, z: -20 },
+  { id: 'tableleg', x: 21.5, z: 9.2 },
+  { id: 'tableleg', x: 28, z: -16.5 },
+  { id: 'tableleg', x: -24, z: -15 },
+  { id: 'tableleg', x: -10, z: 12 },
+];
 const BENCH = { x: LAYOUT.shed.x - 1.6, z: LAYOUT.shed.z };
 const KITCHEN = { x: LAYOUT.house.x - 3.5, z: LAYOUT.house.z - 3.6 };
 
@@ -31,8 +44,9 @@ export class Finale {
   mutantIdx = -1;
   boss: Boss | null = null;
   private tableObj: THREE.Group;
+  tableBuilt = false;
+  private parts: { obj: THREE.Object3D; taken: boolean; pt: (typeof TABLE_PARTS)[number] }[] = [];
   private mutT = -1;
-  private crafted = { bag: false, vest: false, paw: false };
   bossKilledAt = 0;
   bossStartAt = 0;
   deaths = 0;
@@ -49,22 +63,46 @@ export class Finale {
     this.tableObj.position.set(TABLE.x, 0, TABLE.z);
     this.tableObj.visible = false;
     g.scene.add(this.tableObj);
+    // assembly: parts lying around the garden
+    g.interactables.push({
+      x: TABLE.x,
+      z: TABLE.z + 0.9,
+      radius: 1.8,
+      label: () => L('Sestavit porážkový stůl', 'Assemble the slaughter table'),
+      enabled: () => phase() === 'slaughter' && !this.tableBuilt,
+      act: () => this.assembleTable(),
+    });
+    for (const pt of TABLE_PARTS) {
+      const obj = pt.id === 'tabletop' ? group(box(1.6, 0.08, 0.8, '#9b7653', { y: 0.04 })) : group(box(0.07, 0.07, 0.86, '#6e4628', { y: 0.04 }));
+      obj.position.set(pt.x, 0, pt.z);
+      obj.rotation.y = pt.x * 0.7;
+      obj.visible = false;
+      g.scene.add(obj);
+      const st = { obj, taken: false, pt };
+      this.parts.push(st);
+      g.interactables.push({
+        x: pt.x,
+        z: pt.z,
+        radius: 1.4,
+        label: () => `${L('Sebrat', 'Take')}: ${pt.id === 'tabletop' ? L('deska stolu', 'table top') : L('noha stolu', 'table leg')}`,
+        enabled: () => phase() === 'slaughter' && !st.taken && !this.tableBuilt,
+        act: () => {
+          if (g.state.inventory.add(pt.id, 1) > 0) {
+            st.taken = true;
+            obj.visible = false;
+            g.sfx('pickup');
+          }
+        },
+      });
+    }
     const phase = () => this.g.state.phase;
     g.interactables.push({
       x: TABLE.x,
       z: TABLE.z + 0.9,
       radius: 1.6,
       label: () => L('Porážkový stůl – jatečný rozbor', 'Slaughter table – carcass analysis'),
-      enabled: () => phase() === 'slaughter' && this.results.length < 2,
+      enabled: () => phase() === 'slaughter' && this.tableBuilt && this.results.length < 2,
       act: () => this.openTable(),
-    });
-    g.interactables.push({
-      x: BENCH.x + 1.1,
-      z: BENCH.z,
-      radius: 1.5,
-      label: () => L('Dílna – vyrobit vybavení', 'Workbench – craft gear'),
-      enabled: () => phase() === 'slaughter' || phase() === 'evening' || phase() === 'boss',
-      act: () => this.openCraft(),
     });
     g.interactables.push({
       x: KITCHEN.x,
@@ -85,16 +123,19 @@ export class Finale {
   }
 
   serialize(): object {
-    return { results: this.results, mutantIdx: this.mutantIdx, crafted: this.crafted, deaths: this.deaths };
+    return { results: this.results, mutantIdx: this.mutantIdx, deaths: this.deaths, table: this.tableBuilt, parts: this.parts.map((p) => p.taken) };
   }
 
-  restore(d: { results: SlaughterResult[]; mutantIdx: number; crafted: Finale['crafted']; deaths: number }): void {
+  restore(d: { results: SlaughterResult[]; mutantIdx: number; deaths: number; table?: boolean; parts?: boolean[] }): void {
+    this.tableBuilt = !!d.table;
+    d.parts?.forEach((t, i) => this.parts[i] && (this.parts[i].taken = t));
+    if (this.tableBuilt) this.g.garden.colliders.addBox(TABLE.x, TABLE.z, 1.8, 0.95);
     this.results = d.results;
     this.mutantIdx = d.mutantIdx;
-    this.crafted = d.crafted;
     this.deaths = d.deaths;
     const ph = this.g.state.phase;
-    this.tableObj.visible = ph === 'slaughter' || ph === 'evening';
+    this.tableObj.visible = this.tableBuilt;
+    for (const p of this.parts) p.obj.visible = ph === 'slaughter' && !p.taken && !this.tableBuilt;
     const R = this.g.research.raising;
     if (R)
       for (const res of this.results) {
@@ -119,13 +160,13 @@ export class Finale {
     const m = R.rabbits[this.mutantIdx];
     const acc = R.accuracy(true);
     this.g.combat.chainsawUnlocked = acc.total > 0 && acc.correct / acc.total >= 0.85;
-    this.tableObj.visible = true;
+    for (const p of this.parts) p.obj.visible = !p.taken;
     const lines: Line[] = [
       this.sup(L('Výkrm je u konce, {name}! Máte kompletní růstovou křivku. Teď to nejdůležitější – jatečný rozbor.', 'Fattening is complete, {name}! You have a full growth curve. Now the most important part – the carcass analysis.')),
       this.sup(
         L(
-          `U králíkárny jsem vám nechal porážkový stůl. Zpracujte dva králíky a zapište si jatečnou výtěžnost. ${m.name} nechte na zítřek – ${m.mutagen > 0 ? 'jedl nejvíc toho BunnyBoostu a chci ho vidět osobně' : 'je nejtěžší a chci ho vidět osobně'}.`,
-          `I left a slaughter table by the hutch. Process two rabbits and note the dressing percentage. Leave ${m.name} for tomorrow – ${m.mutagen > 0 ? 'it ate the most BunnyBoost and I want to see it myself' : 'it is the heaviest and I want to see it myself'}.`,
+          `Porážkový stůl si musíte sestavit – díly jsem rozházel… totiž nechal po zahradě (deska a čtyři nohy, mapa je ukáže). Pak zpracujte dva králíky a zapište si jatečnou výtěžnost. ${m.name} nechte na zítřek – ${m.mutagen > 0 ? 'jedl nejvíc toho BunnyBoostu a chci ho vidět osobně' : 'je nejtěžší a chci ho vidět osobně'}.`,
+          `You have to assemble the slaughter table – I left the parts around the garden (a top and four legs, the map shows them). Then process two rabbits and note the dressing percentage. Leave ${m.name} for tomorrow – ${m.mutagen > 0 ? 'it ate the most BunnyBoost and I want to see it myself' : 'it is the heaviest and I want to see it myself'}.`,
         ),
       ),
     ];
@@ -135,6 +176,40 @@ export class Finale {
     this.g.state.phase = 'slaughter';
     this.g.refreshObjective();
     this.g.save();
+  }
+
+  private assembleTable(): void {
+    const inv = this.g.state.inventory;
+    if (inv.count('tabletop') < 1 || inv.count('tableleg') < 4) {
+      events.emit('toast', { text: L(`Chybí díly: deska ${inv.count('tabletop')}/1, nohy ${inv.count('tableleg')}/4`, `Missing parts: top ${inv.count('tabletop')}/1, legs ${inv.count('tableleg')}/4`), kind: 'bad' });
+      return;
+    }
+    inv.remove('tabletop', 1);
+    inv.remove('tableleg', 4);
+    const pieces = this.tableObj.children;
+    this.tableObj.visible = true;
+    pieces.forEach((c) => (c.visible = false));
+    nailGame(this.g.hud, {
+      title: L('Sestavení porážkového stolu', 'Assembling the slaughter table'),
+      nails: 6,
+      onHit: (d, n) => {
+        const k = Math.ceil((d / n) * pieces.length);
+        pieces.forEach((c, i) => (c.visible = i < k));
+        this.g.sfx('hammer');
+      },
+      onMiss: () => {
+        this.g.sfx('player_hurt', { volume: 0.4, pitch: 1.4 });
+        this.g.shake(0.15);
+      },
+      onDone: () => {
+        pieces.forEach((c) => (c.visible = true));
+        this.tableBuilt = true;
+        this.g.garden.colliders.addBox(TABLE.x, TABLE.z, 1.8, 0.95);
+        events.emit('toast', { text: L('Stůl je připraven.', 'The table is ready.'), kind: 'good' });
+        this.g.refreshObjective();
+        this.g.save();
+      },
+    });
   }
 
   // ------------------------------------------------------------------ slaughter table
@@ -228,41 +303,6 @@ export class Finale {
     this.g.save();
   }
 
-  // ------------------------------------------------------------------ crafting
-  private openCraft(): void {
-    const inv = this.g.state.inventory;
-    const c = this.g.combat;
-    const recipes: { id: keyof Finale['crafted']; name: string; desc: string; need: Record<string, number>; apply: () => void }[] = [
-      { id: 'bag', name: L('Kožený vak', 'Leather bag'), desc: L('+6 míst v inventáři', '+6 inventory slots'), need: { skin: 1 }, apply: () => inv.grow(6) },
-      { id: 'vest', name: L('Kožená vesta', 'Leather vest'), desc: L('o 30 % menší zranění', '30% less damage taken'), need: { skin: 1, bones: 1 }, apply: () => (c.armor = 0.7) },
-      { id: 'paw', name: L('Tlapka pro štěstí', 'Lucky paw'), desc: L('20 % šance na kritický zásah (×2)', '20% critical hit chance (×2)'), need: { paw: 2 }, apply: () => (c.crit = 0.2) },
-    ];
-    const render = (el: HTMLDivElement) => {
-      h('h2', '', L('Dílna', 'Workbench'), el);
-      for (const r of recipes) {
-        const row = h('div', '', undefined, el);
-        row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)';
-        const t = h('div', '', undefined, row);
-        h('b', '', r.name, t);
-        h('div', 'small', `${r.desc} · ${Object.entries(r.need).map(([k, n]) => `${n}× ${k === 'skin' ? L('kůže', 'skin') : k === 'bones' ? L('kosti', 'bones') : L('tlapka', 'paw')}`).join(', ')}`, t);
-        const ok = Object.entries(r.need).every(([k, n]) => inv.count(k) >= n);
-        const b = h('button', ok && !this.crafted[r.id] ? 'primary' : '', this.crafted[r.id] ? '✓' : L('Vyrobit', 'Craft'), row);
-        b.disabled = !ok || this.crafted[r.id];
-        b.onclick = () => {
-          for (const [k, n] of Object.entries(r.need)) inv.remove(k, n);
-          r.apply();
-          this.crafted[r.id] = true;
-          this.g.sfx('hammer');
-          this.g.save();
-          events.emit('toast', { text: `${L('Vyrobeno', 'Crafted')}: ${r.name}`, kind: 'good' });
-          c.refreshHud();
-          this.g.hud.refresh();
-        };
-      }
-    };
-    this.g.hud.openCustom('', render);
-  }
-
   private cook(): void {
     const inv = this.g.state.inventory;
     if (!inv.remove('meat', 1)) return;
@@ -300,20 +340,13 @@ export class Finale {
     const start = new THREE.Vector3(HUTCH.x + (this.mutantIdx - 1) * HUTCH.boxW, 0, HUTCH.z + 2.4);
     vis.root.position.copy(start);
     // a real beast: taller than the player
-    vis.root.scale.setScalar(breed.id === 'bo' ? 1.45 : breed.id === 'mb' ? 1.55 : 1.7);
+    vis.root.scale.setScalar(TIER_SCALE[0] * (breed.id === 'bo' ? 0.85 : breed.id === 'mb' ? 0.92 : 1));
     this.g.camFocus = start.clone();
-    const house = this.g.garden.houseRegion;
-    this.boss = new Boss(vis, breed, boost, this.g.garden.colliders, house, {
-      damagePlayer: (a, from, k) => this.g.combat.hurt(a, from, k),
-      shake: (a) => this.g.shake(a),
-      sfx: (n, o) => this.g.sfx(n, o),
-      shockwave: (x, z, r) => this.g.combat.shockwave(x, z, r),
-      telegraph: (f, t, d) => this.g.combat.telegraph(f, t, d),
-    });
-    this.boss.pos.copy(start);
+    this.boost = boost;
+    this.boss = this.makeEnemy(vis, 0, start);
     this.mutT = 0;
     this.g.state.phase = 'boss';
-    this.g.combat.boss = this.boss;
+    this.resetBrood();
     this.g.research.hutch.doors[this.mutantIdx].rotation.y = -1.4;
     this.g.sfx('mutation_sting');
     vis.play('roar');
@@ -332,9 +365,80 @@ export class Finale {
           'Listen: there is a safe with a shotgun by the house entrance. This afternoon I reset the code to your first dressing percentage – four digits, no decimal point. So you remember it for the defence! And grab anything you find – pitchfork, axe, anything!',
         ),
       ),
-      { who: 'narrator', name: L('Ovládání boje', 'Combat controls'), text: L('Levé tlačítko – útok · 1–0 / kolečko – zbraně · Mezerník – úskok · R – přebít · H – guláš. 🎮 RT – útok · LB/RB – zbraně · B/LT – úskok · X – přebít · Y – guláš', 'Left click – attack · 1–0 / wheel – weapons · Space – dodge · R – reload · H – goulash. 🎮 RT – attack · LB/RB – weapons · B/LT – dodge · X – reload · Y – goulash') },
+      { who: 'narrator', name: L('Ovládání boje', 'Combat controls'), text: L('Myš – míření · Levé tlačítko – útok · Kolečko / 1–0 – zbraně · Mezerník – úskok · R – přebít · H – léčení. 🎮 Pravá páčka – míření · RT – útok · LB/RB – zbraně · B/LT – úskok · X – přebít · Y – léčení', 'Mouse – aim · Left click – attack · Wheel / 1–0 – weapons · Space – dodge · R – reload · H – heal. 🎮 Right stick – aim · RT – attack · LB/RB – weapons · B/LT – dodge · X – reload · Y – heal') },
     ]);
     this.startFight();
+  }
+
+  private boost = 0;
+  private hooks(): BossHooks {
+    return {
+      damagePlayer: (a, from, k) => this.g.combat.hurt(a, from, k),
+      shake: (a) => this.g.shake(a),
+      sfx: (n, o) => this.g.sfx(n, o),
+      shockwave: (x, z, r) => this.g.combat.shockwave(x, z, r),
+      telegraph: (f, t, d) => this.g.combat.telegraph(f, t, d),
+    };
+  }
+
+  private makeEnemy(vis: ReturnType<typeof makeRabbit>, tier: Tier, at: THREE.Vector3): Boss {
+    const R = this.g.research.raising!;
+    const e = new Boss(vis, R.breed, this.boost, this.g.garden.colliders, this.g.garden.houseRegion, this.hooks(), tier);
+    e.pos.copy(at);
+    e.onDeath = (b) => this.onEnemyDeath(b);
+    return e;
+  }
+
+  /** Giant (1) → 3 medium → each 2 small: total HP of the whole brood for the bar. */
+  private resetBrood(): void {
+    const c = this.g.combat;
+    for (const e of c.enemies) if (e !== this.boss) this.g.scene.remove(e.vis.root);
+    c.enemies = [this.boss!];
+    const mul = this.boss!.maxHp / TIER_HP[0];
+    c.pendingHp = Math.round((3 * TIER_HP[1] + 6 * TIER_HP[2]) * mul);
+    c.broodMax = this.boss!.maxHp + c.pendingHp;
+  }
+
+  private spawnTimers: { at: number; parent: Boss }[] = [];
+
+  private onEnemyDeath(b: Boss): void {
+    if (b.tier === 2) {
+      this.g.sfx('rabbit_squeak', { pitch: 0.5 });
+      this.g.combat.gore.spray(b.pos.clone().setY(0.5), new THREE.Vector3(0, 1, 0), 40, 4);
+      return;
+    }
+    // shudder, swell, then burst into smaller mutants
+    this.spawnTimers.push({ at: 0.9, parent: b });
+    this.g.sfx('mutant_growl', { pitch: 0.7, volume: 1 });
+  }
+
+  private burst(parent: Boss): void {
+    const c = this.g.combat;
+    const tier = (parent.tier + 1) as Tier;
+    const n = parent.tier === 0 ? 3 : 2;
+    const at = parent.pos.clone();
+    parent.vis.root.visible = false;
+    c.gore.spray(at.clone().setY(parent.radius), new THREE.Vector3(0, 1, 0), 220, 7, 1.6);
+    for (let i = 0; i < 10; i++) c.gore.puddle(at.x + (Math.random() - 0.5) * 3, at.z + (Math.random() - 0.5) * 3, 0.4 + Math.random() * 0.6);
+    this.g.sfx('splat', { volume: 1, pitch: 0.6 });
+    this.g.sfx('bone_crack', { volume: 1 });
+    this.g.shake(0.8);
+    const breed = this.g.research.raising!.breed;
+    for (let i = 0; i < n; i++) {
+      const vis = makeRabbit(breed.id, 100 + Math.floor(Math.random() * 1000));
+      vis.setGrowth(1);
+      vis.setMutation(1);
+      vis.root.scale.setScalar(TIER_SCALE[tier] * (breed.id === 'bo' ? 0.9 : 1));
+      this.g.scene.add(vis.root);
+      const a = (i / n) * Math.PI * 2 + Math.random();
+      const e = this.makeEnemy(vis, tier, at.clone().add(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.8)));
+      e.yaw = a;
+      e.takeKnock(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), 3.5);
+      vis.play('roar');
+      c.enemies.push(e);
+      c.pendingHp = Math.max(0, c.pendingHp - e.maxHp);
+    }
+    events.emit('toast', { text: L(`Mutant se roztrhl na ${n} menší!`, `The mutant burst into ${n} smaller ones!`), kind: 'bad' });
   }
 
   private startFight(): void {
@@ -363,8 +467,11 @@ export class Finale {
             this.g.combat.resetForRetry();
             this.g.player.pos.set(LAYOUT.house.x + 3.6, 0, LAYOUT.house.z - 2.0);
             if (this.boss) {
-              this.boss.hp = this.boss.maxHp;
+              this.spawnTimers = [];
+              this.boss.revive();
+              this.boss.vis.root.visible = true;
               this.boss.pos.set(HUTCH.x, 0, HUTCH.z + 3);
+              this.resetBrood();
             }
             this.g.music('boss');
           });
@@ -374,6 +481,7 @@ export class Finale {
   }
 
   async victory(): Promise<void> {
+    if (this.bossKilledAt) return;
     this.bossKilledAt = performance.now();
     this.g.combat.active = false;
     this.g.combat.showBoss(false);
@@ -391,7 +499,21 @@ export class Finale {
       ),
     ]);
     this.g.setTimeOfDay('dawn');
+    this.g.music('evening');
+    const R = this.g.research.raising!;
+    const mKg = (R.rabbits[this.mutantIdx].weight * Math.pow(2.6, 3) * 1.6) / 1000;
+    await this.g.say([
+      { who: 'narrator', name: L('Svítání', 'Dawn'), text: L(`Zahrada vypadá jako po bitvě. Max hrdě sedí na hromadě chlupů. Zbytky mutanta vážily dohromady ${num(mKg, 1)} kg – zapsáno do deníku. Samozřejmě.`, `The garden looks like a battlefield. Max sits proudly on a pile of fur. The mutant remains weighed ${num(mKg, 1)} kg in total – logged, of course.`) },
+    ]);
+    await this.g.fade(() => {
+      this.g.setTimeOfDay('day');
+      this.g.player.pos.set(0, 0, -20);
+    }, 1200);
+    await this.g.say([
+      { who: 'narrator', name: L('O tři týdny později', 'Three weeks later'), text: L('Česká zemědělská univerzita, zasedací místnost. Komise si listuje deníkem s podivnými skvrnami…', 'Czech University of Life Sciences, a meeting room. The committee leafs through a logbook with strange stains…') },
+    ]);
     this.g.state.phase = 'results';
+    Game_save_clear();
     this.g.showResults();
   }
 
@@ -412,22 +534,54 @@ export class Finale {
         if (Math.random() < dt * 3) this.g.shake(0.15);
       }
       const frozen = this.g.dialog.open || this.g.hud.window !== 'none';
-      if (!frozen) this.boss.update(dt, this.g.player.pos, !this.g.player.dead);
-      else this.boss.vis.update(dt, { speed: 0 });
+      const list = this.g.combat.enemies;
+      for (const e of list) {
+        if (!frozen) e.update(dt, this.g.player.pos, !this.g.player.dead);
+        else e.vis.update(dt, { speed: 0 });
+      }
+      // keep the brood from overlapping
+      for (let i = 0; i < list.length; i++)
+        for (let j = i + 1; j < list.length; j++) {
+          const a = list[i];
+          const b = list[j];
+          if (!a.alive || !b.alive) continue;
+          const d = a.pos.clone().sub(b.pos).setY(0);
+          const min = (a.radius + b.radius) * 0.75;
+          const l = d.length();
+          if (l < min && l > 0.001) {
+            d.multiplyScalar((min - l) / l / 2);
+            a.pos.add(d);
+            b.pos.sub(d);
+          }
+        }
+      if (!frozen)
+        for (const t of [...this.spawnTimers]) {
+          t.at -= dt;
+          t.parent.vis.root.scale.multiplyScalar(1 + dt * 0.35); // swelling before the burst
+          if (t.at <= 0) {
+            this.spawnTimers.splice(this.spawnTimers.indexOf(t), 1);
+            this.burst(t.parent);
+          }
+        }
+      if (this.g.state.phase === 'boss' && this.g.combat.active && !this.spawnTimers.length && this.g.combat.alive.length === 0 && this.g.combat.pendingHp <= 0)
+        this.victory();
     }
   }
 
   markers(): MapMarker[] {
     const ph = this.g.state.phase;
     const m: MapMarker[] = [];
-    if (ph === 'slaughter' && this.results.length < 2) m.push({ x: TABLE.x, z: TABLE.z, color: '#ffcf4a', big: true });
+    if (ph === 'slaughter' && !this.tableBuilt) {
+      for (const p of this.parts) if (!p.taken) m.push({ x: p.pt.x, z: p.pt.z, color: '#ffcf4a' });
+      if (this.parts.every((p) => p.taken)) m.push({ x: TABLE.x, z: TABLE.z, color: '#ffcf4a', big: true });
+    } else if (ph === 'slaughter' && this.results.length < 2) m.push({ x: TABLE.x, z: TABLE.z, color: '#ffcf4a', big: true });
     if (ph === 'evening') {
       m.push({ x: BENCH.x, z: BENCH.z, color: '#ffcf4a' });
       if (this.g.state.inventory.count('meat')) m.push({ x: KITCHEN.x, z: KITCHEN.z, color: '#d9545c' });
       m.push({ x: LAYOUT.house.x + 3.6, z: LAYOUT.house.z - 3.0, color: '#ffffff', big: true });
     }
-    if (ph === 'boss' && this.boss?.alive) {
-      m.push({ x: this.boss.pos.x, z: this.boss.pos.z, color: '#ff3b30', big: true });
+    if (ph === 'boss') {
+      for (const e of this.g.combat.alive) m.push({ x: e.pos.x, z: e.pos.z, color: '#ff3b30', big: e.tier === 0 });
       if (!this.g.combat.safeOpen) m.push({ x: 2.6, z: this.g.garden.houseRegion.z2 - 1.05, color: '#ffcf4a' });
     }
     return m;
@@ -435,6 +589,16 @@ export class Finale {
 
   objective(): { title: string; text: string; list: { text: string; done: boolean }[] } | null {
     const ph = this.g.state.phase;
+    if (ph === 'slaughter' && !this.tableBuilt)
+      return {
+        title: L('Jatečný rozbor', 'Carcass analysis'),
+        text: L('Sestav porážkový stůl', 'Assemble the slaughter table'),
+        list: [
+          { text: `${L('Deska', 'Top')} ${this.g.state.inventory.count('tabletop') + (this.tableBuilt ? 1 : 0)}/1`, done: this.parts[0].taken },
+          { text: `${L('Nohy', 'Legs')} ${this.parts.slice(1).filter((p) => p.taken).length}/4`, done: this.parts.slice(1).every((p) => p.taken) },
+          { text: L('Sestavit u králíkárny', 'Assemble by the hutch'), done: false },
+        ],
+      };
     if (ph === 'slaughter')
       return {
         title: L('Jatečný rozbor', 'Carcass analysis'),
@@ -446,7 +610,7 @@ export class Finale {
         title: L('Večer', 'Evening'),
         text: L('Vyrob si vybavení a jdi spát', 'Craft some gear and go to sleep'),
         list: [
-          { text: L('Dílna v kůlně (kůže, kosti, tlapky)', 'Workbench in the shed (skin, bones, paws)'), done: this.crafted.bag || this.crafted.vest || this.crafted.paw },
+          { text: L('Dílna v kůlně (kůže, kosti, tlapky)', 'Workbench in the shed (skin, bones, paws)'), done: !!(this.g.gear.crafted.bag || this.g.gear.crafted.vest || this.g.gear.crafted.luckypaw) },
           { text: L('Guláš v kuchyni', 'Goulash in the kitchen'), done: this.g.state.inventory.count('goulash') > 0 },
           { text: L('Jít spát (gauč)', 'Sleep (sofa)'), done: false },
         ],

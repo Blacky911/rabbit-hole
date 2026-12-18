@@ -17,6 +17,12 @@ export class Input {
   moveX = 0;
   moveY = 0;
   analogRun = false;
+  /** accumulated mouse-look deltas (pointer lock or right-drag) */
+  lookDX = 0;
+  lookDY = 0;
+  /** the game wants the pointer locked (no menus open) */
+  wantLock = false;
+  readonly el: HTMLElement;
   /** time of the last keyboard/mouse activity – used to decide which device is active */
   lastKbm = 0;
   private padRt = false;
@@ -24,7 +30,18 @@ export class Input {
   wheelIsPad = false;
   private padLt = false;
 
+  get locked(): boolean {
+    return document.pointerLockElement === this.el;
+  }
+
   constructor(el: HTMLElement) {
+    this.el = el;
+    document.addEventListener('mousemove', (e) => {
+      if (this.locked || e.buttons & 2) {
+        this.lookDX += e.movementX;
+        this.lookDY += e.movementY;
+      }
+    });
     window.addEventListener('keydown', (e) => {
       if (isTyping(e)) return;
       this.lastKbm = performance.now();
@@ -41,6 +58,10 @@ export class Input {
     });
     el.addEventListener('mousedown', (e) => {
       this.lastKbm = performance.now();
+      if (this.wantLock && !this.locked && e.button === 0) {
+        el.requestPointerLock?.();
+        return; // the locking click does not attack
+      }
       if (e.button === 0) {
         this.mouseDown = true;
         this.mouseClicked = true;

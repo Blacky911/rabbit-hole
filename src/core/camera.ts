@@ -1,43 +1,96 @@
-// Angled follow camera with Q/E rotation and wheel zoom.
+// Third-person over-the-shoulder camera: mouse-look (pointer lock), arrow keys or right stick.
+// Collides with building meshes so walls/roofs never block the view.
 import * as THREE from 'three';
 import type { Input } from './input';
+import type { Pad } from './gamepad';
 
 export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
+  /** yaw 0 = camera south of the player looking north (-Z) */
   yaw = 0;
-  private targetYaw = 0;
-  dist = 10.5;
-  pitch = 0.74; // radians above horizon
-  private focus = new THREE.Vector3();
+  /** elevation angle of the camera above the player (radians) */
+  pitch = 0.32;
+  dist = 4.3;
+  private curDist = 4.3;
   private shake = 0;
+  private focus = new THREE.Vector3();
+  private ray = new THREE.Raycaster();
+  /** meshes the camera must not pass through */
+  occluders: THREE.Object3D[] = [];
+  sensitivity = 0.0024;
+  invertY = false;
+  /** kept for API compatibility with older code (unused in third person) */
   lockRotate = false;
   lockZoom = false;
+  /** legacy field used by test scenarios */
+  targetYaw = 0;
 
   constructor(aspect: number) {
-    this.camera = new THREE.PerspectiveCamera(50, aspect, 0.1, 400);
+    this.camera = new THREE.PerspectiveCamera(58, aspect, 0.08, 400);
   }
 
   addShake(a: number): void {
     this.shake = Math.max(this.shake, a);
   }
 
-  update(dt: number, target: THREE.Vector3, input: Input, indoors: boolean): void {
-    if (!this.lockRotate && (input.wasPressed('KeyQ') || input.wasPressed('CamLeft'))) this.targetYaw += Math.PI / 4;
-    if (!this.lockRotate && (input.wasPressed('KeyR') || input.wasPressed('CamRight'))) this.targetYaw -= Math.PI / 4;
-    if (input.wheel && !this.lockZoom && !input.wheelIsPad) this.dist = THREE.MathUtils.clamp(this.dist + input.wheel * 1.2, 7, 24);
-    this.yaw += (this.targetYaw - this.yaw) * Math.min(1, dt * 8);
-    const dist = indoors ? Math.min(this.dist, 10) : this.dist;
-    const pitch = indoors ? 1.15 : this.pitch;
-    this.focus.lerp(new THREE.Vector3(target.x, target.y + 1.0, target.z), Math.min(1, dt * 10));
-    const off = new THREE.Vector3(
-      Math.sin(this.yaw) * Math.cos(pitch) * dist,
-      Math.sin(pitch) * dist,
-      Math.cos(this.yaw) * Math.cos(pitch) * dist,
+  /** Unit vector the camera looks along on the ground plane. */
+  forward(): THREE.Vector3 {
+    return new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+  }
+
+  /** Feed look input (mouse delta when pointer-locked, arrows, right stick). */
+  look(dt: number, input: Input, pad: Pad, enabled: boolean): void {
+    if (!enabled) {
+      input.lookDX = input.lookDY = 0;
+      return;
+    }
+    this.yaw -= input.lookDX * this.sensitivity;
+    this.pitch += input.lookDY * this.sensitivity * (this.invertY ? -1 : 1);
+    input.lookDX = input.lookDY = 0;
+    const k = 2.2 * dt;
+    if (input.isDown('ArrowLeft')) this.yaw += k;
+    if (input.isDown('ArrowRight')) this.yaw -= k;
+    if (input.isDown('ArrowUp')) this.pitch -= k * 0.6;
+    if (input.isDown('ArrowDown')) this.pitch += k * 0.6;
+    if (pad.connected) {
+      this.yaw -= pad.rx * 2.6 * dt;
+      this.pitch += pad.ry * 1.6 * dt * (this.invertY ? -1 : 1);
+    }
+    this.pitch = THREE.MathUtils.clamp(this.pitch, -0.35, 1.15);
+  }
+
+  update(dt: number, target: THREE.Vector3, cutscene: THREE.Vector3 | null, indoors: boolean): void {
+    let pivot: THREE.Vector3;
+    let want: number;
+    if (cutscene) {
+      pivot = cutscene.clone().setY(cutscene.y + 1.2);
+      want = 9;
+      this.focus.lerp(pivot, Math.min(1, dt * 4));
+    } else {
+      const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+      pivot = target.clone().setY(target.y + 1.55).addScaledVector(right, 0.55);
+      want = indoors ? 2.6 : this.dist;
+      this.focus.lerp(pivot, Math.min(1, dt * 18));
+    }
+    const dir = new THREE.Vector3(
+      Math.sin(this.yaw) * Math.cos(this.pitch),
+      Math.sin(this.pitch),
+      Math.cos(this.yaw) * Math.cos(this.pitch),
     );
-    this.camera.position.copy(this.focus).add(off);
+    let d = want;
+    if (this.occluders.length && !cutscene) {
+      this.ray.set(this.focus, dir);
+      this.ray.far = want;
+      const hit = this.ray.intersectObjects(this.occluders, true).find((h) => h.object.visible);
+      if (hit) d = Math.max(0.6, hit.distance - 0.25);
+    }
+    this.curDist = d < this.curDist ? d : this.curDist + (d - this.curDist) * Math.min(1, dt * 4);
+    const pos = this.focus.clone().addScaledVector(dir, this.curDist);
+    pos.y = Math.max(0.25, pos.y);
+    this.camera.position.copy(pos);
     if (this.shake > 0) {
-      this.camera.position.x += (Math.random() - 0.5) * this.shake;
-      this.camera.position.y += (Math.random() - 0.5) * this.shake;
+      this.camera.position.x += (Math.random() - 0.5) * this.shake * 0.5;
+      this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.5;
       this.shake = Math.max(0, this.shake - dt * 2.5);
     }
     this.camera.lookAt(this.focus);

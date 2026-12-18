@@ -120,3 +120,24 @@ button.on { background: var(--accent); color: var(--accent-ink); }
 
 .fade { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 0.6s; pointer-events: none; }
 .fade.on { opacity: 1; }
+
+.crosshair { position:absolute; left:50%; top:50%; width:18px; height:18px; margin:-9px 0 0 -9px; pointer-events:none; }
+.crosshair::before, .crosshair::after { content:''; position:absolute; background:rgba(255,255,255,0.9); box-shadow:0 0 2px #000; }
+.crosshair::before { left:8px; top:0; width:2px; height:18px; }
+.crosshair::after { top:8px; left:0; height:2px; width:18px; }
+.lockhint { position:absolute; left:50%; top:56%; transform:translateX(-50%); padding:6px 12px; font-size:13px; }
+
+/* ---------- phone call (supervisor / player) ---------- */
+.dialog.phone { left:auto; right:18px; bottom:110px; transform:none; width:300px; flex-direction:column; gap:8px; padding:34px 14px 18px;
+  border-radius:30px; border:3px solid #3a3d44; background:linear-gradient(180deg,#1c2230,#121620); box-shadow:0 12px 40px rgba(0,0,0,.55), inset 0 0 0 2px #0b0d12; }
+.dialog.phone::before { content:''; position:absolute; top:10px; left:50%; transform:translateX(-50%); width:70px; height:14px; border-radius:8px; background:#0b0d12; }
+.dialog.phone::after { content:'📞 ' attr(data-call); position:absolute; top:8px; right:22px; font-size:10px; color:#7ed37a; }
+.dialog.phone canvas { width:56px; height:56px; border-radius:50%; align-self:center; border:2px solid #7ed37a; }
+.dialog.phone .who { text-align:center; font-size:13px; }
+.dialog.phone .txt { font-size:15px; background:#2a3346; border-radius:14px 14px 14px 4px; padding:10px 12px; min-height:0; }
+.dialog.phone.player .txt { background:#2f6b4f; border-radius:14px 14px 4px 14px; }
+.dialog.phone .more { font-size:11px; }
+/* ---------- narrator caption ---------- */
+.dialog.caption { top:96px; bottom:auto; width:min(720px, 90vw); text-align:center; background:rgba(0,0,0,.72); justify-content:center; }
+.dialog.caption .who { color:#c9c1b3; letter-spacing:2px; text-transform:uppercase; font-size:12px; }
+.dialog.caption .txt { font-size:18px; font-style:italic; min-height:0; }

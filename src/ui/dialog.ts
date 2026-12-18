@@ -164,6 +164,8 @@ export class Dialog {
     }
     this.open = true;
     this.el.style.display = 'flex';
+    this.el.className = `panel dialog ${line.who === 'narrator' ? 'caption' : `phone ${line.who}`}`;
+    this.canvas.style.display = line.who === 'narrator' ? 'none' : 'block';
     drawPortrait(this.canvas, line.who);
     this.who.textContent = line.name;
     this.full = line.text;

@@ -62,6 +62,10 @@ export class Colliders {
         }
       }
     }
+    // hard limit: stay inside the fenced garden
+    const lim = 44.4;
+    x = Math.max(-lim, Math.min(lim, x));
+    z = Math.max(-lim, Math.min(lim, z));
     return { x, z };
   }
 

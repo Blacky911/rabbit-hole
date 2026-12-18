@@ -72,9 +72,15 @@ export class Max {
   private pet(): void {
     if (this.petCd > 0) return;
     this.petCd = 1.5;
-    this.dog.wag();
-    this.dog.bark();
-    this.g.sfx('dog_whine', { volume: 0.7 });
+    this.dog.happy();
+    this.g.sfx('dog_bark', { volume: 0.6, pitch: 1.2 });
+    setTimeout(() => this.g.sfx('dog_whine', { volume: 0.6 }), 500);
+    // the player crouches a bit and pets him
+    const p = this.g.player;
+    p.yaw = Math.atan2(this.pos.x - p.pos.x, this.pos.z - p.pos.z);
+    p.swing = 0.25;
+    setTimeout(() => (p.swing = -1), 400);
+    this.hearts(6);
     const lines = [
       L('Max spokojeně vrtí pahýlem ocasu. Hodný pes!', 'Max happily wags his stubby tail. Good boy!'),
       L('Max ti olízl ruku. Hlídá dům – králíci dovnitř nesmí.', 'Max licks your hand. He guards the house – no rabbits allowed inside.'),
@@ -83,15 +89,44 @@ export class Max {
     events.emit('toast', { text: `🐕 ${lines[Math.floor(Math.random() * lines.length)]}`, kind: 'good' });
   }
 
+  private heartObjs: { m: THREE.Mesh; t: number; v: THREE.Vector3 }[] = [];
+  private hearts(n: number): void {
+    const sh = new THREE.Shape();
+    sh.moveTo(0, -0.06);
+    sh.bezierCurveTo(-0.1, 0.02, -0.06, 0.09, 0, 0.04);
+    sh.bezierCurveTo(0.06, 0.09, 0.1, 0.02, 0, -0.06);
+    const geo = new THREE.ShapeGeometry(sh);
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#ff4f7a', transparent: true, side: THREE.DoubleSide }));
+      m.position.copy(this.pos).add(new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.9 + Math.random() * 0.3, (Math.random() - 0.5) * 0.5));
+      m.scale.setScalar(1.2 + Math.random());
+      this.g.scene.add(m);
+      this.heartObjs.push({ m, t: -i * 0.12, v: new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.8 + Math.random() * 0.4, (Math.random() - 0.5) * 0.3) });
+    }
+  }
+
   update(dt: number): void {
+    for (let i = this.heartObjs.length - 1; i >= 0; i--) {
+      const hh = this.heartObjs[i];
+      hh.t += dt;
+      if (hh.t < 0) continue;
+      hh.m.position.addScaledVector(hh.v, dt);
+      hh.m.lookAt(this.g.rig.camera.position);
+      (hh.m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - hh.t / 1.4);
+      if (hh.t > 1.4) {
+        this.g.scene.remove(hh.m);
+        this.heartObjs.splice(i, 1);
+      }
+    }
     this.think -= dt;
     this.barkCd -= dt;
     this.biteCd -= dt;
     this.petCd -= dt;
     const p = this.g.player.pos;
-    const boss = this.g.finale.boss;
+    const door = new THREE.Vector3(HOUSE_DOOR.x, 0, HOUSE_DOOR.z);
+    const boss = this.g.combat.alive.sort((a, b) => a.pos.distanceTo(door) - b.pos.distanceTo(door))[0];
     let speed = 0;
-    const night = this.g.state.phase === 'boss' && boss?.alive;
+    const night = this.g.state.phase === 'boss' && !!boss;
     if (night && boss) {
       // guard the door; charge the mutant if it comes close to the entrance
       const bd = Math.hypot(boss.pos.x - HOUSE_DOOR.x, boss.pos.z - HOUSE_DOOR.z);
@@ -109,7 +144,7 @@ export class Max {
           this.dog.lunge();
           // push the mutant away from the house
           const away = boss.pos.clone().sub(new THREE.Vector3(HOUSE_DOOR.x, 0, HOUSE_DOOR.z)).setY(0).normalize();
-          boss.takeHit(6, boss.pos.clone().sub(away), 2.0);
+          boss.takeHit(15, boss.pos.clone().sub(away), 2.0);
           this.g.combat.gore.spray(boss.pos.clone().setY(0.8), away, 10, 3);
           this.g.sfx('mutant_growl', { pitch: 1.3, volume: 0.7 });
         }

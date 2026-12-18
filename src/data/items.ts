@@ -51,6 +51,18 @@ export const ITEMS: Record<string, ItemDef> = {
   paw: def('paw', 'material', 20, '#efe6d6', '✋'),
   bones: def('bones', 'material', 10, '#e8e0cf', '¥'),
   goulash: def('goulash', 'consumable', 5, '#8a3b1f', '♨'),
+  tabletop: def('tabletop', 'material', 1, '#9b7653', '▭'),
+  tableleg: def('tableleg', 'material', 4, '#6e4628', '|'),
+  bandage: def('bandage', 'consumable', 5, '#f2f2f2', '+'),
+  scrap: def('scrap', 'material', 20, '#7d6a5a', '⚙'),
+  cloth: def('cloth', 'material', 20, '#b9a27a', '≋'),
+  rope: def('rope', 'material', 20, '#c9a46b', '§'),
+  pot: def('pot', 'upgrade', 1, '#9aa3a9', '⌓'),
+  gloves: def('gloves', 'upgrade', 1, '#c58a3a', '✊'),
+  sack: def('sack', 'upgrade', 1, '#a68b5b', '◘'),
+  bag: def('bag', 'upgrade', 1, '#8a5a35', '◙'),
+  vest: def('vest', 'upgrade', 1, '#7a4a2a', '▣'),
+  luckypaw: def('luckypaw', 'upgrade', 1, '#efe6d6', '☘'),
 };
 
 /** Materials required for the 3-box hutch. */

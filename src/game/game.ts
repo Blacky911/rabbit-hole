@@ -19,6 +19,7 @@ import { Combat } from './combat';
 import { Finale } from './finale';
 import { Research } from './research';
 import { Max } from './max';
+import { Gear } from './gear';
 import { pad, BTN } from '../core/gamepad';
 import { PadNav } from '../ui/padnav';
 import { showResults } from './results';
@@ -50,6 +51,7 @@ export class Game {
   combat!: Combat;
   finale!: Finale;
   max!: Max;
+  gear!: Gear;
   private skyU!: { top: { value: THREE.Color }; horizon: { value: THREE.Color } };
   private stepAcc = 0;
   /** When set, the camera looks here instead of at the player (cutscenes). */
@@ -84,6 +86,7 @@ export class Game {
 
     this.garden = new Garden();
     this.scene.add(this.garden.root);
+    this.rig.occluders = this.garden.occluders;
     this.scene.add(this.player.root);
     this.lastPos.copy(this.player.pos);
 
@@ -111,6 +114,7 @@ export class Game {
     this.combat = new Combat(this, uiRoot);
     this.finale = new Finale(this);
     this.max = new Max(this);
+    this.gear = new Gear(this);
     events.on('inventoryChanged', () => {
       this.refreshObjective();
       if (this.state.phase === 'collect' && this.tutorial?.finished) this.save();
@@ -118,6 +122,12 @@ export class Game {
     events.on('langChanged', () => this.refreshObjective());
 
     window.addEventListener('resize', () => this.onResize());
+    document.addEventListener('pointerlockchange', () => {
+      if (!this.input.locked && this.input.wantLock && this.hud.window === 'none' && !this.dialog.open) {
+        this.hud.openWindow('pause');
+        this.paused = true;
+      }
+    });
     this.refreshObjective();
   }
 
@@ -147,6 +157,7 @@ export class Game {
       research: this.research.serialize(),
       finale: this.finale.serialize(),
       combat: this.combat.serialize(),
+      gear: this.gear.serialize(),
     };
     try {
       localStorage.setItem(Game.SAVE_KEY, JSON.stringify(d));
@@ -177,6 +188,7 @@ export class Game {
       this.research.restore(d.research);
       this.finale.restore(d.finale);
       this.combat.restore(d.combat);
+      this.gear.restore(d.gear);
       this.player.pos.set(d.pos[0], 0, d.pos[1]);
       this.lastPos.copy(this.player.pos);
       this.loaded = true;
@@ -252,8 +264,9 @@ export class Game {
     this.rig.addShake(a);
   }
 
-  onBossDefeated(): void {
-    this.finale.victory();
+  /** True when the gamepad was used more recently than mouse/keyboard. */
+  padActive(): boolean {
+    return pad.active(this.input.lastKbm);
   }
 
   showResults(): void {
@@ -383,6 +396,7 @@ export class Game {
     const m: MapMarker[] = [];
     m.push(...this.research.markers(), ...this.finale.markers());
     m.push({ x: this.max.pos.x, z: this.max.pos.z, color: '#a0572a' });
+    if (this.state.phase === 'raise') for (const p of this.gear.scrapMarkers()) m.push({ x: p.x, z: p.z, color: '#9aa3a9' });
     if (this.state.phase === 'collect') {
       const inv = this.state.inventory;
       if (!inv.has(HUTCH_RECIPE))
@@ -392,31 +406,27 @@ export class Game {
     return m;
   }
 
-  /** Gamepad aiming: right stick direction (camera-relative), with light auto-aim at the boss. */
-  private padAim(): THREE.Vector3 | null {
-    const c = Math.cos(this.rig.yaw);
-    const s = Math.sin(this.rig.yaw);
-    let dir: THREE.Vector3 | null = null;
-    if (Math.hypot(pad.rx, pad.ry) > 0.35) dir = new THREE.Vector3(pad.rx * c + pad.ry * s, 0, -pad.rx * s + pad.ry * c).normalize();
-    const boss = this.finale.boss;
-    if (boss?.alive && this.combat.active) {
-      const to = boss.pos.clone().sub(this.player.pos).setY(0);
-      const d = to.length();
-      const face = dir ?? new THREE.Vector3(Math.sin(this.player.yaw), 0, Math.cos(this.player.yaw));
-      if (d < 20 && face.angleTo(to) < 0.6) dir = to.normalize();
-    }
-    return dir ? this.player.pos.clone().addScaledVector(dir, 6) : null;
+  /** World point under the crosshair (screen centre): enemies, buildings, ground or far away. */
+  aimTarget(): THREE.Vector3 {
+    this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.rig.camera);
+    const ray = this.raycaster.ray;
+    // start the ray at the player's depth so nothing between camera and player is hit
+    const skip = this.rig.camera.position.distanceTo(this.player.pos) * 0.9;
+    this.raycaster.near = skip;
+    this.raycaster.far = 80;
+    const targets = [...this.combat.enemyMeshes(), ...this.rig.occluders];
+    const hit = this.raycaster.intersectObjects(targets, true).find((h) => h.object.visible);
+    this.raycaster.near = 0;
+    if (hit) return hit.point;
+    const p = new THREE.Vector3();
+    if (ray.intersectPlane(this.ground, p) && p.distanceTo(this.player.pos) < 60) return p;
+    return ray.origin.clone().addScaledVector(ray.direction, 60);
   }
 
+  /** Point the character should face: along the camera when armed, otherwise follow movement. */
   private aimPoint(): THREE.Vector3 | null {
-    if (pad.active(this.input.lastKbm)) return this.padAim();
-    const ndc = new THREE.Vector2(
-      (this.input.mouseX / window.innerWidth) * 2 - 1,
-      -(this.input.mouseY / window.innerHeight) * 2 + 1,
-    );
-    this.raycaster.setFromCamera(ndc, this.rig.camera);
-    const p = new THREE.Vector3();
-    return this.raycaster.ray.intersectPlane(this.ground, p) ? p : null;
+    if (this.combat.current || this.combat.active) return this.player.pos.clone().addScaledVector(this.rig.forward(), 10);
+    return null;
   }
 
   private nearestInteractable(): Interactable | null {
@@ -483,9 +493,16 @@ export class Game {
     }
     this.input.applyPad(pad, padUi || this.dialog.open);
     this.hud.keyLabel = pad.active(this.input.lastKbm) ? 'A' : 'E';
+    if (this.dialog.open && this.input.mouseClicked) this.dialog.advance();
     this.handleKeys();
     const uiBlocking = this.dialog.open || this.hud.window !== 'none' || this.paused;
     this.input.enabled = !uiBlocking;
+    // pointer lock only while actually playing
+    const wantLock = this.hud.window === 'none' && !this.paused && !this.camFocus;
+    this.input.wantLock = wantLock;
+    if (!wantLock && this.input.locked) document.exitPointerLock();
+    this.hud.setCrosshair(!uiBlocking && !this.camFocus, !this.input.locked && !pad.active(this.input.lastKbm));
+    this.rig.look(dt, this.input, pad, !uiBlocking || this.dialog.open);
 
     if (!this.paused) {
       const aim = uiBlocking ? null : this.aimPoint();
@@ -522,7 +539,7 @@ export class Game {
     this.dialog.update(dt);
 
     const indoors = this.garden.isInsideHouse(this.player.pos.x, this.player.pos.z);
-    this.rig.update(dt, this.camFocus ?? this.player.pos, this.input, this.camFocus ? false : indoors);
+    this.rig.update(dt, this.player.pos, this.camFocus, indoors);
     // keep the shadow frustum centred on the player
     this.sun.position.set(this.player.pos.x + 25, 45, this.player.pos.z + 18);
     this.sun.target.position.copy(this.player.pos);

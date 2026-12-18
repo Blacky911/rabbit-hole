@@ -53,7 +53,11 @@ export class Combat {
   maxHp = 100;
   armor = 1;
   crit = 0.05;
-  boss: Boss | null = null;
+  enemies: Boss[] = [];
+  /** damage multiplier for melee (work gloves) */
+  meleeMul = 1;
+  /** total HP of the whole mutant brood, for the boss bar */
+  broodMax = 1;
   active = false;
   safeCode = '0000';
   safeOpen = false;
@@ -429,9 +433,23 @@ export class Combat {
       this.swingDur = Math.min(0.42, def.cooldown * 0.85);
       this.struck = false;
       this.g.sfx('swing', { pitch: 1.4 - def.range * 0.15 });
-      if (this.boss) this.boss.maybeDodge(this.g.player.pos);
+      for (const e of this.alive) e.maybeDodge(this.g.player.pos);
     }
     this.refreshHud();
+  }
+
+  /** All living enemies (the mutant and what it splits into). */
+  get alive(): Boss[] {
+    return this.enemies.filter((e) => e.alive);
+  }
+
+  enemyMeshes(): THREE.Object3D[] {
+    return this.alive.flatMap((e) => e.vis.hitMeshes);
+  }
+
+  private enemyOf(o: THREE.Object3D): Boss | null {
+    for (const e of this.alive) if (e.vis.hitMeshes.includes(o as THREE.Mesh)) return e;
+    return null;
   }
 
   private fireGun(id: WeaponId): void {
@@ -442,7 +460,23 @@ export class Combat {
     this.g.shake(id === 'shotgun' ? 0.35 : id === 'vz58' ? 0.08 : 0.12);
     if (id === 'shotgun') setTimeout(() => this.g.sfx('shell_drop'), 350);
     const fwd = this.forward();
-    const muzzle = this.chest().addScaledVector(fwd, id === 'shotgun' ? 1.0 : 0.6).setY(1.3);
+    const muzzle = this.chest().addScaledVector(fwd, id === 'shotgun' ? 0.9 : 0.6).setY(1.32);
+    // aim at what is under the crosshair; controller gets a light aim assist
+    const target = this.g.aimTarget();
+    let aimDir = target.clone().sub(muzzle).normalize();
+    if (this.g.padActive()) {
+      let best: Boss | null = null;
+      let ba = 0.22;
+      for (const e of this.alive) {
+        const c = e.pos.clone().setY(Math.max(0.4, e.radius * 0.8));
+        const a = c.clone().sub(muzzle).normalize().angleTo(aimDir);
+        if (a < ba) {
+          ba = a;
+          best = e;
+        }
+      }
+      if (best) aimDir = best.pos.clone().setY(Math.max(0.4, best.radius * 0.8)).sub(muzzle).normalize();
+    }
     // muzzle flash
     const flash = new THREE.PointLight('#ffcf7a', 6, 6);
     flash.position.copy(muzzle);
@@ -452,29 +486,33 @@ export class Combat {
     fg.add(flash);
     this.g.scene.add(fg);
     this.effects.push({ obj: fg, t: 0, life: 0.06, kind: 'flash' });
-    const hitMeshes = this.boss?.alive ? this.boss.vis.hitMeshes : [];
+    for (const e of this.alive) e.vis.root.updateMatrixWorld(true);
+    const hitMeshes = this.enemyMeshes();
     let anyHit = false;
+    const up = new THREE.Vector3(0, 1, 0);
+    const side = new THREE.Vector3().crossVectors(aimDir, up).normalize();
     for (let i = 0; i < def.pellets!; i++) {
-      const a = (Math.random() - 0.5) * 2 * def.spread!;
-      const dir = fwd.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
-      dir.y = (Math.random() - 0.5) * def.spread! * 0.6 - 0.03;
-      dir.normalize();
+      const dir = aimDir
+        .clone()
+        .applyAxisAngle(up, (Math.random() - 0.5) * 2 * def.spread!)
+        .applyAxisAngle(side, (Math.random() - 0.5) * def.spread! * 0.8)
+        .normalize();
       this.ray.set(muzzle, dir);
       this.ray.far = def.range;
       let end = muzzle.clone().addScaledVector(dir, def.range);
-      if (this.boss?.alive) this.boss.vis.root.updateMatrixWorld(true);
-      const hits = this.ray.intersectObjects(hitMeshes, false);
-      if (hits.length) {
-        const hit = hits[0];
+      const hits = this.ray.intersectObjects([...hitMeshes, ...this.g.rig.occluders], true);
+      const hit = hits.find((h) => h.object.visible);
+      if (hit) {
         end = hit.point.clone();
-        const dist = hit.distance;
-        const falloff = id === 'shotgun' ? Math.max(0.35, 1 - dist / def.range) : 1;
-        const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : dir.clone().negate();
-        this.damageBoss(def.damage * falloff, hit.object, hit.point, n, dir, id, i === 0 || id !== 'shotgun');
-        anyHit = true;
-        if (id === 'shotgun' && dist < 3 && i === 0) this.screenSplat(6);
+        const enemy = this.enemyOf(hit.object);
+        if (enemy) {
+          const falloff = id === 'shotgun' ? Math.max(0.35, 1 - hit.distance / def.range) : 1;
+          const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : dir.clone().negate();
+          this.damageEnemy(enemy, def.damage * falloff, hit.object, hit.point, n, dir, id, i < 3 || id !== 'shotgun');
+          anyHit = true;
+          if (id === 'shotgun' && hit.distance < 3 && i === 0) this.screenSplat(6);
+        } else this.gore.spray(hit.point, dir.clone().negate(), 0, 0); // wall hit: no blood
       }
-      // tracer
       const geo = new THREE.BufferGeometry().setFromPoints([muzzle, end]);
       const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: '#ffe9a8', transparent: true, opacity: 0.8 }));
       this.g.scene.add(line);
@@ -483,46 +521,48 @@ export class Combat {
     if (anyHit) this.g.sfx('splat', { volume: 0.7 });
   }
 
-  /** Melee hit check, called at the strike moment of the swing (or every tick for the chainsaw). */
+  /** Melee hit check at the strike moment (every tick for the chainsaw). Scythe & chainsaw hit everything in the arc. */
   private meleeStrike(id: WeaponId): void {
-    const b = this.boss;
-    if (!b || !b.alive) return;
     const def = WEAPONS[id];
     const p = this.g.player.pos;
-    const to = b.pos.clone().sub(p).setY(0);
-    const dist = to.length() - b.radius * 0.85;
-    if (dist > def.range) return;
-    const ang = Math.atan2(to.x, to.z) - this.g.player.yaw;
-    if (Math.abs(Math.atan2(Math.sin(ang), Math.cos(ang))) > def.arc + 0.25) return;
-    // locate the impact point on the model
-    b.vis.root.updateMatrixWorld(true);
-    const from = this.chest();
-    const target = b.pos.clone().setY(Math.max(0.5, b.radius * 0.9));
-    const dir = target.clone().sub(from).normalize();
-    this.ray.set(from, dir);
-    this.ray.far = 20;
-    const hits = this.ray.intersectObjects(b.vis.hitMeshes, false);
-    let obj: THREE.Object3D = b.vis.parts.body;
-    let point = b.pos.clone().addScaledVector(to.normalize(), -b.radius * 0.8).setY(target.y);
-    let n = dir.clone().negate();
-    if (hits.length) {
-      obj = hits[0].object;
-      point = hits[0].point;
-      if (hits[0].face) n = hits[0].face.normal.clone().transformDirection(obj.matrixWorld);
+    const sweep = id === 'scythe' || id === 'chainsaw';
+    const inArc = this.alive
+      .map((b) => {
+        const to = b.pos.clone().sub(p).setY(0);
+        const dist = to.length() - b.radius * 0.85;
+        const ang = Math.atan2(to.x, to.z) - this.g.player.yaw;
+        return { b, to, dist, ang: Math.abs(Math.atan2(Math.sin(ang), Math.cos(ang))) };
+      })
+      .filter((x) => x.dist <= def.range && x.ang <= def.arc + 0.25)
+      .sort((a, c) => a.dist - c.dist);
+    for (const { b, to } of sweep ? inArc : inArc.slice(0, 1)) {
+      b.vis.root.updateMatrixWorld(true);
+      const from = this.chest();
+      const target = b.pos.clone().setY(Math.max(0.35, b.radius * 0.9));
+      const dir = target.clone().sub(from).normalize();
+      this.ray.set(from, dir);
+      this.ray.far = 20;
+      const hits = this.ray.intersectObjects(b.vis.hitMeshes, false);
+      let obj: THREE.Object3D = b.vis.parts.body;
+      let point = b.pos.clone().addScaledVector(to.normalize(), -b.radius * 0.8).setY(target.y);
+      let n = dir.clone().negate();
+      if (hits.length) {
+        obj = hits[0].object;
+        point = hits[0].point;
+        if (hits[0].face) n = hits[0].face.normal.clone().transformDirection(obj.matrixWorld);
+      }
+      const along = id === 'scythe' || id === 'chainsaw' || id === 'rake' ? new THREE.Vector3(-dir.z, 0, dir.x) : new THREE.Vector3(0, 1, 0);
+      this.damageEnemy(b, def.damage * this.meleeMul, obj, point, n, along, id, true);
     }
-    // swing direction for cut orientation: horizontal across the body for scythe, vertical for overhead
-    const along = id === 'scythe' || id === 'chainsaw' || id === 'rake' ? new THREE.Vector3(-dir.z, 0, dir.x) : new THREE.Vector3(0, 1, 0);
-    this.damageBoss(def.damage, obj, point, n, along, id, true);
   }
 
-  private damageBoss(base: number, obj: THREE.Object3D, point: THREE.Vector3, n: THREE.Vector3, along: THREE.Vector3, id: WeaponId, decal: boolean): void {
-    const b = this.boss!;
+  private damageEnemy(b: Boss, base: number, obj: THREE.Object3D, point: THREE.Vector3, n: THREE.Vector3, along: THREE.Vector3, id: WeaponId, decal: boolean): void {
     const def = WEAPONS[id];
     const crit = Math.random() < this.crit;
     const dmg = b.takeHit(base * (crit ? 2 : 1), this.g.player.pos, def.knockback);
     if (dmg <= 0) return;
     const s = b.radius / 0.9;
-    if (decal) {
+    if (decal && b.alive) {
       this.gore.wound(obj, point, n, def.wound, along, s * (id === 'shotgun' ? 0.8 : 1));
       if (def.wound === 'dent' || def.wound === 'dentSmall')
         this.gore.dent(b.vis.hitMeshes, point, n.clone().negate(), (def.wound === 'dent' ? 0.45 : 0.22) * s, (def.wound === 'dent' ? 0.14 : 0.06) * s);
@@ -531,7 +571,7 @@ export class Combat {
     this.gore.spray(point, n.clone().add(new THREE.Vector3(0, 0.6, 0)), blood * (crit ? 2 : 1), 4.5, Math.max(1, s * 0.6));
     if (def.kind === 'melee') {
       this.g.sfx(def.wound === 'bruise' || def.wound.startsWith('dent') ? 'hit_blunt' : def.wound === 'holes3' ? 'hit_stab' : 'hit_cut');
-      this.g.shake(0.12 + def.damage * 0.008);
+      this.g.shake(0.12 + def.damage * 0.004);
       if (Math.random() < 0.5) this.g.sfx('splat', { volume: 0.6 });
     }
     if (id === 'chainsaw') {
@@ -540,8 +580,7 @@ export class Combat {
     }
     if (def.knockback > 1) this.g.sfx('bone_crack', { volume: 0.5 });
     if (crit) events.emit('toast', { text: L('Kritický zásah! 🐾', 'Critical hit! 🐾'), kind: 'good' });
-    // severing ears
-    if (def.sever && Math.random() < def.sever) {
+    if (def.sever && b.alive && Math.random() < def.sever) {
       const ear = !b.vis.parts.earL.userData.severed ? b.vis.parts.earL : !b.vis.parts.earR.userData.severed ? b.vis.parts.earR : null;
       if (ear) {
         this.gore.sever(ear, this.forward().multiplyScalar(3));
@@ -549,7 +588,6 @@ export class Combat {
         events.emit('toast', { text: L('Useknuté ucho!', 'Ear chopped off!'), kind: 'good' });
       }
     }
-    if (!b.alive) this.g.onBossDefeated();
   }
 
   // ------------------------------------------------------------------ damage to player
@@ -577,11 +615,16 @@ export class Combat {
 
   heal(): void {
     if (this.hp >= this.maxHp) return;
-    if (!this.g.state.inventory.remove('goulash', 1)) {
-      events.emit('toast', { text: L('Nemáš guláš (uvař ho v kuchyni z masa).', 'No goulash (cook it in the kitchen from meat).'), kind: 'bad' });
-      return;
+    const inv = this.g.state.inventory;
+    let amount = 50;
+    if (!inv.remove('goulash', 1)) {
+      if (!inv.remove('bandage', 1)) {
+        events.emit('toast', { text: L('Nemáš guláš ani obvaz.', 'No goulash or bandage.'), kind: 'bad' });
+        return;
+      }
+      amount = 25;
     }
-    this.hp = Math.min(this.maxHp, this.hp + 50);
+    this.hp = Math.min(this.maxHp, this.hp + amount);
     this.g.sfx('heal');
     this.refreshHud();
   }
@@ -633,12 +676,18 @@ export class Combat {
     u.wbar.innerHTML = '';
     this.owned.forEach((id, i) => {
       const s = h('div', `wslot ${id === this.current ? 'on' : ''}`, undefined, u.wbar);
-      h('span', 'k', String((i + 1) % 10), s);
+      if (i < 10) h('span', 'k', String((i + 1) % 10), s);
       h('span', '', weaponName(id), s);
       const def = WEAPONS[id];
       if (def.kind === 'gun') h('span', 'a', `${this.mag[id]}/${this.ammoOf(id)}`, s);
     });
   }
+
+  /** remaining HP including enemies that have not spawned yet */
+  broodHp(): number {
+    return this.alive.reduce((a, e) => a + e.hp, 0) + this.pendingHp;
+  }
+  pendingHp = 0;
 
   showBoss(show: boolean, name = '', trait = ''): void {
     this.ui.boss.style.display = show ? 'block' : 'none';
@@ -664,12 +713,12 @@ export class Combat {
           this.equip(this.owned[i]);
           this.g.sfx('ui_click');
         }
-      if (this.active && inp.wheel && this.owned.length) {
+      if (inp.wheel && this.owned.length) {
         const i = this.current ? this.owned.indexOf(this.current) : -1;
         const n = (i + (inp.wheel > 0 ? 1 : -1) + this.owned.length) % this.owned.length;
         this.equip(this.owned[n]);
       }
-      if (this.active && inp.wasPressed('KeyR')) this.reload();
+      if (inp.wasPressed('KeyR')) this.reload();
       if (inp.wasPressed('KeyH')) this.heal();
       // dash
       if (this.active && inp.wasPressed('Space') && this.dashCd <= 0) {
@@ -718,7 +767,7 @@ export class Combat {
       }
     }
     // boss bar
-    if (this.boss) this.ui.bossFill.style.width = `${(this.boss.hp / this.boss.maxHp) * 100}%`;
+    if (this.enemies.length) this.ui.bossFill.style.width = `${Math.max(0, (this.broodHp() / this.broodMax) * 100)}%`;
     // effects
     for (let i = this.effects.length - 1; i >= 0; i--) {
       const e = this.effects[i];
