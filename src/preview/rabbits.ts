@@ -1,6 +1,6 @@
 // Dev preview of all rabbit breeds: http://localhost:5173/preview/rabbits.html
 // Query: ?m=0.5 (mutation row value) ?action=roar (loop action) ?focus=cs (one breed close-up)
-//        ?solo=mutant|adult|kit (with focus) ?speed=1 (hop) ?eat=1 (nibble) ?rot=0 (no turntable) ?yaw=0.6 (fixed yaw) ?t=2 (pre-advance seconds)
+//        ?solo=mutant|adult|kit (with focus) ?view=top ?speed=1 (hop) ?eat=1 (nibble) ?rot=0 (no turntable) ?yaw=0.6 (fixed yaw) ?t=2 (pre-advance seconds) ?freeze=1
 import * as THREE from 'three';
 import { BREED_LOOK, createRabbit, type BreedId, type RabbitAction, type RabbitRig } from '../entities/rabbitModel';
 
@@ -13,6 +13,7 @@ const speed = num('speed', 0);
 const eating = q.get('eat') === '1';
 const rotate = q.get('rot') !== '0';
 const fixedYaw = num('yaw', 0.5);
+const freeze = q.get('freeze') === '1'; // stop time after the ?t= pre-advance (for screenshots)
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio));
@@ -66,7 +67,8 @@ if (focus && solo) {
   const m = solo === 'mutant' ? mutRow : 0;
   add(focus, 0, 0, g, m, solo);
   const s = (solo === 'mutant' ? 1 + 1.6 * m : g) * (focus === 'bo' ? 1.35 : focus === 'mb' ? 1.2 : 1);
-  camera.position.set(0, 0.32 * s, 1.25 * s);
+  if (q.get('view') === 'top') camera.position.set(0.01, 1.3 * s, 0.25 * s);
+  else camera.position.set(0, 0.32 * s, 1.25 * s);
   camera.lookAt(0, 0.15 * s, 0);
 } else if (focus) {
   add(focus, -0.75, 0.6, 0.55, 0, 'kit g=0.55');
@@ -76,12 +78,12 @@ if (focus && solo) {
   camera.lookAt(0.3, 0.35, 0);
 } else {
   breeds.forEach((b, i) => {
-    add(b, (i - 2.5) * 2.0, -2.2, 1, mutRow, `m=${mutRow}`);
-    add(b, (i - 2.5) * 0.9, 0.6, 1, 0, 'adult');
-    add(b, (i - 2.5) * 0.9, 1.7, 0.55, 0, 'kit');
+    add(b, (i - 2.5) * 1.8, -2.2, 1, mutRow, `m=${mutRow}`);
+    add(b, (i - 2.5) * 1.0, 0.9, 1, 0, 'adult');
+    add(b, (i - 2.5) * 1.0, 2.2, 0.55, 0, 'kit');
   });
-  camera.position.set(0, 3.2, 8.2);
-  camera.lookAt(0, 0.45, -0.4);
+  camera.position.set(0, 2.6, 7.4);
+  camera.lookAt(0, 0.55, -0.2);
 }
 (document.getElementById('info') as HTMLDivElement).textContent =
   `rabbits preview · m=${mutRow}${action ? ` · action=${action}` : ''}${speed ? ` · speed=${speed}` : ''}`;
@@ -111,7 +113,8 @@ for (let i = 0; i < preT * 30; i++) step(1 / 30);
 
 renderer.setAnimationLoop(() => {
   timer.update();
-  step(Math.min(0.05, timer.getDelta()));
+  const dt = Math.min(0.05, timer.getDelta());
+  if (!freeze) step(dt);
   renderer.render(scene, camera);
   for (const e of entries) {
     v.copy(e.rig.root.position).setY(e.top);

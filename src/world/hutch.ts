@@ -59,10 +59,9 @@ export class HutchModel {
     // roof (corrugated sheet, sloping back)
     const roof = new THREE.Group();
     for (let i = 0; i < 16; i++)
-      roof.add(box(W / 16 + 0.02, 0.04, depth + 0.6, i % 2 ? '#a9b4bd' : '#96a2ab', { x: x - W / 2 + (i + 0.5) * (W / 16), y: (i % 2) * 0.03 }));
-    roof.position.y = floorY + 1.25;
-    roof.rotation.x = -0.18;
-    roof.position.z = 0.0;
+      roof.add(box(W / 16 + 0.02, 0.04, depth + 0.6, i % 2 ? '#a9b4bd' : '#96a2ab', { x: -W / 2 + (i + 0.5) * (W / 16), y: (i % 2) * 0.03 }));
+    roof.position.set(x, floorY + 1.22, z + 0.05);
+    roof.rotation.x = 0.16;
     P(roof);
     // feeders, water bowls, doors
     for (let i = 0; i < 3; i++) {

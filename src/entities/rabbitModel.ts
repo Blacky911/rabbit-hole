@@ -88,7 +88,7 @@ const BREEDS: Record<BreedId, BreedDef> = {
   },
   bo: {
     size: 1.35, len: 1.18, wide: 0.98, tall: 0.98, ear: 1.3, earW: 1.25,
-    fur: '#857766', mark: '#5a4c3f', light: '#d9ccb3', ears: '#7a6c5b', inner: '#c89a94', nose: '#6b5450', eye: '#1b130f',
+    fur: '#87796a', mark: '#65574a', light: '#d9ccb3', ears: '#7a6c5b', inner: '#c89a94', nose: '#6b5450', eye: '#1b130f',
     pattern: 'agouti',
   },
   mb: {
@@ -410,10 +410,10 @@ export function createRabbit(breed: BreedId, seed = 1): RabbitRig {
     switch (B.pattern) {
       case 'agouti':
         if (n.y < -0.4) return B.light; // pale belly
-        if (n.y > 0.35 && tick() < 0.4) return B.mark; // darker ticking along the back
+        if (n.y > 0.35 && tick() < 0.32) return B.mark; // darker ticking along the back
         return B.fur;
       case 'spotted':
-        if (Math.abs(n.x) < 0.13 && n.y > -0.2 && n.z < 0.8) return B.mark; // dorsal stripe ("úhoř")
+        if (Math.abs(n.x) < 0.2 && n.y > -0.2 && n.z < 0.85) return B.mark; // dorsal stripe ("úhoř")
         for (const s of spots) if (n.angleTo(s.d) < s.r) return B.mark;
         return B.fur;
       default:
@@ -703,7 +703,7 @@ export function createRabbit(breed: BreedId, seed = 1): RabbitRig {
       // yellow commercial ear tag near the base of the LEFT ear
       const tag = new THREE.Group();
       tag.position.set(side * 0.022, earLen * 0.2, 0.0);
-      tag.add(meshOf(new THREE.BoxGeometry(0.004, 0.026, 0.02), stdMat('#f2c41a', { roughness: 0.5 }), [0.004, -0.012, 0]));
+      tag.add(meshOf(new THREE.BoxGeometry(0.005, 0.034, 0.026), stdMat('#f2c41a', { roughness: 0.5 }), [0.005, -0.016, 0]));
       tag.add(meshOf(new THREE.CylinderGeometry(0.004, 0.004, 0.008, 6), stdMat('#d8a80f'), [0.0, 0, 0], [1, 1, 1], false).rotateZ(Math.PI / 2));
       g.add(tag);
     }

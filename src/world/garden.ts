@@ -45,7 +45,7 @@ export class Garden {
   readonly features: MapFeature[] = [];
   /** Objects hidden when the player is inside the house. */
   private houseHide: THREE.Object3D[] = [];
-  private houseRegion!: Region;
+  houseRegion!: Region;
   private exclusions: Region[] = [];
   private water!: THREE.Mesh;
   /** Stakes and sign of the hutch building site (hidden once built). */

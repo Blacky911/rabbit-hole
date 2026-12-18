@@ -10,6 +10,8 @@ export class CameraRig {
   pitch = 0.74; // radians above horizon
   private focus = new THREE.Vector3();
   private shake = 0;
+  lockRotate = false;
+  lockZoom = false;
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(50, aspect, 0.1, 400);
@@ -20,9 +22,9 @@ export class CameraRig {
   }
 
   update(dt: number, target: THREE.Vector3, input: Input, indoors: boolean): void {
-    if (input.wasPressed('KeyQ')) this.targetYaw += Math.PI / 4;
-    if (input.wasPressed('KeyR')) this.targetYaw -= Math.PI / 4;
-    if (input.wheel) this.dist = THREE.MathUtils.clamp(this.dist + input.wheel * 1.2, 7, 24);
+    if (!this.lockRotate && input.wasPressed('KeyQ')) this.targetYaw += Math.PI / 4;
+    if (!this.lockRotate && input.wasPressed('KeyR')) this.targetYaw -= Math.PI / 4;
+    if (input.wheel && !this.lockZoom) this.dist = THREE.MathUtils.clamp(this.dist + input.wheel * 1.2, 7, 24);
     this.yaw += (this.targetYaw - this.yaw) * Math.min(1, dt * 8);
     const dist = indoors ? Math.min(this.dist, 10) : this.dist;
     const pitch = indoors ? 1.15 : this.pitch;

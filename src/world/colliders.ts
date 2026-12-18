@@ -26,10 +26,11 @@ export class Colliders {
   }
 
   /** Push a circle at (x,z) with radius r out of all colliders. Returns corrected position. */
-  resolve(x: number, z: number, r: number): { x: number; z: number } {
+  resolve(x: number, z: number, r: number, skipCircles = false): { x: number; z: number } {
     for (let iter = 0; iter < 3; iter++) {
       for (const c of this.list) {
         if (c.kind === 'circle') {
+          if (skipCircles) continue;
           const dx = x - c.x;
           const dz = z - c.z;
           const min = r + c.r;

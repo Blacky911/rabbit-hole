@@ -1,0 +1,143 @@
+// Weapon definitions + low-poly models. The model's grip is at the origin and the tool extends along -Y
+// (continuing the forearm); the player rotates it forward.
+import * as THREE from 'three';
+import { L } from '../core/L';
+import { box, cone, cyl, group } from '../world/lowpoly';
+
+export type WoundType =
+  | 'bruise'
+  | 'scratch4'
+  | 'dent'
+  | 'dentSmall'
+  | 'holes3'
+  | 'cut'
+  | 'snip'
+  | 'gash'
+  | 'longCut'
+  | 'holeSmall'
+  | 'holeBig'
+  | 'saw';
+
+export type WeaponId = 'stick' | 'rake' | 'hammer' | 'shovel' | 'pitchfork' | 'knife' | 'shears' | 'axe' | 'scythe' | 'pistol' | 'shotgun' | 'chainsaw';
+
+export interface WeaponDef {
+  id: WeaponId;
+  cs: string;
+  en: string;
+  kind: 'melee' | 'gun' | 'saw';
+  damage: number;
+  range: number;
+  /** half-angle of the melee arc in radians */
+  arc: number;
+  cooldown: number;
+  wound: WoundType;
+  knockback: number;
+  /** chance to sever an ear on hit (shears/axe) */
+  sever?: number;
+  /** guns */
+  magazine?: number;
+  ammoItem?: 'ammo9' | 'shells';
+  pellets?: number;
+  spread?: number;
+  reload?: number;
+  color: string;
+}
+
+export const WEAPONS: Record<WeaponId, WeaponDef> = {
+  stick: { id: 'stick', cs: 'Klacek', en: 'Stick', kind: 'melee', damage: 7, range: 1.7, arc: 0.9, cooldown: 0.42, wound: 'bruise', knockback: 0.3, color: '#7a5634' },
+  rake: { id: 'rake', cs: 'Hrábě', en: 'Rake', kind: 'melee', damage: 10, range: 2.1, arc: 0.8, cooldown: 0.6, wound: 'scratch4', knockback: 0.2, color: '#a87c4f' },
+  hammer: { id: 'hammer', cs: 'Kladivo', en: 'Hammer', kind: 'melee', damage: 11, range: 1.4, arc: 0.8, cooldown: 0.48, wound: 'dentSmall', knockback: 0.4, color: '#7b5a3a' },
+  shovel: { id: 'shovel', cs: 'Lopata', en: 'Shovel', kind: 'melee', damage: 16, range: 1.9, arc: 0.9, cooldown: 0.8, wound: 'dent', knockback: 1.2, color: '#6b6f73' },
+  pitchfork: { id: 'pitchfork', cs: 'Vidle', en: 'Pitchfork', kind: 'melee', damage: 15, range: 2.4, arc: 0.45, cooldown: 0.7, wound: 'holes3', knockback: 0.8, color: '#8a9399' },
+  knife: { id: 'knife', cs: 'Kuchyňský nůž', en: 'Kitchen knife', kind: 'melee', damage: 10, range: 1.25, arc: 0.8, cooldown: 0.28, wound: 'cut', knockback: 0.1, color: '#c9d1d6' },
+  shears: { id: 'shears', cs: 'Zahradní nůžky', en: 'Garden shears', kind: 'melee', damage: 13, range: 1.35, arc: 0.6, cooldown: 0.55, wound: 'snip', knockback: 0.2, sever: 0.35, color: '#d14b3a' },
+  axe: { id: 'axe', cs: 'Sekera', en: 'Axe', kind: 'melee', damage: 24, range: 1.75, arc: 0.7, cooldown: 0.9, wound: 'gash', knockback: 0.7, sever: 0.2, color: '#8f979c' },
+  scythe: { id: 'scythe', cs: 'Kosa', en: 'Scythe', kind: 'melee', damage: 20, range: 2.7, arc: 1.25, cooldown: 1.0, wound: 'longCut', knockback: 0.4, color: '#b9c0c5' },
+  pistol: { id: 'pistol', cs: 'Pistole', en: 'Pistol', kind: 'gun', damage: 17, range: 30, arc: 0, cooldown: 0.3, wound: 'holeSmall', knockback: 0.2, magazine: 8, ammoItem: 'ammo9', pellets: 1, spread: 0.03, reload: 1.2, color: '#2e3236' },
+  shotgun: { id: 'shotgun', cs: 'Brokovnice', en: 'Shotgun', kind: 'gun', damage: 8, range: 16, arc: 0, cooldown: 0.9, wound: 'holeBig', knockback: 2.2, magazine: 2, ammoItem: 'shells', pellets: 9, spread: 0.16, reload: 1.6, color: '#5a3d27' },
+  chainsaw: { id: 'chainsaw', cs: 'Motorová pila', en: 'Chainsaw', kind: 'saw', damage: 5, range: 1.6, arc: 0.6, cooldown: 0.09, wound: 'saw', knockback: 0.05, color: '#f07c1f' },
+};
+
+export const WEAPON_ORDER: WeaponId[] = ['stick', 'rake', 'hammer', 'shovel', 'pitchfork', 'knife', 'shears', 'axe', 'scythe', 'pistol', 'shotgun', 'chainsaw'];
+
+export function weaponName(id: WeaponId): string {
+  return L(WEAPONS[id].cs, WEAPONS[id].en);
+}
+
+/** Model with the grip at the origin, extending along -Y. */
+export function weaponModel(id: WeaponId): THREE.Group {
+  const wood = '#8a6038';
+  const steel = '#9aa3a9';
+  switch (id) {
+    case 'stick':
+      return group(cyl(0.025, 0.035, 1.0, '#6e4b2c', 5, { y: -0.4, rz: 0.05 }), cyl(0.012, 0.015, 0.25, '#6e4b2c', 4, { y: -0.55, x: 0.06, rz: 0.6 }));
+    case 'rake':
+      return group(
+        cyl(0.02, 0.02, 1.5, wood, 5, { y: -0.6 }),
+        box(0.4, 0.04, 0.04, steel, { y: -1.35 }),
+        ...Array.from({ length: 6 }, (_, i) => box(0.015, 0.12, 0.015, steel, { x: -0.18 + i * 0.072, y: -1.4, z: 0.04 })),
+      );
+    case 'hammer':
+      return group(cyl(0.022, 0.022, 0.38, wood, 5, { y: -0.14 }), box(0.06, 0.06, 0.18, '#5d6166', { y: -0.33, z: 0.03 }));
+    case 'shovel':
+      return group(cyl(0.02, 0.02, 1.2, wood, 5, { y: -0.5 }), box(0.24, 0.32, 0.03, '#6b6f73', { y: -1.25 }), box(0.12, 0.04, 0.04, wood, { y: 0.1 }));
+    case 'pitchfork':
+      return group(
+        cyl(0.02, 0.02, 1.4, wood, 5, { y: -0.55 }),
+        box(0.22, 0.04, 0.03, steel, { y: -1.25 }),
+        ...[-0.09, 0, 0.09].map((x) => cone(0.015, 0.3, steel, 4, { x, y: -1.42, rx: Math.PI })),
+      );
+    case 'knife':
+      return group(box(0.03, 0.1, 0.025, '#2a2a2a', { y: -0.03 }), box(0.035, 0.2, 0.008, '#dfe5e8', { y: -0.18 }));
+    case 'shears':
+      return group(
+        box(0.03, 0.25, 0.03, '#d14b3a', { x: -0.03, y: -0.1, rz: 0.1 }),
+        box(0.03, 0.25, 0.03, '#d14b3a', { x: 0.03, y: -0.1, rz: -0.1 }),
+        box(0.025, 0.22, 0.01, steel, { x: -0.015, y: -0.33, rz: -0.06 }),
+        box(0.025, 0.22, 0.01, steel, { x: 0.015, y: -0.33, rz: 0.06 }),
+      );
+    case 'axe':
+      return group(cyl(0.022, 0.026, 0.75, wood, 5, { y: -0.3 }), box(0.04, 0.16, 0.22, '#8f979c', { y: -0.62, z: 0.1 }), box(0.045, 0.18, 0.02, '#cfd6da', { y: -0.62, z: 0.21 }));
+    case 'scythe':
+      return group(cyl(0.02, 0.02, 1.6, wood, 5, { y: -0.7 }), box(0.03, 0.06, 0.75, '#b9c0c5', { y: -1.48, z: 0.35, rx: 0.15 }), box(0.12, 0.03, 0.03, wood, { y: -0.6, z: 0.05 }));
+    case 'pistol':
+      return group(box(0.04, 0.11, 0.05, '#2e3236', { y: -0.04 }), box(0.04, 0.05, 0.2, '#3a3f44', { y: 0.02, z: 0.07 }));
+    case 'shotgun':
+      return group(
+        box(0.05, 0.08, 0.3, '#5a3d27', { y: 0, z: -0.1 }),
+        cyl(0.022, 0.022, 0.65, '#2e3236', 6, { y: 0.03, z: 0.35, rx: Math.PI / 2 }),
+        cyl(0.022, 0.022, 0.65, '#2e3236', 6, { y: 0.03, x: 0.04, z: 0.35, rx: Math.PI / 2 }),
+        box(0.06, 0.05, 0.25, '#6e4b2c', { y: -0.02, z: 0.2 }),
+      );
+    case 'chainsaw':
+      return group(
+        box(0.14, 0.18, 0.3, '#f07c1f', { y: 0, z: -0.05 }),
+        box(0.03, 0.08, 0.65, '#9aa3a9', { y: 0, z: 0.42 }),
+        box(0.05, 0.03, 0.15, '#222', { y: 0.12, z: -0.08 }),
+      );
+  }
+}
+
+/** Where each weapon lies in the garden. */
+export const WEAPON_SPOTS: { id: WeaponId; x: number; z: number; rot: number; y?: number; hidden?: 'drawer' | 'safe' | 'secret' }[] = [
+  { id: 'stick', x: 3.5, z: -3.5, rot: 0.4 },
+  { id: 'rake', x: -13.5, z: 17.2, rot: 1.2 },
+  { id: 'shovel', x: -26, z: -21.8, rot: 0.2 },
+  { id: 'pitchfork', x: 29.5, z: 26.8, rot: 2.6 },
+  { id: 'knife', x: -2.2, z: -34.3, rot: 0.8, y: 0.99 },
+  { id: 'shears', x: -27.5, z: 10, rot: 1.9 },
+  { id: 'axe', x: 24.4, z: 7.2, rot: 0.3, y: 0.62 },
+  { id: 'scythe', x: 31, z: -19.2, rot: 1.5 },
+  { id: 'pistol', x: 6.2, z: -30.5, rot: 0, hidden: 'drawer' },
+  { id: 'shotgun', x: 2.6, z: -26.2, rot: 0, hidden: 'safe' },
+  { id: 'chainsaw', x: -29.4, z: -19.2, rot: 0.6, hidden: 'secret' },
+];
+
+export const AMMO_SPOTS: { item: 'ammo9' | 'shells'; count: number; x: number; z: number; y?: number }[] = [
+  { item: 'shells', count: 4, x: -2.9, z: -26.4, y: 0.52 },
+  { item: 'shells', count: 4, x: -5.6, z: -34.4, y: 0.99 },
+  { item: 'shells', count: 4, x: 4.8, z: -26.4 },
+  { item: 'shells', count: 6, x: 33.5, z: -22.5 },
+  { item: 'ammo9', count: 16, x: 6.3, z: -30.0, y: 0.92 },
+  { item: 'ammo9', count: 8, x: -30.3, z: -18.9, y: 0.92 },
+];

@@ -82,7 +82,7 @@ export class Inventory {
   }
 }
 
-export type Phase = 'collect' | 'build' | 'choose' | 'raise' | 'slaughter' | 'boss' | 'results';
+export type Phase = 'collect' | 'build' | 'choose' | 'raise' | 'slaughter' | 'evening' | 'boss' | 'results';
 
 export interface GameState {
   playerName: string;

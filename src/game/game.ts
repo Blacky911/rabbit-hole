@@ -6,7 +6,6 @@ import { t } from '../core/i18n';
 import { Input } from '../core/input';
 import { newGameState, type GameState } from '../core/state';
 import { HUTCH_RECIPE, ITEMS } from '../data/items';
-import { L } from '../core/L';
 import { PICKUPS } from '../data/pickups';
 import { Pickup } from '../entities/pickup';
 import { Player } from '../entities/player';
@@ -15,7 +14,11 @@ import { Hud } from '../ui/hud';
 import type { MapMarker } from '../ui/map';
 import { Garden } from '../world/garden';
 import { blob, rng } from '../world/lowpoly';
+import { audio, type MusicTrack, type SfxName } from '../core/audio';
+import { Combat } from './combat';
+import { Finale } from './finale';
 import { Research } from './research';
+import { showResults } from './results';
 import { Tutorial } from './tutorial';
 
 export interface Interactable {
@@ -41,6 +44,12 @@ export class Game {
   private pickups: Pickup[] = [];
   interactables: Interactable[] = [];
   research!: Research;
+  combat!: Combat;
+  finale!: Finale;
+  private skyU!: { top: { value: THREE.Color }; horizon: { value: THREE.Color } };
+  private stepAcc = 0;
+  /** When set, the camera looks here instead of at the player (cutscenes). */
+  camFocus: THREE.Vector3 | null = null;
   private fadeEl: HTMLDivElement;
   private hemi!: THREE.HemisphereLight;
   private timer = new THREE.Timer();
@@ -93,6 +102,8 @@ export class Game {
     this.fadeEl.className = 'fade';
     uiRoot.appendChild(this.fadeEl);
     this.research = new Research(this);
+    this.combat = new Combat(this, uiRoot);
+    this.finale = new Finale(this);
     events.on('inventoryChanged', () => this.refreshObjective());
     events.on('langChanged', () => this.refreshObjective());
 
@@ -114,6 +125,7 @@ export class Game {
       () => this.refreshObjective(),
     );
     this.tutorial.start();
+    this.music('garden');
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
@@ -141,9 +153,48 @@ export class Game {
   }
 
   sfx(name: string, opts?: { volume?: number; pitch?: number }): void {
-    this.sfxHook?.(name, opts);
+    audio.play(name as SfxName, opts);
   }
-  sfxHook: ((name: string, opts?: { volume?: number; pitch?: number }) => void) | null = null;
+
+  loop(name: 'chainsaw' | 'rain' | 'heartbeat' | 'wind'): { stop(): void; setVolume(v: number): void } {
+    return audio.loop(name);
+  }
+
+  music(track: MusicTrack | null): void {
+    audio.music(track, 2);
+  }
+
+  shake(a: number): void {
+    this.rig.addShake(a);
+  }
+
+  onBossDefeated(): void {
+    this.finale.victory();
+  }
+
+  showResults(): void {
+    showResults(this);
+  }
+
+  setTimeOfDay(t: 'day' | 'evening' | 'night' | 'dawn'): void {
+    const P = {
+      day: { top: '#5fa8e8', hor: '#e6f0e8', sun: '#ffe9c4', si: 2.6, hi: 0.85, fogN: 70, fogF: 190 },
+      evening: { top: '#3d4f8f', hor: '#f0a46a', sun: '#ff9a5a', si: 1.6, hi: 0.6, fogN: 60, fogF: 170 },
+      night: { top: '#070a18', hor: '#1c2a4a', sun: '#9fb4ff', si: 0.75, hi: 0.32, fogN: 22, fogF: 85 },
+      dawn: { top: '#6c86c4', hor: '#ffc9a1', sun: '#ffd2a8', si: 1.8, hi: 0.7, fogN: 60, fogF: 180 },
+    }[t];
+    this.skyU.top.value.set(P.top);
+    this.skyU.horizon.value.set(P.hor);
+    (this.scene.fog as THREE.Fog).color.set(P.hor);
+    (this.scene.fog as THREE.Fog).near = P.fogN;
+    (this.scene.fog as THREE.Fog).far = P.fogF;
+    this.sun.color.set(P.sun);
+    this.sun.intensity = P.si;
+    this.hemi.intensity = P.hi;
+    this.hemi.color.set(t === 'night' ? '#4a5a9a' : '#cfe8ff');
+    this.hemi.groundColor.set(t === 'night' ? '#101a10' : '#56703f');
+    for (const c of this.clouds) c.visible = t !== 'night';
+  }
 
   /** Slight weather/light variation per research day. */
   nextMorning(session: number): void {
@@ -185,6 +236,7 @@ export class Game {
       fragmentShader:
         'uniform vec3 top; uniform vec3 horizon; varying vec3 vP; void main(){ float h = clamp(normalize(vP).y*1.6, 0.0, 1.0); gl_FragColor = vec4(mix(horizon, top, pow(h,0.7)), 1.0); }',
     });
+    this.skyU = mat.uniforms as unknown as typeof this.skyU;
     const sky = new THREE.Mesh(geo, mat);
     sky.renderOrder = -1;
     this.scene.add(sky);
@@ -224,7 +276,7 @@ export class Game {
 
   refreshObjective(): void {
     if (!this.hud) return;
-    const ro = this.research?.objective();
+    const ro = this.finale?.objective() ?? this.research?.objective();
     if (ro) {
       this.hud.setObjective(ro.title, ro.text, ro.list);
       return;
@@ -245,7 +297,7 @@ export class Game {
 
   private markers(): MapMarker[] {
     const m: MapMarker[] = [];
-    m.push(...this.research.markers());
+    m.push(...this.research.markers(), ...this.finale.markers());
     if (this.state.phase === 'collect') {
       const inv = this.state.inventory;
       if (!inv.has(HUTCH_RECIPE))
@@ -313,16 +365,7 @@ export class Game {
   private checkPhaseEnd(): void {
     if (this.fattenDoneShown || !this.research.allWeighedFinal() || this.dialog.open || this.hud.window !== 'none') return;
     this.fattenDoneShown = true;
-    this.say([
-      {
-        who: 'supervisor',
-        name: L('doc. Ušák (telefon)', 'Prof. Ušák (phone)'),
-        text: L(
-          'Výkrm je u konce! Máte kompletní růstová data. Teď už jen porážka a jatečný rozbor… (pokračování ve fázi F4)',
-          'Fattening is complete! You have full growth data. Now just the slaughter and carcass analysis… (continued in phase F4)',
-        ),
-      },
-    ]);
+    this.finale.begin();
   }
 
   private frame(): void {
@@ -350,12 +393,23 @@ export class Game {
       }
       this.tutorial?.update();
       this.research.update(dt);
+      this.finale.update(dt);
+      this.combat.update(dt, uiBlocking);
       this.checkPhaseEnd();
+      // footsteps
+      const sp = this.player.vel.length();
+      if (sp > 1 && !this.player.dead) {
+        this.stepAcc += sp * dt;
+        if (this.stepAcc > 1.6) {
+          this.stepAcc = 0;
+          this.sfx(this.garden.isInsideHouse(this.player.pos.x, this.player.pos.z) ? 'step_wood' : 'step_grass', { volume: 0.35 });
+        }
+      }
     }
     this.dialog.update(dt);
 
     const indoors = this.garden.isInsideHouse(this.player.pos.x, this.player.pos.z);
-    this.rig.update(dt, this.player.pos, this.input, indoors);
+    this.rig.update(dt, this.camFocus ?? this.player.pos, this.input, this.camFocus ? false : indoors);
     // keep the shadow frustum centred on the player
     this.sun.position.set(this.player.pos.x + 25, 45, this.player.pos.z + 18);
     this.sun.target.position.copy(this.player.pos);

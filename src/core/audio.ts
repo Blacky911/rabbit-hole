@@ -122,8 +122,8 @@ interface Graph {
 function buildGraph(ctx: BCtx): Graph {
   const kit = new Kit(ctx);
   const limiter = ctx.createDynamicsCompressor();
-  limiter.threshold.value = -4;
-  limiter.knee.value = 2;
+  limiter.threshold.value = -2;
+  limiter.knee.value = 0;
   limiter.ratio.value = 20;
   limiter.attack.value = 0.001;
   limiter.release.value = 0.15;
@@ -147,13 +147,16 @@ function buildGraph(ctx: BCtx): Graph {
   sfxRev.connect(sfx);
 
   const musicComp = ctx.createDynamicsCompressor();
-  musicComp.threshold.value = -20;
-  musicComp.knee.value = 12;
+  // NB: DynamicsCompressorNode applies automatic make-up gain, so trim after it.
+  musicComp.threshold.value = -14;
+  musicComp.knee.value = 10;
   musicComp.ratio.value = 3;
   musicComp.attack.value = 0.02;
   musicComp.release.value = 0.3;
   const music = ctx.createGain();
-  music.connect(musicComp).connect(master);
+  const musicTrim = ctx.createGain();
+  musicTrim.gain.value = 0.5;
+  music.connect(musicComp).connect(musicTrim).connect(master);
   return { ctx, kit, master, sfx, sfxRev, music };
 }
 
@@ -312,35 +315,35 @@ function thud(e: E, t: number, f: number, g: number, d = 0.15): void {
 interface Sfx { f: (e: E) => number; vol?: number; rev?: number; vary?: number }
 
 const SFX: Record<SfxName, Sfx> = {
-  step_grass: { vol: 0.55, vary: 0.15, f: (e) => {
+  step_grass: { vol: 1.4, vary: 0.15, f: (e) => {
     noise(e, { a: 0.006, d: 0.09, g: 0.5, ft: 'bandpass', f: 1800 + rand() * 1200, f2: 1100, q: 0.9 });
     noise(e, { t: 0.015 + rand() * 0.02, d: 0.06, g: 0.22, ft: 'highpass', f: 4500 });
     noise(e, { d: 0.05, g: 0.25, ft: 'lowpass', f: 300 });
     return 0.15;
   } },
-  step_wood: { vol: 0.6, rev: 0.1, vary: 0.12, f: (e) => {
+  step_wood: { vol: 1.2, rev: 0.1, vary: 0.12, f: (e) => {
     tone(e, { type: 'triangle', f: 190, f2: 110, d: 0.09, g: 0.5 });
     noise(e, { d: 0.035, g: 0.35, ft: 'bandpass', f: 1100, q: 2 });
     tone(e, { f: 420 + rand() * 80, d: 0.06, g: 0.15 });
     return 0.14;
   } },
-  pickup: { vol: 0.6, rev: 0.2, f: (e) => {
+  pickup: { vol: 1.0, rev: 0.2, f: (e) => {
     tone(e, { type: 'triangle', f: 988, d: 0.08, g: 0.3 });
     tone(e, { type: 'triangle', t: 0.07, f: 1319, d: 0.2, g: 0.3 });
     tone(e, { t: 0.07, f: 2637, d: 0.12, g: 0.08 });
     return 0.32;
   } },
-  ui_click: { vol: 0.5, f: (e) => {
+  ui_click: { vol: 1.2, f: (e) => {
     tone(e, { f: 1600, f2: 1100, d: 0.025, g: 0.3 });
     noise(e, { d: 0.012, g: 0.15, ft: 'highpass', f: 3000 });
     return 0.06;
   } },
-  ui_open: { vol: 0.5, rev: 0.1, f: (e) => {
+  ui_open: { vol: 1.1, rev: 0.1, f: (e) => {
     tone(e, { type: 'triangle', f: 500, f2: 1000, sweep: 0.1, d: 0.14, g: 0.25 });
     tone(e, { t: 0.05, f: 1000, f2: 1500, d: 0.1, g: 0.12 });
     return 0.2;
   } },
-  ui_close: { vol: 0.5, rev: 0.1, f: (e) => {
+  ui_close: { vol: 1.1, rev: 0.1, f: (e) => {
     tone(e, { type: 'triangle', f: 900, f2: 450, sweep: 0.1, d: 0.14, g: 0.25 });
     tone(e, { t: 0.04, f: 600, f2: 350, d: 0.1, g: 0.12 });
     return 0.2;
@@ -351,7 +354,7 @@ const SFX: Record<SfxName, Sfx> = {
     tone(e, { type: 'square', t: 0.13, f: 175, d: 0.16, s: 0.04, g: 0.22, dest: lp });
     return 0.36;
   } },
-  hammer: { vol: 0.8, rev: 0.25, vary: 0.1, f: (e) => {
+  hammer: { vol: 1.3, rev: 0.25, vary: 0.1, f: (e) => {
     tone(e, { f: 260, f2: 120, d: 0.1, g: 0.8 });
     noise(e, { d: 0.035, g: 0.6, ft: 'bandpass', f: 2400, q: 1.5 });
     noise(e, { d: 0.08, g: 0.4, ft: 'lowpass', f: 600 });
@@ -387,7 +390,7 @@ const SFX: Record<SfxName, Sfx> = {
     }
     return 1.1;
   } },
-  write: { vol: 0.5, f: (e) => {
+  write: { vol: 1.2, f: (e) => {
     let t = 0;
     for (let i = 0; i < 5; i++) {
       const d = 0.04 + rand() * 0.08;
@@ -396,12 +399,12 @@ const SFX: Record<SfxName, Sfx> = {
     }
     return t + 0.05;
   } },
-  scale_beep: { vol: 0.5, vary: 0, f: (e) => {
+  scale_beep: { vol: 0.8, vary: 0, f: (e) => {
     tone(e, { f: 2100, a: 0.002, s: 0.08, d: 0.03, g: 0.25 });
     tone(e, { type: 'square', f: 2100, a: 0.002, s: 0.08, d: 0.03, g: 0.03 });
     return 0.14;
   } },
-  eat_crunch: { vol: 0.7, f: (e) => {
+  eat_crunch: { vol: 1.1, f: (e) => {
     for (let i = 0; i < 4; i++) {
       const t = i * 0.065 + rand() * 0.02;
       noise(e, { t, d: 0.03 + rand() * 0.03, g: 0.5, ft: 'bandpass', f: 1200 + rand() * 2500, q: 1.5 });
@@ -417,7 +420,7 @@ const SFX: Record<SfxName, Sfx> = {
     noise(e, { a: 0.1, s: 0.6, d: 0.2, g: 0.06, ft: 'highpass', f: 2000 });
     return 1.0;
   } },
-  rabbit_squeak: { vol: 0.5, rev: 0.12, vary: 0.15, f: (e) => {
+  rabbit_squeak: { vol: 1.4, rev: 0.12, vary: 0.15, f: (e) => {
     const chirp = (t0: number, g: number): void => {
       const t = e.t + t0;
       for (const [type, mul, gg] of [['sine', 1, g], ['triangle', 2, g * 0.15]] as const) {
@@ -437,7 +440,7 @@ const SFX: Record<SfxName, Sfx> = {
     if (rand() < 0.5) chirp(0.16, 0.2);
     return 0.35;
   } },
-  rabbit_thump: { vol: 0.7, f: (e) => {
+  rabbit_thump: { vol: 1.3, f: (e) => {
     tone(e, { f: 120, f2: 45, d: 0.14, g: 0.7 });
     noise(e, { d: 0.05, g: 0.4, ft: 'lowpass', f: 250 });
     return 0.2;
@@ -483,7 +486,7 @@ const SFX: Record<SfxName, Sfx> = {
     tone(e, { f: 55, f2: 40, a: 0.1, s: 0.8, d: 0.6, g: 0.35 });
     return dur + 0.2;
   } },
-  mutant_bite: { vol: 0.85, rev: 0.15, f: (e) => {
+  mutant_bite: { vol: 1.3, rev: 0.15, f: (e) => {
     noise(e, { d: 0.04, g: 0.7, ft: 'highpass', f: 2500 });
     const sh = shaper(e, 20, 0.5);
     tone(e, { type: 'square', f: 320, f2: 70, d: 0.1, g: 0.4, dest: sh });
@@ -498,7 +501,7 @@ const SFX: Record<SfxName, Sfx> = {
     noise(e, { t: 0.01, d: 0.06, g: 0.25, ft: 'bandpass', f: 900, q: 1 });
     return 0.55;
   } },
-  swing: { vol: 0.6, vary: 0.15, f: (e) => {
+  swing: { vol: 1.4, vary: 0.15, f: (e) => {
     const r = noise(e, { a: 0.08, d: 0.2, g: 0.55, ft: 'bandpass', f: 500, q: 1.8 });
     const fl = r.fl!;
     fl.frequency.cancelScheduledValues(r.t);
@@ -507,27 +510,27 @@ const SFX: Record<SfxName, Sfx> = {
     fl.frequency.exponentialRampToValueAtTime(600 * e.p, r.t + 0.28);
     return 0.32;
   } },
-  hit_blunt: { vol: 0.9, rev: 0.15, f: (e) => {
+  hit_blunt: { vol: 1.6, rev: 0.15, f: (e) => {
     tone(e, { f: 150, f2: 50, d: 0.18, g: 0.9 });
     noise(e, { d: 0.08, g: 0.6, ft: 'lowpass', f: 1500 });
     noise(e, { d: 0.12, g: 0.4, ft: 'bandpass', f: 400, q: 1 });
     noise(e, { d: 0.01, g: 0.3, ft: 'highpass', f: 3000 });
     return 0.25;
   } },
-  hit_cut: { vol: 0.85, rev: 0.15, f: (e) => {
+  hit_cut: { vol: 1.7, rev: 0.15, f: (e) => {
     noise(e, { d: 0.1, g: 0.5, ft: 'highpass', f: 2000, f2: 6000 });
     tone(e, { f: 3400 + rand() * 400, d: 0.1, g: 0.06 });
     noise(e, { t: 0.01, d: 0.12, g: 0.5, ft: 'bandpass', f: 900, q: 2 });
     tone(e, { f: 120, f2: 60, d: 0.08, g: 0.4 });
     return 0.22;
   } },
-  hit_stab: { vol: 0.85, rev: 0.12, f: (e) => {
+  hit_stab: { vol: 1.8, rev: 0.12, f: (e) => {
     noise(e, { d: 0.06, g: 0.5, ft: 'bandpass', f: 1400, q: 2 });
     tone(e, { f: 220, f2: 80, d: 0.12, g: 0.55 });
     noise(e, { t: 0.03, d: 0.14, g: 0.4, ft: 'lowpass', f: 700, f2: 250, q: 8 });
     return 0.25;
   } },
-  splat: { vol: 0.85, rev: 0.2, f: (e) => {
+  splat: { vol: 1.4, rev: 0.2, f: (e) => {
     noise(e, { a: 0.005, d: 0.3, g: 0.6, ft: 'lowpass', f: 2200, f2: 250, q: 9 });
     noise(e, { d: 0.2, g: 0.3, ft: 'bandpass', f: 600, q: 1 });
     tone(e, { f: 90, f2: 50, d: 0.12, g: 0.4 });
@@ -547,7 +550,7 @@ const SFX: Record<SfxName, Sfx> = {
     tone(e, { f: 180, f2: 90, d: 0.06, g: 0.3 });
     return 0.2;
   } },
-  pistol: { vol: 0.9, rev: 0.35, vary: 0.06, f: (e) => {
+  pistol: { vol: 1.4, rev: 0.35, vary: 0.06, f: (e) => {
     const sh = shaper(e, 20, 0.6);
     noise(e, { a: 0.001, d: 0.03, g: 0.9, ft: 'highpass', f: 1200 });
     noise(e, { a: 0.001, d: 0.14, g: 0.8, ft: 'bandpass', f: 1800, f2: 700, q: 0.7, dest: sh });
@@ -555,7 +558,7 @@ const SFX: Record<SfxName, Sfx> = {
     noise(e, { t: 0.03, a: 0.02, d: 0.35, g: 0.15, ft: 'lowpass', f: 1200 });
     return 0.5;
   } },
-  shotgun: { vol: 1, rev: 0.5, vary: 0.05, f: (e) => {
+  shotgun: { vol: 1.3, rev: 0.5, vary: 0.05, f: (e) => {
     const sh = shaper(e, 15, 0.55);
     noise(e, { a: 0.001, d: 0.04, g: 0.9, ft: 'highpass', f: 1000 });
     noise(e, { a: 0.002, d: 0.55, g: 1, ft: 'lowpass', f: 4000, f2: 300, sweep: 0.3, dest: sh });
@@ -573,7 +576,7 @@ const SFX: Record<SfxName, Sfx> = {
     tone(e, { t: 0.28, f: 300, f2: 150, d: 0.06, g: 0.3 });
     return 0.45;
   } },
-  shell_drop: { vol: 0.5, rev: 0.15, vary: 0.1, f: (e) => {
+  shell_drop: { vol: 0.9, rev: 0.15, vary: 0.1, f: (e) => {
     [0, 0.14, 0.24, 0.31, 0.36].forEach((t, i) => {
       const a = Math.pow(0.65, i);
       const j = 1 + rand() * 0.05;
@@ -584,7 +587,7 @@ const SFX: Record<SfxName, Sfx> = {
     });
     return 0.5;
   } },
-  empty_click: { vol: 0.6, f: (e) => {
+  empty_click: { vol: 1.3, f: (e) => {
     noise(e, { d: 0.012, g: 0.5, ft: 'highpass', f: 3000 });
     tone(e, { type: 'square', f: 2600, d: 0.015, g: 0.08 });
     tone(e, { t: 0.03, f: 1200, d: 0.02, g: 0.1 });
@@ -606,7 +609,7 @@ const SFX: Record<SfxName, Sfx> = {
     noise(e, { t: t0, a: 0.05, s: 0.6, d: 0.4, g: 0.25, ft: 'bandpass', f: 1500, dest: am });
     return 1.8;
   } },
-  player_hurt: { vol: 0.8, rev: 0.12, vary: 0.12, f: (e) => {
+  player_hurt: { vol: 1.4, rev: 0.12, vary: 0.12, f: (e) => {
     const mix = e.c.createGain();
     const b1 = filt(e, 'bandpass', 700, 5);
     const b2 = filt(e, 'bandpass', 1200, 6);
@@ -629,7 +632,7 @@ const SFX: Record<SfxName, Sfx> = {
     thud(e, 0.9, 90, 0.8, 0.4);
     return 1.5;
   } },
-  heal: { vol: 0.6, rev: 0.5, f: (e) => {
+  heal: { vol: 1.0, rev: 0.5, f: (e) => {
     [72, 76, 79, 83, 84, 88].forEach((m, i) => {
       const t = i * 0.07;
       tone(e, { t, f: mtof(m), d: 0.45, g: 0.12 });
@@ -638,7 +641,7 @@ const SFX: Record<SfxName, Sfx> = {
     noise(e, { a: 0.2, d: 0.4, g: 0.04, ft: 'highpass', f: 6000 });
     return 1.0;
   } },
-  keypad: { vol: 0.45, vary: 0, f: (e) => {
+  keypad: { vol: 0.8, vary: 0, f: (e) => {
     const r = [697, 770, 852, 941][Math.floor(rand() * 4)];
     const c = [1209, 1336, 1477][Math.floor(rand() * 3)];
     tone(e, { f: r, a: 0.003, s: 0.07, d: 0.03, g: 0.18 });
@@ -709,7 +712,7 @@ const SFX: Record<SfxName, Sfx> = {
     tone(e, { t: 1.45, f: 98, f2: 90, d: 0.5, g: 0.45 });
     return 2.5;
   } },
-  notify: { vol: 0.55, rev: 0.3, vary: 0, f: (e) => {
+  notify: { vol: 1.1, rev: 0.3, vary: 0, f: (e) => {
     tone(e, { f: 880, d: 0.25, g: 0.2 });
     tone(e, { t: 0.1, f: 1318.5, d: 0.35, g: 0.2 });
     tone(e, { t: 0.1, f: 2637, d: 0.15, g: 0.04 });
@@ -900,7 +903,7 @@ class Mus {
     if (!this.driveIn) {
       const lp = this.bq('lowpass', 3200, 0.7, this.out);
       const g = this.c.createGain();
-      g.gain.value = 0.35;
+      g.gain.value = 0.25;
       g.connect(lp);
       g.connect(this.revLo);
       const ws = this.c.createWaveShaper();
@@ -953,7 +956,7 @@ class Mus {
       return;
     }
     const g = this.vca(t, vel, 0.01, Math.max(0, dur * 0.4), dur * 0.6 + 0.1);
-    const lp = this.bq('lowpass', 900, 0.7, g);
+    const lp = this.bq('lowpass', 900, 0.7, this.gain(0.55, g));
     this.osc('triangle', f, t, t + dur + 0.2, lp);
     this.osc('sine', f, t, t + dur + 0.2, lp);
   }
@@ -1166,8 +1169,8 @@ const TRACKS: Record<MusicTrack, TrackDef> = {
         m.pad(at(0), c.t.map((x) => x - 12), 16 * sd, 0.06, 650);
         m.heart(at(0), B ? 0.7 : 0.55);
         if (B) m.heart(at(8), 0.6);
-        if (B) for (let i = 0; i < 8; i++) m.bass(at(i * 2), c.r, sd * 1.4, 0.18, 'sub');
-        else m.bass(at(0), c.r, 16 * sd, 0.22, 'sub');
+        if (B) for (let i = 0; i < 8; i++) m.bass(at(i * 2), c.r, sd * 1.4, 0.12, 'sub');
+        else m.bass(at(0), c.r, 16 * sd, 0.13, 'sub');
         const r = rng(b + (loop % 4) * 16);
         const n = B ? 3 : 2;
         for (let i = 0; i < n; i++) m.pluck(at(Math.floor(r() * 16)), hi[Math.floor(r() * hi.length)], 0.12, 1.6, 3000);
@@ -1258,12 +1261,12 @@ const TRACKS: Record<MusicTrack, TrackDef> = {
         const c = prog[b];
         const B = b >= 8;
         const walk = b % 2 ? [0, 12, 7, 5] : [0, 7, 12, 7];
-        walk.forEach((o, i) => m.bass(at(i * 4), c.r + o, sd * 2, 0.4, 'pizz'));
+        walk.forEach((o, i) => m.bass(at(i * 4), c.r + o, sd * 2, 0.55, 'pizz'));
         for (let s = 0; s < 16; s += 2) m.hat(at(s), s % 4 === 2 ? 0.06 : 0.035);
         m.snare(at(4), 0.06);
         m.snare(at(12), 0.07);
         if (B || b % 2 === 0) {
-          for (const [s, n] of genMel(rng(B ? b : b % 4), c.t, SC_HMIN(2), 69, 86, mem, B ? RHY : RHY_SLOW)) m.bell(at(s), n, 0.08);
+          for (const [s, n] of genMel(rng(B ? b : b % 4), c.t, SC_HMIN(2), 69, 86, mem, B ? RHY : RHY_SLOW)) m.bell(at(s), n, 0.11);
         }
         if (B) for (let i = 0; i < 8; i++) m.pluck(at(i * 2 + 1), c.t[i % c.t.length] + 12, 0.08, 0.8, 4000);
         if (loop % 2 === 1) m.pad(at(0), c.t, 16 * sd, 0.03, 900);

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { BreedId } from '../data/breeds';
 import { ball, box } from '../world/lowpoly';
+import { BREED_LOOK, createRabbit } from './rabbitModel';
 
 export type RabbitAction = 'lunge' | 'stomp' | 'roar' | 'hit' | 'die';
 
@@ -55,8 +56,12 @@ function placeholder(breed: BreedId): RabbitVisual {
   };
 }
 
-export function makeRabbit(breed: BreedId, _seed?: number): RabbitVisual {
-  return placeholder(breed);
+export function makeRabbit(breed: BreedId, seed?: number): RabbitVisual {
+  return createRabbit(breed, seed);
 }
 
-export const SWATCH: Record<BreedId, string> = FUR;
+/** Simple fallback model (kept for debugging / low-end). */
+export const placeholderRabbit = placeholder;
+
+export const SWATCH = Object.fromEntries(Object.entries(BREED_LOOK).map(([k, v]) => [k, v.swatch])) as Record<BreedId, string>;
+void FUR;

@@ -66,6 +66,14 @@ export class Player {
   /** 0..1 attack swing progress, <0 when idle. */
   swing = -1;
   frozen = false;
+  /** 'gun' raises the right arm to aim. */
+  pose: 'none' | 'melee' | 'gun' = 'none';
+  recoil = 0;
+  /** While set, overrides WASD movement (dash / knockback). */
+  forcedVel: THREE.Vector3 | null = null;
+  /** red flash timer when hurt */
+  hurtT = 0;
+  dead = false;
 
   constructor() {
     this.build();
@@ -213,7 +221,8 @@ export class Player {
       mz = -fx * s + fz * c;
     }
     const target = new THREE.Vector3(mx * speed, 0, mz * speed);
-    this.vel.lerp(target, Math.min(1, dt * 12));
+    if (this.forcedVel) this.vel.copy(this.forcedVel);
+    else this.vel.lerp(target, Math.min(1, dt * 12));
     const nx = this.pos.x + this.vel.x * dt;
     const nz = this.pos.z + this.vel.z * dt;
     const r = col.resolve(nx, nz, this.radius);
@@ -223,7 +232,8 @@ export class Player {
 
     // facing: aim point if present, otherwise movement direction
     let wantYaw = this.yaw;
-    if (aim) {
+    if (this.dead) wantYaw = this.yaw;
+    else if (aim) {
       const dx = aim.x - this.pos.x;
       const dz = aim.z - this.pos.z;
       if (dx * dx + dz * dz > 0.04) wantYaw = Math.atan2(dx, dz);
@@ -249,7 +259,13 @@ export class Player {
     this.kneeR.rotation.x = Math.max(0, c) * swingA * 1.1;
     this.armL.rotation.x = -s * swingA * 0.8;
     this.elbowL.rotation.x = -0.2 - m * 0.6;
-    if (this.swing < 0) {
+    if (this.pose === 'gun' && this.swing < 0) {
+      this.armR.rotation.x = -Math.PI / 2 + 0.1 - this.recoil * 0.6;
+      this.elbowR.rotation.x = 0;
+      this.armL.rotation.x = -1.2;
+      this.elbowL.rotation.x = -0.6;
+      this.recoil = Math.max(0, this.recoil - dt * 6);
+    } else if (this.swing < 0) {
       this.armR.rotation.x = s * swingA * 0.8;
       this.elbowR.rotation.x = -0.2 - m * 0.6;
     } else {
@@ -261,6 +277,10 @@ export class Player {
     }
     const bob = Math.abs(s) * 0.05 * m;
     this.body.position.y = bob;
+    if (this.dead) {
+      this.body.rotation.x = Math.min(Math.PI / 2, this.body.rotation.x + dt * 4);
+      this.body.position.y = 0.15;
+    } else this.body.rotation.x = 0;
     this.torso.rotation.y = s * 0.12 * m;
     this.torso.rotation.x = m * 0.12;
     this.hairBack.rotation.x = 0.1 + m * 0.35 + Math.sin(this.phase * 2) * 0.05 * m;

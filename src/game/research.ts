@@ -30,6 +30,7 @@ interface RabbitSlot {
   wait: number;
   yaw: number;
   onScale: boolean;
+  released?: boolean;
 }
 
 interface Spot {
@@ -621,6 +622,7 @@ export class Research {
     if (!R) return;
     R.rabbits.forEach((r, i) => {
       const s = this.slots[i];
+      if (s?.released) return;
       if (!s || s.onScale) {
         s?.vis.update(dt, { speed: 0 });
         return;
@@ -648,6 +650,17 @@ export class Research {
       const eating = d <= 0.05 && Math.abs(s.pos.x - (a.x + 0.55)) < 0.1 && R.fedGrams(r) > 0;
       s.vis.update(dt, { speed, eating });
     });
+  }
+
+  slotOf(r: RabbitSim): RabbitVisual | null {
+    const i = this.raising?.rabbits.indexOf(r) ?? -1;
+    return i >= 0 ? this.slots[i]?.vis ?? null : null;
+  }
+
+  /** Stop animating this rabbit in the hutch (it is taken over by the boss controller). */
+  releaseSlot(r: RabbitSim): void {
+    const i = this.raising?.rabbits.indexOf(r) ?? -1;
+    if (i >= 0 && this.slots[i]) this.slots[i].released = true;
   }
 
   allWeighedFinal(): boolean {

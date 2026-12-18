@@ -43,6 +43,13 @@ export const ITEMS: Record<string, ItemDef> = {
   dandelion: def('dandelion', 'feed', 30, '#f2d23b', '✿'),
   turbo: def('turbo', 'feed', 40, '#8de04a', '☢'),
   water: def('water', 'consumable', 3, '#4aa3df', '≈'),
+  ammo9: def('ammo9', 'consumable', 48, '#c9a227', '•'),
+  shells: def('shells', 'consumable', 24, '#c23b2f', '▮'),
+  skin: def('skin', 'material', 10, '#d9cfc0', '◍'),
+  meat: def('meat', 'material', 10, '#d9545c', '◆'),
+  paw: def('paw', 'material', 20, '#efe6d6', '✋'),
+  bones: def('bones', 'material', 10, '#e8e0cf', '¥'),
+  goulash: def('goulash', 'consumable', 5, '#8a3b1f', '♨'),
 };
 
 /** Materials required for the 3-box hutch. */
