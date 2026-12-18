@@ -1,0 +1,303 @@
+// Top-level game orchestration: scene, loop, phases and UI wiring.
+import * as THREE from 'three';
+import { CameraRig } from '../core/camera';
+import { events } from '../core/events';
+import { t } from '../core/i18n';
+import { Input } from '../core/input';
+import { newGameState, type GameState } from '../core/state';
+import { HUTCH_RECIPE, ITEMS } from '../data/items';
+import { PICKUPS } from '../data/pickups';
+import { Pickup } from '../entities/pickup';
+import { Player } from '../entities/player';
+import { Dialog } from '../ui/dialog';
+import { Hud } from '../ui/hud';
+import type { MapMarker } from '../ui/map';
+import { Garden, LAYOUT } from '../world/garden';
+import { blob, rng } from '../world/lowpoly';
+import { Tutorial } from './tutorial';
+
+export interface Interactable {
+  x: number;
+  z: number;
+  radius: number;
+  label: () => string;
+  enabled: () => boolean;
+  act: () => void;
+}
+
+export class Game {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly rig: CameraRig;
+  readonly input: Input;
+  readonly garden: Garden;
+  readonly player = new Player();
+  readonly hud: Hud;
+  readonly dialog: Dialog;
+  state: GameState;
+  private sun!: THREE.DirectionalLight;
+  private pickups: Pickup[] = [];
+  private interactables: Interactable[] = [];
+  private timer = new THREE.Timer();
+  private raycaster = new THREE.Raycaster();
+  private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private clouds: THREE.Object3D[] = [];
+  private tutorial: Tutorial | null = null;
+  private stats = { moved: 0, mapOpened: false, picked: false, invOpened: false };
+  private lastPos = new THREE.Vector3();
+  paused = false;
+
+  constructor(container: HTMLElement, uiRoot: HTMLElement, playerName: string) {
+    this.state = newGameState(playerName, 'cs');
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 0.95;
+    container.appendChild(this.renderer.domElement);
+
+    this.rig = new CameraRig(window.innerWidth / window.innerHeight);
+    this.input = new Input(this.renderer.domElement);
+    this.setupLights();
+    this.setupSky();
+
+    this.garden = new Garden();
+    this.scene.add(this.garden.root);
+    this.scene.add(this.player.root);
+    this.lastPos.copy(this.player.pos);
+
+    for (const def of PICKUPS) {
+      const p = new Pickup(def);
+      this.pickups.push(p);
+      this.scene.add(p.root);
+      this.interactables.push({
+        x: def.x,
+        z: def.z,
+        radius: 1.6,
+        label: () => t('hud.pickup', { item: `${t(ITEMS[def.item].name)}${p.count > 1 ? ` ×${p.count}` : ''}` }),
+        enabled: () => p.count > 0,
+        act: () => this.collect(p),
+      });
+    }
+    this.interactables.push({
+      x: LAYOUT.hutch.x,
+      z: LAYOUT.hutch.z,
+      radius: 3.2,
+      label: () => t('hutch.build'),
+      enabled: () => this.state.phase === 'collect' && !!this.tutorial?.finished,
+      act: () => {
+        if (!this.state.inventory.has(HUTCH_RECIPE)) events.emit('toast', { text: t('hutch.missing'), kind: 'bad' });
+        else events.emit('toast', { text: '🔨 F2: stavba králíkárny – připravuje se', kind: 'good' });
+      },
+    });
+
+    this.hud = new Hud(uiRoot, () => this.state.inventory, this.garden.features);
+    this.hud.onResume = () => (this.paused = false);
+    this.dialog = new Dialog(uiRoot);
+    events.on('inventoryChanged', () => this.refreshObjective());
+    events.on('langChanged', () => this.refreshObjective());
+
+    window.addEventListener('resize', () => this.onResize());
+    this.refreshObjective();
+  }
+
+  start(): void {
+    this.tutorial = new Tutorial(
+      this.dialog,
+      this.hud,
+      {
+        playerName: this.state.playerName,
+        movedDistance: () => this.stats.moved,
+        mapOpened: () => this.stats.mapOpened,
+        picked: () => this.stats.picked,
+        invOpened: () => this.stats.invOpened,
+      },
+      () => this.refreshObjective(),
+    );
+    this.tutorial.start();
+    this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  // ------------------------------------------------------------ setup
+  private setupLights(): void {
+    const hemi = new THREE.HemisphereLight('#cfe8ff', '#56703f', 0.85);
+    this.scene.add(hemi);
+    this.sun = new THREE.DirectionalLight('#ffe9c4', 2.6);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const sc = this.sun.shadow.camera;
+    sc.left = -32;
+    sc.right = 32;
+    sc.top = 32;
+    sc.bottom = -32;
+    sc.near = 1;
+    sc.far = 120;
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.03;
+    this.scene.add(this.sun, this.sun.target);
+  }
+
+  private setupSky(): void {
+    const top = new THREE.Color('#5fa8e8');
+    const horizon = new THREE.Color('#e6f0e8');
+    const geo = new THREE.SphereGeometry(300, 24, 12);
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: { top: { value: top }, horizon: { value: horizon } },
+      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader:
+        'uniform vec3 top; uniform vec3 horizon; varying vec3 vP; void main(){ float h = clamp(normalize(vP).y*1.6, 0.0, 1.0); gl_FragColor = vec4(mix(horizon, top, pow(h,0.7)), 1.0); }',
+    });
+    const sky = new THREE.Mesh(geo, mat);
+    sky.renderOrder = -1;
+    this.scene.add(sky);
+    this.scene.fog = new THREE.Fog(horizon, 70, 190);
+    const r = rng(3);
+    for (let i = 0; i < 14; i++) {
+      const c = new THREE.Group();
+      for (let k = 0; k < 4; k++) c.add(blob(3 + r() * 3, '#ffffff', r, 0.3, { x: k * 4 - 6, y: r() * 1.5, z: r() * 3, shadow: false, receive: false }));
+      c.position.set((r() - 0.5) * 300, 45 + r() * 20, (r() - 0.5) * 300);
+      c.scale.y = 0.55;
+      this.clouds.push(c);
+      this.scene.add(c);
+    }
+  }
+
+  private onResize(): void {
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.rig.camera.aspect = window.innerWidth / window.innerHeight;
+    this.rig.camera.updateProjectionMatrix();
+  }
+
+  // ------------------------------------------------------------ gameplay
+  private collect(p: Pickup): void {
+    const added = this.state.inventory.add(p.def.item, p.count);
+    if (added === 0) {
+      events.emit('toast', { text: t('hud.inventoryFull'), kind: 'bad' });
+      return;
+    }
+    events.emit('toast', { text: t('hud.picked', { count: added, item: t(ITEMS[p.def.item].name) }), kind: 'good' });
+    p.count -= added;
+    this.stats.picked = true;
+    if (p.count <= 0) {
+      this.state.taken.add(p.def.key);
+      this.scene.remove(p.root);
+    }
+  }
+
+  private refreshObjective(): void {
+    if (!this.hud) return;
+    if (this.state.phase === 'collect') {
+      const inv = this.state.inventory;
+      const entries = Object.entries(HUTCH_RECIPE);
+      const have = entries.reduce((n, [id, k]) => n + Math.min(inv.count(id), k), 0);
+      const need = entries.reduce((n, [, k]) => n + k, 0);
+      const done = have >= need;
+      this.hud.setObjective(
+        t('hud.objective'),
+        done ? t('obj.collectDone') : t('obj.collect', { have, need }),
+        entries.map(([id, k]) => ({ text: `${t(ITEMS[id].name)} ${Math.min(inv.count(id), k)}/${k}`, done: inv.count(id) >= k })),
+      );
+    }
+  }
+
+  private markers(): MapMarker[] {
+    const m: MapMarker[] = [];
+    if (this.state.phase === 'collect') {
+      const inv = this.state.inventory;
+      if (inv.has(HUTCH_RECIPE)) m.push({ x: LAYOUT.hutch.x, z: LAYOUT.hutch.z, color: '#ffcf4a', big: true });
+      else
+        for (const p of this.pickups)
+          if (p.count > 0 && inv.count(p.def.item) < HUTCH_RECIPE[p.def.item]) m.push({ x: p.x, z: p.z, color: '#ffcf4a' });
+    }
+    return m;
+  }
+
+  private aimPoint(): THREE.Vector3 | null {
+    const ndc = new THREE.Vector2(
+      (this.input.mouseX / window.innerWidth) * 2 - 1,
+      -(this.input.mouseY / window.innerHeight) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(ndc, this.rig.camera);
+    const p = new THREE.Vector3();
+    return this.raycaster.ray.intersectPlane(this.ground, p) ? p : null;
+  }
+
+  private nearestInteractable(): Interactable | null {
+    let best: Interactable | null = null;
+    let bd = Infinity;
+    for (const it of this.interactables) {
+      if (!it.enabled()) continue;
+      const d = Math.hypot(it.x - this.player.pos.x, it.z - this.player.pos.z);
+      if (d < it.radius && d < bd) {
+        bd = d;
+        best = it;
+      }
+    }
+    return best;
+  }
+
+  private handleKeys(): void {
+    const inp = this.input;
+    if (this.dialog.open) return;
+    if (inp.wasPressed('Escape', true)) {
+      if (this.hud.window !== 'none') {
+        this.hud.closeWindow();
+        this.paused = false;
+      } else {
+        this.hud.openWindow('pause');
+        this.paused = true;
+      }
+    }
+    if (this.paused) return;
+    if (inp.wasPressed('KeyI', true) || inp.wasPressed('Tab', true)) {
+      this.hud.toggleWindow('inventory');
+      if (this.hud.window === 'inventory') this.stats.invOpened = true;
+    }
+    if (inp.wasPressed('KeyM', true)) {
+      this.hud.toggleWindow('map');
+      if (this.hud.window === 'map') this.stats.mapOpened = true;
+    }
+  }
+
+  private frame(): void {
+    this.timer.update();
+    const dt = Math.min(this.timer.getDelta(), 0.05);
+    this.handleKeys();
+    const uiBlocking = this.dialog.open || this.hud.window !== 'none' || this.paused;
+    this.input.enabled = !uiBlocking;
+
+    if (!this.paused) {
+      const aim = uiBlocking ? null : this.aimPoint();
+      this.player.update(dt, this.input, this.rig.yaw, aim, this.garden.colliders);
+      this.stats.moved += this.player.pos.distanceTo(this.lastPos);
+      this.lastPos.copy(this.player.pos);
+
+      const near = uiBlocking ? null : this.nearestInteractable();
+      this.hud.setPrompt(near ? near.label() : null);
+      if (near && this.input.wasPressed('KeyE')) near.act();
+
+      for (const p of this.pickups) if (p.count > 0) p.update(dt);
+      this.garden.update(dt, this.player.pos.x, this.player.pos.z, this.rig.camera.position.x, this.rig.camera.position.z);
+      for (const c of this.clouds) {
+        c.position.x += dt * 1.2;
+        if (c.position.x > 160) c.position.x = -160;
+      }
+      this.tutorial?.update();
+    }
+    this.dialog.update(dt);
+
+    const indoors = this.garden.isInsideHouse(this.player.pos.x, this.player.pos.z);
+    this.rig.update(dt, this.player.pos, this.input, indoors);
+    // keep the shadow frustum centred on the player
+    this.sun.position.set(this.player.pos.x + 25, 45, this.player.pos.z + 18);
+    this.sun.target.position.copy(this.player.pos);
+
+    this.hud.update(dt, { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw }, this.markers());
+    this.renderer.render(this.scene, this.rig.camera);
+    this.input.endFrame();
+  }
+}

@@ -1,0 +1,191 @@
+// In-game HUD: objective, minimap, interaction prompt, toasts, inventory window, full map, pause.
+import { events } from '../core/events';
+import { t } from '../core/i18n';
+import type { Inventory } from '../core/state';
+import { ITEMS } from '../data/items';
+import type { MapFeature } from '../world/garden';
+import { h } from './dom';
+import { drawMap, type MapMarker } from './map';
+
+export type WindowKind = 'none' | 'inventory' | 'map' | 'pause';
+
+export class Hud {
+  readonly root: HTMLElement;
+  private objective: HTMLDivElement;
+  private objK: HTMLDivElement;
+  private objV: HTMLDivElement;
+  private objList: HTMLUListElement;
+  private dayEl: HTMLDivElement;
+  private mini: HTMLCanvasElement;
+  private miniHint: HTMLDivElement;
+  private prompt: HTMLDivElement;
+  private toasts: HTMLDivElement;
+  private hintbar: HTMLDivElement;
+  private windowWrap: HTMLDivElement;
+  private winEl: HTMLDivElement | null = null;
+  private bigMap: HTMLCanvasElement | null = null;
+  window: WindowKind = 'none';
+  private time = 0;
+  onResume: (() => void) | null = null;
+  onQuitToMenu: (() => void) | null = null;
+
+  constructor(parent: HTMLElement, private inv: () => Inventory, private features: MapFeature[]) {
+    this.root = h('div', '', undefined, parent);
+    this.root.style.cssText = 'position:absolute;inset:0;';
+    this.objective = h('div', 'panel objective', undefined, this.root);
+    this.objK = h('div', 'k', '', this.objective);
+    this.objV = h('div', 'v', '', this.objective);
+    this.objList = h('ul', '', undefined, this.objective);
+    this.dayEl = h('div', 'panel daylabel', '', this.root);
+    this.dayEl.style.display = 'none';
+    const mm = h('div', 'panel minimap', undefined, this.root);
+    this.mini = h('canvas', '', undefined, mm);
+    this.mini.width = this.mini.height = 190;
+    this.miniHint = h('div', 'hint', '', mm);
+    this.prompt = h('div', 'panel prompt', '', this.root);
+    this.prompt.style.display = 'none';
+    this.toasts = h('div', 'toasts', undefined, this.root);
+    this.hintbar = h('div', 'panel hintbar', '', this.root);
+    this.hintbar.style.display = 'none';
+    this.windowWrap = h('div', 'window-wrap', undefined, this.root);
+    this.windowWrap.style.display = 'none';
+    this.windowWrap.addEventListener('mousedown', (e) => {
+      if (e.target === this.windowWrap && this.window !== 'pause') this.closeWindow();
+    });
+
+    events.on('toast', (p) => this.toast(p.text, p.kind));
+    events.on('inventoryChanged', () => {
+      if (this.window === 'inventory') this.renderInventory();
+    });
+  }
+
+  setObjective(title: string, text: string, list?: { text: string; done: boolean }[]): void {
+    this.objK.textContent = title;
+    this.objV.textContent = text;
+    this.objList.innerHTML = '';
+    for (const it of list ?? []) h('li', it.done ? 'done' : '', (it.done ? '✔ ' : '• ') + it.text, this.objList);
+  }
+
+  setDay(text: string | null): void {
+    this.dayEl.style.display = text ? 'block' : 'none';
+    if (text) this.dayEl.textContent = text;
+  }
+
+  setPrompt(text: string | null): void {
+    if (!text) {
+      this.prompt.style.display = 'none';
+      return;
+    }
+    this.prompt.style.display = 'block';
+    this.prompt.innerHTML = '';
+    h('span', 'key', 'E', this.prompt);
+    this.prompt.append(text);
+  }
+
+  setHint(text: string | null): void {
+    this.hintbar.style.display = text ? 'flex' : 'none';
+    if (!text) return;
+    this.hintbar.innerHTML = '';
+    h('div', 'ph', '☎', this.hintbar);
+    h('div', '', text, this.hintbar);
+  }
+
+  toast(text: string, kind: 'info' | 'good' | 'bad' = 'info'): void {
+    const el = h('div', `panel toast ${kind}`, text, this.toasts);
+    setTimeout(() => el.classList.add('out'), 2200);
+    setTimeout(() => el.remove(), 2700);
+    while (this.toasts.children.length > 4) this.toasts.firstElementChild?.remove();
+  }
+
+  update(dt: number, player: { x: number; z: number; yaw: number }, markers: MapMarker[]): void {
+    this.time += dt;
+    const ctx = this.mini.getContext('2d')!;
+    drawMap(ctx, this.mini.width, { cx: player.x, cz: player.z, radius: 28, labels: false }, this.features, markers, player, this.time);
+    this.miniHint.textContent = `[M] ${t('hud.map')}`;
+    if (this.window === 'map' && this.bigMap) {
+      drawMap(this.bigMap.getContext('2d')!, this.bigMap.width, { cx: 0, cz: 0, radius: 50, labels: true }, this.features, markers, player, this.time);
+    }
+  }
+
+  // ----------------------------------------------------------- windows
+  toggleWindow(kind: WindowKind): void {
+    if (this.window === kind) this.closeWindow();
+    else this.openWindow(kind);
+  }
+
+  openWindow(kind: WindowKind): void {
+    this.closeWindow();
+    this.window = kind;
+    this.windowWrap.style.display = 'flex';
+    this.winEl = h('div', `panel window ${kind === 'map' ? 'bigmap' : ''} ${kind === 'pause' ? 'pause' : ''}`, undefined, this.windowWrap);
+    if (kind === 'inventory') this.renderInventory();
+    else if (kind === 'map') this.renderMap();
+    else if (kind === 'pause') this.renderPause();
+  }
+
+  closeWindow(): void {
+    this.window = 'none';
+    this.windowWrap.style.display = 'none';
+    this.winEl?.remove();
+    this.winEl = null;
+    this.bigMap = null;
+  }
+
+  private header(title: string, keyHint: string): void {
+    const h2 = h('h2', '', undefined, this.winEl!);
+    h('span', '', title, h2);
+    h('small', '', keyHint, h2);
+  }
+
+  private renderInventory(): void {
+    if (!this.winEl) return;
+    this.winEl.innerHTML = '';
+    const inv = this.inv();
+    this.header(t('hud.inventory'), `[I] ${t('hud.close')}`);
+    const grid = h('div', 'inv-grid', undefined, this.winEl);
+    const desc = h('div', 'inv-desc', '', this.winEl);
+    inv.slots.forEach((s) => {
+      const slot = h('div', 'slot interactive', undefined, grid);
+      if (!s) return;
+      const d = ITEMS[s.id];
+      const ic = h('div', 'ic', d.glyph, slot);
+      ic.style.background = d.color;
+      if (s.count > 1) h('div', 'n', String(s.count), slot);
+      slot.addEventListener('mouseenter', () => {
+        grid.querySelectorAll('.sel').forEach((e) => e.classList.remove('sel'));
+        slot.classList.add('sel');
+        desc.innerHTML = '';
+        h('b', '', t(d.name), desc);
+        desc.append(' — ' + t(d.desc));
+      });
+    });
+  }
+
+  private renderMap(): void {
+    this.header(t('hud.map'), `[M] ${t('hud.close')}`);
+    const size = Math.min(640, window.innerHeight - 170, window.innerWidth - 80);
+    this.bigMap = h('canvas', '', undefined, this.winEl!);
+    this.bigMap.width = this.bigMap.height = size;
+    const lg = h('div', 'legend', undefined, this.winEl!);
+    const item = (c: string, txt: string) => {
+      const s = h('span', '', undefined, lg);
+      const i = h('i', '', undefined, s);
+      i.style.background = c;
+      s.append(txt);
+    };
+    item('#ffcf4a', t('hud.objective'));
+    item('#ffffff', 'Ty / You');
+  }
+
+  private renderPause(): void {
+    this.header(t('hud.paused'), '');
+    const btns = h('div', 'btns', undefined, this.winEl!);
+    const r = h('button', 'primary', t('hud.resume'), btns);
+    r.onclick = () => {
+      this.closeWindow();
+      this.onResume?.();
+    };
+    h('div', 'controls', t('menu.controlsText'), this.winEl!).style.cssText =
+      'margin-top:14px;font-size:12px;color:var(--ink-dim);max-width:300px;line-height:1.5';
+  }
+}

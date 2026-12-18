@@ -1,0 +1,51 @@
+import type { StringKey } from './strings';
+
+export type ItemCategory = 'material' | 'weapon' | 'feed' | 'tool' | 'consumable' | 'upgrade';
+
+export interface ItemDef {
+  id: string;
+  name: StringKey;
+  desc: StringKey;
+  category: ItemCategory;
+  maxStack: number;
+  /** Emoji-free icon: background colour + short glyph drawn in the slot. */
+  color: string;
+  glyph: string;
+}
+
+const def = (
+  id: string,
+  category: ItemCategory,
+  maxStack: number,
+  color: string,
+  glyph: string,
+): ItemDef => ({
+  id,
+  name: `item.${id}` as StringKey,
+  desc: `item.${id}.desc` as StringKey,
+  category,
+  maxStack,
+  color,
+  glyph,
+});
+
+export const ITEMS: Record<string, ItemDef> = {
+  plank: def('plank', 'material', 20, '#b07a45', '▬'),
+  mesh: def('mesh', 'material', 10, '#8a9399', '#'),
+  nails: def('nails', 'material', 10, '#6d6f73', '⊥'),
+  hammer: def('hammer', 'tool', 1, '#7b5a3a', 'T'),
+  sheet: def('sheet', 'material', 10, '#a9b4bd', '≈'),
+  straw: def('straw', 'material', 20, '#e3c766', '≡'),
+  hinge: def('hinge', 'material', 10, '#55595e', '∞'),
+};
+
+/** Materials required for the 3-box hutch. */
+export const HUTCH_RECIPE: Record<string, number> = {
+  plank: 8,
+  mesh: 3,
+  nails: 2,
+  hammer: 1,
+  sheet: 2,
+  straw: 3,
+  hinge: 3,
+};

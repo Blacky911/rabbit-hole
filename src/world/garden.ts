@@ -1,0 +1,706 @@
+// The garden: terrain, fence, buildings, vegetation. Also exposes colliders and minimap features.
+import * as THREE from 'three';
+import type { StringKey } from '../data/strings';
+import { PICKUPS } from '../data/pickups';
+import { Colliders } from './colliders';
+import { ball, blob, box, cone, cyl, group, mat, rng } from './lowpoly';
+
+export const GARDEN_HALF = 45;
+
+export interface MapFeature {
+  kind: 'rect' | 'circle';
+  x: number;
+  z: number;
+  w?: number;
+  d?: number;
+  r?: number;
+  color: string;
+  label?: StringKey;
+}
+
+/** Axis-aligned region used for "is player inside building" checks. */
+export interface Region {
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+}
+
+export const LAYOUT = {
+  house: { x: 0, z: -30, w: 14, d: 10 },
+  shed: { x: -28, z: -20, w: 6, d: 5 },
+  barn: { x: 30, z: -22, w: 10, d: 8 },
+  greenhouse: { x: -25, z: 10, w: 8, d: 5 },
+  compost: { x: 32, z: 25 },
+  beds: { x: 0, z: 22, w: 24, d: 8 },
+  woodpile: { x: 22, z: 6 },
+  hutch: { x: 9, z: -9 },
+  pond: { x: -30, z: 32, r: 5 },
+  gate: { x: 0, z: GARDEN_HALF },
+};
+
+export class Garden {
+  readonly root = new THREE.Group();
+  readonly colliders = new Colliders();
+  readonly features: MapFeature[] = [];
+  /** Objects hidden when the player is inside the house. */
+  private houseHide: THREE.Object3D[] = [];
+  private houseRegion!: Region;
+  private exclusions: Region[] = [];
+  private water!: THREE.Mesh;
+  private time = 0;
+  /** Trees that fade out when they block the view of the player. */
+  private fadeables: { x: number; z: number; mats: THREE.MeshStandardMaterial[]; o: number }[] = [];
+
+  constructor() {
+    this.buildGround();
+    this.buildFence();
+    this.buildPath();
+    this.buildHouse();
+    this.buildShed();
+    this.buildBarn();
+    this.buildGreenhouse();
+    this.buildCompost();
+    this.buildBeds();
+    this.buildWoodpile();
+    this.buildHutchSite();
+    this.buildPond();
+    this.buildVegetation();
+  }
+
+  update(dt: number, px: number, pz: number, camX: number, camZ: number): void {
+    this.time += dt;
+    // fade trees standing between camera and player
+    const sx = camX - px;
+    const sz = camZ - pz;
+    const sl = sx * sx + sz * sz;
+    for (const f of this.fadeables) {
+      const tt = Math.max(0, Math.min(1, ((f.x - px) * sx + (f.z - pz) * sz) / sl));
+      const d = Math.hypot(px + sx * tt - f.x, pz + sz * tt - f.z);
+      const target = tt > 0.02 && d < 2.6 ? 0.22 : 1;
+      if (Math.abs(f.o - target) > 0.01) {
+        f.o += (target - f.o) * Math.min(1, dt * 8);
+        for (const m of f.mats) {
+          m.opacity = f.o;
+          m.transparent = f.o < 0.99;
+          m.depthWrite = f.o >= 0.99;
+        }
+      }
+    }
+    const r = this.houseRegion;
+    const inside = px > r.x1 && px < r.x2 && pz > r.z1 && pz < r.z2;
+    for (const o of this.houseHide) o.visible = !inside;
+    const wp = this.water.geometry.attributes.position;
+    for (let i = 0; i < wp.count; i++) {
+      const x = wp.getX(i);
+      const y = wp.getY(i);
+      wp.setZ(i, Math.sin(this.time * 1.5 + x * 1.3 + y * 0.9) * 0.04);
+    }
+    wp.needsUpdate = true;
+  }
+
+  isInsideHouse(px: number, pz: number): boolean {
+    const r = this.houseRegion;
+    return px > r.x1 && px < r.x2 && pz > r.z1 && pz < r.z2;
+  }
+
+  private exclude(x: number, z: number, w: number, d: number, margin = 2): void {
+    this.exclusions.push({ x1: x - w / 2 - margin, z1: z - d / 2 - margin, x2: x + w / 2 + margin, z2: z + d / 2 + margin });
+  }
+  private isFree(x: number, z: number): boolean {
+    return !this.exclusions.some((r) => x > r.x1 && x < r.x2 && z > r.z1 && z < r.z2);
+  }
+
+  // ---------------------------------------------------------------- terrain
+  private buildGround(): void {
+    const size = 240;
+    const seg = 80;
+    const g = new THREE.PlaneGeometry(size, size, seg, seg);
+    g.rotateX(-Math.PI / 2);
+    const pos = g.attributes.position;
+    const colors: number[] = [];
+    const r = rng(7);
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const out = Math.max(Math.abs(x), Math.abs(z)) - (GARDEN_HALF + 4);
+      let y = 0;
+      if (out > 0) y = Math.min(out * 0.12, 6) * (0.6 + 0.4 * Math.sin(x * 0.11) * Math.cos(z * 0.09)) + (r() - 0.5) * 0.4;
+      else y = (r() - 0.5) * 0.05;
+      pos.setY(i, y);
+      const v = 0.85 + r() * 0.2;
+      c.setHSL(0.27 + (r() - 0.5) * 0.03, 0.45, 0.36 * v);
+      if (out > 0) c.offsetHSL(0.01, -0.05, -0.03);
+      colors.push(c.r, c.g, c.b);
+    }
+    // Non-indexed for faceted per-face colouring.
+    const ng = g.toNonIndexed();
+    const npos = ng.attributes.position;
+    const fc: number[] = [];
+    for (let i = 0; i < npos.count; i += 3) {
+      const shade = 0.9 + r() * 0.18;
+      c.setHSL(0.27 + (r() - 0.5) * 0.035, 0.55, 0.3 * shade);
+      const cx = (npos.getX(i) + npos.getX(i + 1) + npos.getX(i + 2)) / 3;
+      const cz = (npos.getZ(i) + npos.getZ(i + 1) + npos.getZ(i + 2)) / 3;
+      if (Math.max(Math.abs(cx), Math.abs(cz)) > GARDEN_HALF + 4) c.offsetHSL(0.015, -0.06, -0.04);
+      for (let k = 0; k < 3; k++) fc.push(c.r, c.g, c.b);
+    }
+    ng.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3));
+    ng.computeVertexNormals();
+    const m = new THREE.Mesh(
+      ng,
+      new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }),
+    );
+    m.receiveShadow = true;
+    this.root.add(m);
+    void colors;
+  }
+
+  private buildFence(): void {
+    const H = GARDEN_HALF;
+    const fence = new THREE.Group();
+    const postGeo = new THREE.BoxGeometry(0.14, 1.3, 0.14);
+    const picketGeo = new THREE.BoxGeometry(0.09, 1.1, 0.04);
+    const postMat = mat('#7a5634');
+    const picketMat = mat('#a87c4f');
+    const posts: THREE.Matrix4[] = [];
+    const pickets: THREE.Matrix4[] = [];
+    const tmp = new THREE.Object3D();
+    const side = (x1: number, z1: number, x2: number, z2: number) => {
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const ang = Math.atan2(z2 - z1, x2 - x1);
+      const n = Math.round(len / 2.5);
+      for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        tmp.position.set(x1 + (x2 - x1) * t, 0.65, z1 + (z2 - z1) * t);
+        tmp.rotation.set(0, -ang, 0);
+        tmp.updateMatrix();
+        posts.push(tmp.matrix.clone());
+      }
+      const np = Math.floor(len / 0.22);
+      for (let i = 0; i < np; i++) {
+        const t = (i + 0.5) / np;
+        tmp.position.set(x1 + (x2 - x1) * t, 0.55 + (i % 2) * 0.05, z1 + (z2 - z1) * t);
+        tmp.rotation.set(0, -ang, 0);
+        tmp.updateMatrix();
+        pickets.push(tmp.matrix.clone());
+      }
+      // rails
+      for (const y of [0.35, 0.85]) {
+        const rail = box(len, 0.08, 0.05, '#7a5634', { x: (x1 + x2) / 2, y, z: (z1 + z2) / 2, ry: -ang });
+        fence.add(rail);
+      }
+      this.colliders.addBox((x1 + x2) / 2, (z1 + z2) / 2, Math.abs(x2 - x1) + 0.3, Math.abs(z2 - z1) + 0.3);
+    };
+    const gw = 1.8;
+    side(-H, -H, H, -H);
+    side(-H, -H, -H, H);
+    side(H, -H, H, H);
+    side(-H, H, -gw, H);
+    side(gw, H, H, H);
+    const ip = new THREE.InstancedMesh(postGeo, postMat, posts.length);
+    posts.forEach((m, i) => ip.setMatrixAt(i, m));
+    const ik = new THREE.InstancedMesh(picketGeo, picketMat, pickets.length);
+    pickets.forEach((m, i) => ik.setMatrixAt(i, m));
+    ip.castShadow = ik.castShadow = true;
+    fence.add(ip, ik);
+    // gate (open)
+    const gate = group(
+      box(1.7, 0.08, 0.05, '#7a5634', { y: 0.35, x: 0.85 }),
+      box(1.7, 0.08, 0.05, '#7a5634', { y: 0.85, x: 0.85 }),
+      box(0.05, 1.0, 1.7 * 0 + 0.05, '#7a5634', { y: 0.6, x: 1.65 }),
+    );
+    gate.position.set(gw, 0, H);
+    gate.rotation.y = -1.2;
+    fence.add(gate);
+    this.root.add(fence);
+  }
+
+  private buildPath(): void {
+    const r = rng(11);
+    const tiles = new THREE.Group();
+    const geo = new THREE.CylinderGeometry(0.45, 0.5, 0.08, 6);
+    const path = (x1: number, z1: number, x2: number, z2: number) => {
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const n = Math.floor(len / 0.75);
+      for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        const m = new THREE.Mesh(geo, mat(r() > 0.5 ? '#9c9a92' : '#8b8a83'));
+        m.position.set(x1 + (x2 - x1) * t + (r() - 0.5) * 0.5, 0.03, z1 + (z2 - z1) * t + (r() - 0.5) * 0.3);
+        m.rotation.y = r() * 3;
+        m.scale.setScalar(0.8 + r() * 0.35);
+        m.receiveShadow = true;
+        tiles.add(m);
+      }
+    };
+    path(0, GARDEN_HALF + 2, 0, LAYOUT.house.z + LAYOUT.house.d / 2 + 0.5);
+    path(0, 0, LAYOUT.hutch.x - 2, LAYOUT.hutch.z + 2);
+    path(0, 8, LAYOUT.woodpile.x - 2, LAYOUT.woodpile.z);
+    path(0, -12, LAYOUT.barn.x - 6, LAYOUT.barn.z);
+    path(0, -14, LAYOUT.shed.x + 4, LAYOUT.shed.z);
+    this.root.add(tiles);
+  }
+
+  // ---------------------------------------------------------------- buildings
+  /** A straight wall segment along X or Z with optional collider. */
+  private wall(
+    parent: THREE.Object3D,
+    x1: number,
+    z1: number,
+    x2: number,
+    z2: number,
+    h: number,
+    color: string,
+    t = 0.3,
+    collide = true,
+  ): THREE.Mesh {
+    const alongX = Math.abs(x2 - x1) > Math.abs(z2 - z1);
+    const len = alongX ? Math.abs(x2 - x1) : Math.abs(z2 - z1);
+    const w = alongX ? len : t;
+    const d = alongX ? t : len;
+    const m = box(w, h, d, color, { x: (x1 + x2) / 2, y: h / 2, z: (z1 + z2) / 2 });
+    parent.add(m);
+    if (collide) this.colliders.addBox((x1 + x2) / 2, (z1 + z2) / 2, w, d);
+    return m;
+  }
+
+  private gableRoof(w: number, d: number, h: number, wallH: number, color: string, overhang = 0.5): THREE.Group {
+    // Ridge along X.
+    const half = d / 2 + overhang;
+    const slope = Math.hypot(half, h);
+    const ang = Math.atan2(h, half);
+    const g = new THREE.Group();
+    const a = box(w + overhang * 2, 0.15, slope, color, { y: wallH + h / 2, z: -half / 2, rx: -ang });
+    const b = box(w + overhang * 2, 0.15, slope, color, { y: wallH + h / 2, z: half / 2, rx: ang });
+    g.add(a, b);
+    // gable triangles
+    const tri = new THREE.Shape();
+    tri.moveTo(-d / 2, 0);
+    tri.lineTo(d / 2, 0);
+    tri.lineTo(0, h);
+    tri.closePath();
+    const tg = new THREE.ExtrudeGeometry(tri, { depth: 0.25, bevelEnabled: false });
+    for (const sx of [-1, 1]) {
+      const m = new THREE.Mesh(tg, mat('#d8cfc0'));
+      m.rotation.y = Math.PI / 2;
+      m.position.set(sx * (w / 2) - (sx > 0 ? 0.25 : 0), wallH, 0);
+      m.castShadow = true;
+      g.add(m);
+    }
+    return g;
+  }
+
+  private buildHouse(): void {
+    const { x, z, w, d } = LAYOUT.house;
+    const h = 2.9;
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const wallC = '#efe6d6';
+    const hw = w / 2;
+    const hd = d / 2;
+    const door = 1.8;
+    // floor
+    g.add(box(w, 0.12, d, '#9b7653', { y: 0.06, shadow: false }));
+    // outer walls (local coords, colliders need world coords -> offset)
+    const W = (x1: number, z1: number, x2: number, z2: number, hh = h, c = wallC, t = 0.3) => {
+      const m = this.wall(g, x1, z1, x2, z2, hh, c, t, false);
+      const alongX = Math.abs(x2 - x1) > Math.abs(z2 - z1);
+      this.colliders.addBox(x + (x1 + x2) / 2, z + (z1 + z2) / 2, alongX ? Math.abs(x2 - x1) : t, alongX ? t : Math.abs(z2 - z1));
+      return m;
+    };
+    W(-hw, -hd, hw, -hd);
+    W(-hw, -hd, -hw, hd);
+    W(hw, -hd, hw, hd);
+    // south wall with door gap; these are hidden when inside so the camera can see
+    const s1 = W(-hw, hd, -door / 2, hd);
+    const s2 = W(door / 2, hd, hw, hd);
+    const lintel = box(door, 0.6, 0.3, wallC, { x: 0, y: h - 0.3, z: hd });
+    g.add(lintel);
+    this.houseHide.push(s1, s2, lintel);
+    // interior partition: vestibule (south 3.2 m) with doorway
+    const pz = hd - 3.2;
+    W(-hw, pz, -1.2, pz, h, '#e4d7bf', 0.2);
+    W(1.2, pz, hw, pz, h, '#e4d7bf', 0.2);
+    // vestibule side walls (closet + boot room)
+    W(-3.5, pz, -3.5, hd, h, '#e4d7bf', 0.2);
+    W(3.5, pz, 3.5, hd, h, '#e4d7bf', 0.2);
+    // windows
+    for (const wx of [-5, 5]) {
+      g.add(box(1.4, 1.0, 0.34, '#9fd0e6', { x: wx, y: 1.6, z: -hd, shadow: false }));
+      const fr = box(1.6, 0.12, 0.4, '#ffffff', { x: wx, y: 1.04, z: -hd, shadow: false });
+      g.add(fr);
+      const sw = box(1.4, 1.0, 0.34, '#9fd0e6', { x: wx, y: 1.6, z: hd, shadow: false });
+      g.add(sw);
+      this.houseHide.push(sw);
+    }
+    for (const sx of [-1, 1]) g.add(box(0.34, 1.0, 1.4, '#9fd0e6', { x: sx * hw, y: 1.6, z: -1, shadow: false }));
+    // roof + chimney
+    const roof = this.gableRoof(w, d, 2.4, h, '#a2432f');
+    const chimney = box(0.8, 2.2, 0.8, '#8a4b3a', { x: 3.5, y: h + 2.2, z: -1.5 });
+    roof.add(chimney);
+    g.add(roof);
+    this.houseHide.push(roof);
+    // porch step + door frame
+    g.add(box(2.6, 0.15, 1.2, '#8c8c86', { y: 0.075, z: hd + 0.6 }));
+    // furniture: living room (north part)
+    const F = (m: THREE.Mesh, cw?: number, cd?: number) => {
+      g.add(m);
+      if (cw) this.colliders.addBox(x + m.position.x, z + m.position.z, cw, cd!);
+    };
+    // kitchen counter along north wall
+    F(box(5, 0.95, 0.7, '#ddd6c8', { x: -3.5, y: 0.47, z: -hd + 0.5 }), 5, 0.7);
+    F(box(5, 0.06, 0.75, '#5b5b5b', { x: -3.5, y: 0.97, z: -hd + 0.5 }));
+    // table + chairs
+    F(box(1.8, 0.08, 1.0, '#8a5a35', { x: -3, y: 0.78, z: -1.2 }), 1.8, 1.0);
+    for (const [cx, cz] of [
+      [-3.6, -0.3],
+      [-2.4, -0.3],
+      [-3.6, -2.1],
+      [-2.4, -2.1],
+    ])
+      F(box(0.45, 0.45, 0.45, '#6e4628', { x: cx, y: 0.25, z: cz }));
+    for (const [lx, lz] of [
+      [-3.8, -1.6],
+      [-2.2, -1.6],
+      [-3.8, -0.8],
+      [-2.2, -0.8],
+    ])
+      F(box(0.07, 0.74, 0.07, '#6e4628', { x: lx, y: 0.37, z: lz }));
+    // sofa + rug
+    F(box(2.6, 0.5, 0.9, '#5a7d8c', { x: 3.6, y: 0.25, z: -3.6 }), 2.6, 0.9);
+    F(box(2.6, 0.6, 0.25, '#4d6c79', { x: 3.6, y: 0.7, z: -4.0 }));
+    F(box(3.2, 0.02, 2.2, '#b5524a', { x: 3.6, y: 0.13, z: -1.8, shadow: false }));
+    // dresser (pistol drawer lives here later)
+    F(box(1.4, 0.9, 0.5, '#7b5232', { x: 6.3, y: 0.45, z: -0.5 }), 0.5, 1.4);
+    // vestibule: shoe rack + coat hanger
+    F(box(0.4, 0.5, 1.2, '#7b5232', { x: -2.9, y: 0.25, z: hd - 1.2 }), 0.4, 1.2);
+    // gun safe pedestal sits at (2.6, hd-1.0) – the safe mesh itself is added by the game.
+    this.root.add(g);
+    this.houseRegion = { x1: x - hw, z1: z - hd, x2: x + hw, z2: z + hd + 0.2 };
+    this.exclude(x, z, w, d, 3);
+    this.features.push({ kind: 'rect', x, z, w, d, color: '#c8b8a0', label: 'place.house' });
+  }
+
+  private buildShed(): void {
+    const { x, z, w, d } = LAYOUT.shed;
+    const g = new THREE.Group();
+    const h = 2.4;
+    const c = '#6b5136';
+    this.wall(g, x - w / 2, z - d / 2, x + w / 2, z - d / 2, h, c, 0.2);
+    this.wall(g, x - w / 2, z + d / 2, x + w / 2, z + d / 2, h, c, 0.2);
+    this.wall(g, x - w / 2, z - d / 2, x - w / 2, z + d / 2, h, c, 0.2);
+    // open east side with posts
+    g.add(box(0.2, h, 0.2, c, { x: x + w / 2, y: h / 2, z: z - d / 2 }));
+    g.add(box(0.2, h, 0.2, c, { x: x + w / 2, y: h / 2, z: z + d / 2 }));
+    g.add(box(w + 0.8, 0.12, d + 0.8, '#56575a', { x, y: h + 0.25, z, rz: 0.12 }));
+    g.add(box(w, 0.08, d, '#6f6a5f', { x, y: 0.04, z, shadow: false }));
+    // workbench
+    g.add(box(0.8, 0.9, 3, '#8a6a46', { x: x - w / 2 + 0.6, y: 0.45, z }));
+    this.colliders.addBox(x - w / 2 + 0.6, z, 0.8, 3);
+    // shelves with clutter
+    for (let i = 0; i < 3; i++) {
+      g.add(box(2, 0.06, 0.4, '#8a6a46', { x: x + 0.5, y: 0.8 + i * 0.55, z: z - d / 2 + 0.3 }));
+      g.add(box(0.3, 0.3, 0.3, ['#c44', '#4a7', '#dd3'][i], { x: x + i * 0.4, y: 1.0 + i * 0.55, z: z - d / 2 + 0.3 }));
+    }
+    this.root.add(g);
+    this.exclude(x, z, w, d);
+    this.features.push({ kind: 'rect', x, z, w, d, color: '#7d6347', label: 'place.shed' });
+  }
+
+  private buildBarn(): void {
+    const { x, z, w, d } = LAYOUT.barn;
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const h = 3.6;
+    const c = '#9e3b2e';
+    const W = (x1: number, z1: number, x2: number, z2: number) => {
+      this.wall(g, x1, z1, x2, z2, h, c, 0.3, false);
+      const ax = Math.abs(x2 - x1) > Math.abs(z2 - z1);
+      this.colliders.addBox(x + (x1 + x2) / 2, z + (z1 + z2) / 2, ax ? Math.abs(x2 - x1) : 0.3, ax ? 0.3 : Math.abs(z2 - z1));
+    };
+    W(-w / 2, -d / 2, w / 2, -d / 2);
+    W(-w / 2, d / 2, w / 2, d / 2);
+    W(w / 2, -d / 2, w / 2, d / 2);
+    W(-w / 2, -d / 2, -w / 2, -1.8);
+    W(-w / 2, 1.8, -w / 2, d / 2);
+    // white trims
+    for (const zz of [-d / 2, d / 2]) g.add(box(w + 0.1, 0.2, 0.34, '#f2f2f2', { y: h - 0.1, z: zz }));
+    // open door leaves
+    g.add(box(0.1, 3, 1.8, '#8a3328', { x: -w / 2 - 0.9, y: 1.5, z: -2.6, ry: 1.1 }));
+    g.add(box(0.1, 3, 1.8, '#8a3328', { x: -w / 2 - 0.9, y: 1.5, z: 2.6, ry: -1.1 }));
+    const roof = this.gableRoof(w, d, 2.6, h, '#4b4b50');
+    roof.rotation.y = 0;
+    g.add(roof);
+    g.add(box(w, 0.08, d, '#a48a5c', { y: 0.04, shadow: false }));
+    // hay bales
+    const bale = (bx: number, bz: number, by = 0.35) => {
+      g.add(box(1.2, 0.7, 0.8, '#d9bb5f', { x: bx, y: by, z: bz }));
+      if (by < 1) this.colliders.addBox(x + bx, z + bz, 1.2, 0.8);
+    };
+    bale(3.5, -3);
+    bale(3.5, -2.1);
+    bale(3.5, -2.55, 1.05);
+    bale(2.2, -3);
+    bale(3.5, 3);
+    this.root.add(g);
+    this.exclude(x, z, w, d);
+    this.features.push({ kind: 'rect', x, z, w, d, color: '#9e3b2e', label: 'place.barn' });
+  }
+
+  private buildGreenhouse(): void {
+    const { x, z, w, d } = LAYOUT.greenhouse;
+    const g = new THREE.Group();
+    const h = 2.3;
+    const glass = mat('#cfe9f0', { transparent: 0.35 });
+    const frame = '#e8e8e8';
+    const pane = (px: number, pz: number, pw: number, pd: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(pw, h, pd), glass);
+      m.position.set(px, h / 2, pz);
+      g.add(m);
+      this.colliders.addBox(px, pz, Math.max(pw, 0.2), Math.max(pd, 0.2));
+    };
+    pane(x, z - d / 2, w, 0.05);
+    pane(x, z + d / 2, w, 0.05);
+    pane(x - w / 2, z, 0.05, d);
+    pane(x + w / 2, z - d / 2 + 0.9, 0.05, 1.8);
+    pane(x + w / 2, z + d / 2 - 0.9, 0.05, 1.8);
+    for (const px of [-w / 2, -w / 4, 0, w / 4, w / 2])
+      for (const pz of [-d / 2, d / 2]) g.add(box(0.08, h, 0.08, frame, { x: x + px, y: h / 2, z: z + pz }));
+    const roofA = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d / 2 + 0.3), glass);
+    roofA.position.set(x, h + 0.6, z - d / 4);
+    roofA.rotation.x = 0.45;
+    const roofB = roofA.clone();
+    roofB.position.z = z + d / 4;
+    roofB.rotation.x = -0.45;
+    g.add(roofA, roofB);
+    // tomato plants
+    const r = rng(5);
+    for (let i = 0; i < 8; i++) {
+      const px = x - w / 2 + 0.8 + (i % 4) * 1.8;
+      const pz = z + (i < 4 ? -1.4 : 1.4);
+      g.add(box(1.4, 0.3, 0.8, '#5a3d27', { x: px, y: 0.15, z: pz }));
+      g.add(blob(0.4, '#3f8a3a', r, 0.4, { x: px, y: 0.65, z: pz }));
+      g.add(ball(0.08, '#d23b2a', 0, { x: px + 0.2, y: 0.7, z: pz + 0.2 }));
+    }
+    this.root.add(g);
+    this.exclude(x, z, w, d);
+    this.features.push({ kind: 'rect', x, z, w, d, color: '#bfe3ea', label: 'place.greenhouse' });
+  }
+
+  private buildCompost(): void {
+    const { x, z } = LAYOUT.compost;
+    const g = new THREE.Group();
+    for (let i = 0; i < 3; i++) {
+      const cx = x - 2.2 + i * 2.2;
+      for (const s of [-1, 1]) g.add(box(0.1, 0.9, 1.8, '#7a5634', { x: cx + s * 1, y: 0.45, z }));
+      g.add(box(2, 0.9, 0.1, '#7a5634', { x: cx, y: 0.45, z: z - 0.9 }));
+      g.add(box(1.9, 0.5, 1.7, ['#4b3a26', '#5d4a2b', '#6e6a2e'][i], { x: cx, y: 0.25, z }));
+    }
+    this.colliders.addBox(x, z, 6.6, 1.9);
+    this.root.add(g);
+    this.exclude(x, z, 6.6, 2);
+    this.features.push({ kind: 'rect', x, z, w: 6.6, d: 2, color: '#5d4a2b', label: 'place.compost' });
+  }
+
+  private buildBeds(): void {
+    const { x, z, w, d } = LAYOUT.beds;
+    const g = new THREE.Group();
+    const r = rng(9);
+    for (let i = 0; i < 4; i++) {
+      const bz = z - d / 2 + 1 + i * 2.1;
+      g.add(box(w, 0.25, 1.3, '#5a3d27', { x, y: 0.12, z: bz }));
+      for (let k = 0; k < 18; k++) {
+        const px = x - w / 2 + 0.7 + k * (w - 1.4) / 17;
+        if (i % 2 === 0) {
+          g.add(cone(0.12, 0.35, '#4f9a3c', 4, { x: px, y: 0.42, z: bz, rz: (r() - 0.5) * 0.3 }));
+        } else {
+          g.add(blob(0.22, '#3d8a45', r, 0.5, { x: px, y: 0.38, z: bz }));
+        }
+      }
+    }
+    this.root.add(g);
+    this.exclude(x, z, w, d);
+    this.features.push({ kind: 'rect', x, z, w, d, color: '#6b4a2f', label: 'place.beds' });
+  }
+
+  private buildWoodpile(): void {
+    const { x, z } = LAYOUT.woodpile;
+    const g = new THREE.Group();
+    for (let row = 0; row < 4; row++)
+      for (let i = 0; i < 9 - row; i++)
+        g.add(
+          cyl(0.17, 0.17, 1.2, i % 2 ? '#8c6239' : '#9a6d41', 6, {
+            x: x - 1.5 + i * 0.36 + row * 0.18,
+            y: 0.17 + row * 0.3,
+            z,
+            rx: Math.PI / 2,
+          }),
+        );
+    // chopping block
+    g.add(cyl(0.35, 0.4, 0.6, '#7a5634', 8, { x: x + 2.4, y: 0.3, z: z + 1.2 }));
+    this.colliders.addBox(x, z, 3.6, 1.3);
+    this.colliders.addCircle(x + 2.4, z + 1.2, 0.4);
+    this.root.add(g);
+    this.exclude(x, z, 4, 2);
+    this.features.push({ kind: 'rect', x, z, w: 3.6, d: 1.3, color: '#8c6239', label: 'place.woodpile' });
+  }
+
+  private buildHutchSite(): void {
+    const { x, z } = LAYOUT.hutch;
+    const g = new THREE.Group();
+    for (const [sx, sz] of [
+      [-2.5, -1.2],
+      [2.5, -1.2],
+      [-2.5, 1.2],
+      [2.5, 1.2],
+    ])
+      g.add(box(0.08, 0.6, 0.08, '#c9a46b', { x: x + sx, y: 0.3, z: z + sz }));
+    // string
+    const s = mat('#ffffff');
+    const line = (x1: number, z1: number, x2: number, z2: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(x2 - x1) || 0.015, 0.015, Math.abs(z2 - z1) || 0.015), s);
+      m.position.set(x + (x1 + x2) / 2, 0.5, z + (z1 + z2) / 2);
+      g.add(m);
+    };
+    line(-2.5, -1.2, 2.5, -1.2);
+    line(-2.5, 1.2, 2.5, 1.2);
+    line(-2.5, -1.2, -2.5, 1.2);
+    line(2.5, -1.2, 2.5, 1.2);
+    // sign
+    g.add(box(0.08, 1.1, 0.08, '#7a5634', { x: x + 3.2, y: 0.55, z: z + 1.6 }));
+    g.add(box(0.9, 0.5, 0.06, '#e8d9b5', { x: x + 3.2, y: 1.1, z: z + 1.6 }));
+    this.root.add(g);
+    this.exclude(x, z, 6, 3, 2);
+    this.features.push({ kind: 'rect', x, z, w: 5, d: 2.4, color: '#e8d9b5', label: 'place.hutch' });
+  }
+
+  private buildPond(): void {
+    const { x, z, r } = LAYOUT.pond;
+    const geo = new THREE.CircleGeometry(r, 18, 0, Math.PI * 2);
+    // Widen plane resolution for waves
+    const waterGeo = new THREE.CircleGeometry(r, 24, 0, Math.PI * 2);
+    void geo;
+    this.water = new THREE.Mesh(
+      waterGeo,
+      new THREE.MeshStandardMaterial({ color: '#3d86b8', flatShading: true, roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.85 }),
+    );
+    this.water.rotation.x = -Math.PI / 2;
+    this.water.position.set(x, 0.06, z);
+    this.root.add(this.water);
+    const rr = rng(13);
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2;
+      this.root.add(blob(0.35 + rr() * 0.3, '#8c8c84', rr, 0.5, { x: x + Math.cos(a) * (r + 0.2), y: 0.1, z: z + Math.sin(a) * (r + 0.2) }));
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = rr() * Math.PI * 2;
+      const d = rr() * (r - 1);
+      this.root.add(cyl(0.45, 0.45, 0.03, '#3f8a3a', 7, { x: x + Math.cos(a) * d, y: 0.09, z: z + Math.sin(a) * d, shadow: false }));
+    }
+    for (let i = 0; i < 9; i++) {
+      const a = rr() * Math.PI * 2;
+      this.root.add(cyl(0.03, 0.03, 1.2, '#5b7a35', 4, { x: x + Math.cos(a) * (r + 0.6), y: 0.6, z: z + Math.sin(a) * (r + 0.6) }));
+      this.root.add(cyl(0.07, 0.07, 0.3, '#5a3d27', 5, { x: x + Math.cos(a) * (r + 0.6), y: 1.15, z: z + Math.sin(a) * (r + 0.6) }));
+    }
+    this.colliders.addCircle(x, z, r - 0.3);
+    this.exclude(x, z, r * 2, r * 2, 1.5);
+    this.features.push({ kind: 'circle', x, z, r, color: '#3d86b8', label: 'place.pond' });
+  }
+
+  // ---------------------------------------------------------------- vegetation
+  private tree(x: number, z: number, r: () => number, kind: 'apple' | 'pine' | 'birch', collide = true): void {
+    const g = new THREE.Group();
+    if (kind === 'pine') {
+      const s = 0.8 + r() * 0.7;
+      g.add(cyl(0.15 * s, 0.22 * s, 1.2 * s, '#5b3d24', 5, { y: 0.6 * s }));
+      for (let i = 0; i < 3; i++) g.add(cone((1.5 - i * 0.35) * s, 1.8 * s, i % 2 ? '#2f5e3a' : '#2a5434', 7, { y: (1.6 + i * 1.0) * s }));
+    } else if (kind === 'birch') {
+      const s = 0.8 + r() * 0.5;
+      g.add(cyl(0.12 * s, 0.16 * s, 3 * s, '#e9e6de', 5, { y: 1.5 * s }));
+      g.add(blob(1.1 * s, '#7fb24a', r, 0.4, { y: 3.4 * s }));
+      g.add(blob(0.8 * s, '#8cc052', r, 0.4, { y: 3.0 * s, x: 0.6 * s }));
+    } else {
+      const s = 0.9 + r() * 0.4;
+      g.add(cyl(0.16 * s, 0.24 * s, 1.8 * s, '#6a4528', 5, { y: 0.9 * s }));
+      g.add(blob(1.5 * s, '#4f8f3a', r, 0.45, { y: 2.6 * s }));
+      g.add(blob(1.0 * s, '#5b9e43', r, 0.45, { y: 2.3 * s, x: 0.9 * s, z: 0.3 }));
+      for (let i = 0; i < 6; i++) {
+        const a = r() * Math.PI * 2;
+        g.add(ball(0.1, '#c8302a', 0, { x: Math.cos(a) * 1.3 * s, y: (2.1 + r() * 1.1) * s, z: Math.sin(a) * 1.3 * s }));
+      }
+    }
+    g.position.set(x, 0, z);
+    g.rotation.y = r() * Math.PI * 2;
+    this.root.add(g);
+    if (collide) {
+      this.colliders.addCircle(x, z, 0.35);
+      const mats: THREE.MeshStandardMaterial[] = [];
+      g.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          m.material = (m.material as THREE.MeshStandardMaterial).clone();
+          mats.push(m.material as THREE.MeshStandardMaterial);
+        }
+      });
+      this.fadeables.push({ x, z, mats, o: 1 });
+    }
+  }
+
+  private buildVegetation(): void {
+    const r = rng(42);
+    for (const p of PICKUPS) this.exclude(p.x, p.z, 0.5, 0.5, 1.5);
+    // garden trees
+    let placed = 0;
+    let tries = 0;
+    while (placed < 26 && tries < 2000) {
+      tries++;
+      const x = (r() * 2 - 1) * (GARDEN_HALF - 3);
+      const z = (r() * 2 - 1) * (GARDEN_HALF - 3);
+      if (!this.isFree(x, z) || Math.abs(x) < 3) continue;
+      this.tree(x, z, r, r() < 0.6 ? 'apple' : 'birch');
+      this.exclude(x, z, 0.5, 0.5, 2.5);
+      this.features.push({ kind: 'circle', x, z, r: 1.4, color: '#4f8f3a' });
+      placed++;
+    }
+    // bushes and flowers
+    for (let i = 0; i < 70; i++) {
+      const x = (r() * 2 - 1) * (GARDEN_HALF - 1.5);
+      const z = (r() * 2 - 1) * (GARDEN_HALF - 1.5);
+      if (!this.isFree(x, z) || Math.abs(x) < 2) continue;
+      if (r() < 0.45) {
+        this.root.add(blob(0.5 + r() * 0.4, r() < 0.5 ? '#3f7d36' : '#4a8c3a', r, 0.5, { x, y: 0.35, z }));
+      } else {
+        const fc = ['#f2d23b', '#e45d8c', '#ffffff', '#9b6fe0', '#ff7b39'][Math.floor(r() * 5)];
+        for (let k = 0; k < 5; k++) {
+          const fx = x + (r() - 0.5) * 1.2;
+          const fz = z + (r() - 0.5) * 1.2;
+          this.root.add(cyl(0.015, 0.015, 0.35, '#4f8a3a', 3, { x: fx, y: 0.17, z: fz, shadow: false }));
+          this.root.add(ball(0.08, fc, 0, { x: fx, y: 0.37, z: fz, shadow: false }));
+        }
+      }
+    }
+    // rocks
+    for (let i = 0; i < 18; i++) {
+      const x = (r() * 2 - 1) * (GARDEN_HALF - 2);
+      const z = (r() * 2 - 1) * (GARDEN_HALF - 2);
+      if (!this.isFree(x, z) || Math.abs(x) < 2) continue;
+      const s = 0.3 + r() * 0.5;
+      this.root.add(blob(s, '#8d8b84', r, 0.6, { x, y: s * 0.4, z }));
+      if (s > 0.55) this.colliders.addCircle(x, z, s * 0.8);
+    }
+    // forest outside the fence
+    for (let i = 0; i < 230; i++) {
+      const a = r() * Math.PI * 2;
+      const d = GARDEN_HALF + 6 + r() * 55;
+      const x = Math.cos(a) * d;
+      const z = Math.sin(a) * d;
+      if (Math.abs(x) < 6 && z > 0) continue; // keep the view past the gate
+      const tg = new THREE.Group();
+      this.tree(0, 0, r, r() < 0.75 ? 'pine' : 'birch', false);
+      const last = this.root.children[this.root.children.length - 1];
+      last.position.set(x, Math.min(Math.max(Math.max(Math.abs(x), Math.abs(z)) - (GARDEN_HALF + 4), 0) * 0.1, 5), z);
+      void tg;
+    }
+  }
+}
