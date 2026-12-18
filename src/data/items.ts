@@ -37,6 +37,12 @@ export const ITEMS: Record<string, ItemDef> = {
   sheet: def('sheet', 'material', 10, '#a9b4bd', '≈'),
   straw: def('straw', 'material', 20, '#e3c766', '≡'),
   hinge: def('hinge', 'material', 10, '#55595e', '∞'),
+  pellets: def('pellets', 'feed', 40, '#9c7b4a', '∴'),
+  hay: def('hay', 'feed', 30, '#cdb35a', '≋'),
+  carrot: def('carrot', 'feed', 30, '#f07c1f', 'V'),
+  dandelion: def('dandelion', 'feed', 30, '#f2d23b', '✿'),
+  turbo: def('turbo', 'feed', 40, '#8de04a', '☢'),
+  water: def('water', 'consumable', 3, '#4aa3df', '≈'),
 };
 
 /** Materials required for the 3-box hutch. */

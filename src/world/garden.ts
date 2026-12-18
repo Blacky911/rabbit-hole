@@ -48,6 +48,8 @@ export class Garden {
   private houseRegion!: Region;
   private exclusions: Region[] = [];
   private water!: THREE.Mesh;
+  /** Stakes and sign of the hutch building site (hidden once built). */
+  hutchSite!: THREE.Group;
   private time = 0;
   /** Trees that fade out when they block the view of the player. */
   private fadeables: { x: number; z: number; mats: THREE.MeshStandardMaterial[]; o: number }[] = [];
@@ -571,6 +573,7 @@ export class Garden {
     g.add(box(0.08, 1.1, 0.08, '#7a5634', { x: x + 3.2, y: 0.55, z: z + 1.6 }));
     g.add(box(0.9, 0.5, 0.06, '#e8d9b5', { x: x + 3.2, y: 1.1, z: z + 1.6 }));
     this.root.add(g);
+    this.hutchSite = g;
     this.exclude(x, z, 6, 3, 2);
     this.features.push({ kind: 'rect', x, z, w: 5, d: 2.4, color: '#e8d9b5', label: 'place.hutch' });
   }

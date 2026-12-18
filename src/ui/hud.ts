@@ -7,7 +7,7 @@ import type { MapFeature } from '../world/garden';
 import { h } from './dom';
 import { drawMap, type MapMarker } from './map';
 
-export type WindowKind = 'none' | 'inventory' | 'map' | 'pause';
+export type WindowKind = 'none' | 'inventory' | 'map' | 'pause' | 'custom';
 
 export class Hud {
   readonly root: HTMLElement;
@@ -50,7 +50,7 @@ export class Hud {
     this.windowWrap = h('div', 'window-wrap', undefined, this.root);
     this.windowWrap.style.display = 'none';
     this.windowWrap.addEventListener('mousedown', (e) => {
-      if (e.target === this.windowWrap && this.window !== 'pause') this.closeWindow();
+      if (e.target === this.windowWrap && this.window !== 'pause' && (this.window !== 'custom' || this.customClosable)) this.closeWindow();
     });
 
     events.on('toast', (p) => this.toast(p.text, p.kind));
@@ -123,7 +123,29 @@ export class Hud {
     else if (kind === 'pause') this.renderPause();
   }
 
+  private customRender: ((el: HTMLDivElement) => void) | null = null;
+  /** Open a modal window rendered by `render`; call refresh() to re-render. */
+  openCustom(cls: string, render: (el: HTMLDivElement) => void, closable = true): void {
+    this.closeWindow();
+    this.window = 'custom';
+    this.customClosable = closable;
+    this.windowWrap.style.display = 'flex';
+    this.winEl = h('div', `panel window ${cls}`, undefined, this.windowWrap);
+    this.customRender = render;
+    render(this.winEl);
+  }
+  customClosable = true;
+  refresh(): void {
+    if (this.window === 'custom' && this.winEl && this.customRender) {
+      const st = this.winEl.scrollTop;
+      this.winEl.innerHTML = '';
+      this.customRender(this.winEl);
+      this.winEl.scrollTop = st;
+    } else if (this.window === 'inventory') this.renderInventory();
+  }
+
   closeWindow(): void {
+    this.customRender = null;
     this.window = 'none';
     this.windowWrap.style.display = 'none';
     this.winEl?.remove();

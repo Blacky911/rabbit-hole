@@ -1,0 +1,707 @@
+// Research phase controller: hutch construction, breed choice, the fattening loop and feed sources.
+import * as THREE from 'three';
+import { events } from '../core/events';
+import { L, num } from '../core/L';
+import { getLang } from '../core/i18n';
+import { BREEDS, endAge, refWeight, startAge, type BreedId } from '../data/breeds';
+import { HUTCH_RECIPE } from '../data/items';
+import { makeRabbit, SWATCH, type RabbitVisual } from '../entities/rabbits';
+import type { Line } from '../ui/dialog';
+import type { MapMarker } from '../ui/map';
+import {
+  breedName,
+  feedName,
+  renderBoxPanel,
+  renderBreedSelect,
+  renderLogbook,
+  renderScale,
+  renderSleep,
+} from '../ui/raisingPanels';
+import { GARDEN_HALF, LAYOUT } from '../world/garden';
+import { HUTCH, HutchModel } from '../world/hutch';
+import { ball, box, cone, cyl, group, rng } from '../world/lowpoly';
+import type { Game, Interactable } from './game';
+import { CYCLES, FEEDS, Raising, type FeedId, type RabbitSim } from './raising';
+
+interface RabbitSlot {
+  vis: RabbitVisual;
+  pos: THREE.Vector3;
+  target: THREE.Vector3;
+  wait: number;
+  yaw: number;
+  onScale: boolean;
+}
+
+interface Spot {
+  x: number;
+  z: number;
+  obj: THREE.Object3D;
+  avail: boolean;
+}
+
+const SOFA = { x: LAYOUT.house.x + 3.6, z: LAYOUT.house.z - 3.0 };
+const SACK = { x: 26.9, z: -25.0 };
+const HAYRACK = { x: 29.6, z: -25.2 };
+const STRAW = { x: 32.4, z: -23.5 };
+const TAP = { x: LAYOUT.house.x + 7.45, z: LAYOUT.house.z + 2.5 };
+const TURBO = { x: 3.0, z: GARDEN_HALF - 3.5 };
+
+export class Research {
+  readonly hutch = new HutchModel();
+  raising: Raising | null = null;
+  private slots: RabbitSlot[] = [];
+  private building = -1;
+  private carrots: Spot[] = [];
+  private dandelions: Spot[] = [];
+  private turboLeft = 0;
+  private turboObj: THREE.Object3D | null = null;
+  private logTab = { i: 0 };
+  private breedState: { sel: BreedId | null; names: string[] } = { sel: null, names: [] };
+  private rand = rng(99);
+  private hammerT = 0;
+  /** true while a scripted sequence runs (no new interactions) */
+  busy = false;
+  onFinished: (() => void) | null = null;
+
+  constructor(private g: Game) {
+    g.scene.add(this.hutch.root);
+    this.hutch.setBuildProgress(0);
+    this.buildSources();
+    this.registerInteractables();
+  }
+
+  // ------------------------------------------------------------------ world props
+  private buildSources(): void {
+    const s = this.g.scene;
+    // pellet sack + scoop
+    const sack = group(
+      cyl(0.32, 0.36, 0.8, '#b79463', 8, { y: 0.4 }),
+      cyl(0.2, 0.32, 0.18, '#a98757', 8, { y: 0.88 }),
+      box(0.4, 0.25, 0.02, '#2f6b4f', { y: 0.45, z: 0.34 }),
+    );
+    sack.position.set(SACK.x, 0, SACK.z);
+    s.add(sack);
+    // hay rack
+    const hay = group(box(1.4, 0.08, 0.7, '#7a5634', { y: 0.6 }), box(1.3, 0.5, 0.6, '#b9b05a', { y: 0.9 }));
+    for (const dx of [-0.65, 0.65]) hay.add(box(0.08, 1.2, 0.08, '#7a5634', { x: dx, y: 0.6 }));
+    hay.position.set(HAYRACK.x, 0, HAYRACK.z);
+    s.add(hay);
+    this.g.garden.colliders.addBox(HAYRACK.x, HAYRACK.z, 1.4, 0.7);
+    this.g.garden.colliders.addCircle(SACK.x, SACK.z, 0.36);
+    // water tap on the house wall + bucket
+    const tap = group(
+      cyl(0.03, 0.03, 0.9, '#7b8288', 6, { y: 0.45 }),
+      box(0.18, 0.05, 0.05, '#7b8288', { y: 0.9, x: 0.07 }),
+      box(0.12, 0.04, 0.04, '#d14b3a', { y: 0.98, x: 0.02 }),
+      cyl(0.16, 0.13, 0.28, '#4a7fb5', 8, { y: 0.14, x: 0.35 }),
+    );
+    tap.position.set(TAP.x, 0, TAP.z);
+    s.add(tap);
+    // carrots: two bed rows
+    const beds = LAYOUT.beds;
+    for (const row of [0, 2])
+      for (let k = 0; k < 6; k++) {
+        const x = beds.x - beds.w / 2 + 2 + k * ((beds.w - 4) / 5);
+        const z = beds.z - beds.d / 2 + 1 + row * 2.1 + 0.9;
+        const o = group(
+          cone(0.06, 0.2, '#f07c1f', 5, { y: 0.27, rx: Math.PI }),
+          cone(0.05, 0.3, '#3f9a35', 4, { y: 0.45, x: 0.03 }),
+          cone(0.05, 0.3, '#4fae3f', 4, { y: 0.45, x: -0.03, rz: 0.3 }),
+        );
+        o.position.set(x, 0, z);
+        o.visible = false;
+        s.add(o);
+        this.carrots.push({ x, z, obj: o, avail: false });
+      }
+    // dandelion spots (respawn each session at random lawn positions)
+    for (let i = 0; i < 8; i++) {
+      const o = new THREE.Group();
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        o.add(cone(0.06, 0.25, '#3f8a3a', 3, { x: Math.cos(a) * 0.12, y: 0.05, z: Math.sin(a) * 0.12, rx: Math.PI / 2.4, ry: -a }));
+        o.add(ball(0.06, '#f2d23b', 0, { x: Math.cos(a) * 0.18, y: 0.18 + (k % 2) * 0.06, z: Math.sin(a) * 0.18 }));
+      }
+      o.visible = false;
+      s.add(o);
+      this.dandelions.push({ x: 0, z: 0, obj: o, avail: false });
+    }
+  }
+
+  private spawnSessionFood(): void {
+    for (const c of this.carrots) {
+      c.avail = true;
+      c.obj.visible = true;
+    }
+    const occupied = (x: number, z: number) =>
+      this.g.garden.colliders.list.some((c) =>
+        c.kind === 'circle' ? Math.hypot(x - c.x, z - c.z) < c.r + 1.2 : Math.abs(x - c.x) < c.hw + 1.2 && Math.abs(z - c.z) < c.hd + 1.2,
+      );
+    for (const d of this.dandelions) {
+      for (let tries = 0; tries < 50; tries++) {
+        const x = (this.rand() * 2 - 1) * (GARDEN_HALF - 4);
+        const z = (this.rand() * 2 - 1) * (GARDEN_HALF - 4);
+        if (occupied(x, z) || Math.abs(x) < 2.5 || this.g.garden.isInsideHouse(x, z)) continue;
+        if (x > LAYOUT.beds.x - 13 && x < LAYOUT.beds.x + 13 && z > LAYOUT.beds.z - 5 && z < LAYOUT.beds.z + 5) continue;
+        d.x = x;
+        d.z = z;
+        break;
+      }
+      d.obj.position.set(d.x, 0, d.z);
+      d.obj.visible = true;
+      d.avail = true;
+    }
+  }
+
+  private spawnTurbo(): void {
+    if (this.turboObj) return;
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const x = c.getContext('2d')!;
+    x.fillStyle = '#8de04a';
+    x.fillRect(0, 0, 128, 128);
+    x.fillStyle = '#1b1b1b';
+    x.font = 'bold 22px Arial Black, sans-serif';
+    x.textAlign = 'center';
+    x.fillText('BUNNY', 64, 34);
+    x.fillText('BOOST™', 64, 58);
+    x.font = 'bold 44px sans-serif';
+    x.fillText('☢', 64, 108);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const bag = group(cyl(0.3, 0.34, 0.75, '#7bcf3a', 8, { y: 0.38 }), cyl(0.18, 0.3, 0.16, '#6bb82f', 8, { y: 0.83 }));
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }));
+    label.position.set(0, 0.4, 0.33);
+    bag.add(label);
+    const glow = new THREE.PointLight('#9dff5a', 1.5, 3);
+    glow.position.y = 0.9;
+    bag.add(glow);
+    bag.position.set(TURBO.x, 0, TURBO.z);
+    bag.rotation.y = -0.5;
+    this.g.scene.add(bag);
+    this.turboObj = bag;
+    this.turboLeft = 40;
+  }
+
+  // ------------------------------------------------------------------ interactions
+  private registerInteractables(): void {
+    const I = (it: Interactable) => this.g.interactables.push(it);
+    const raisingOn = () => this.g.state.phase === 'raise' && !this.busy;
+    I({
+      x: LAYOUT.hutch.x,
+      z: LAYOUT.hutch.z + 1.6,
+      radius: 3.4,
+      label: () => L('Postavit králíkárnu', 'Build the rabbit hutch'),
+      enabled: () => this.g.state.phase === 'collect' && this.g.tutorialDone() && this.building < 0,
+      act: () => this.tryBuild(),
+    });
+    for (let i = 0; i < 3; i++) {
+      I({
+        x: HUTCH.x - HUTCH.boxW + i * HUTCH.boxW,
+        z: HUTCH.z + HUTCH.depth / 2 + 0.6,
+        radius: 1.15,
+        label: () => {
+          const r = this.raising?.rabbits[i];
+          return `${L('Box', 'Box')} ${i + 1}: ${r?.name ?? ''}`;
+        },
+        enabled: raisingOn,
+        act: () => this.openBox(i),
+      });
+    }
+    I({
+      x: SACK.x,
+      z: SACK.z + 0.6,
+      radius: 1.6,
+      label: () => L('Nabrat granule (KKS)', 'Scoop pellets'),
+      enabled: raisingOn,
+      act: () => this.take('pellets', 15, L('Plná odměrka granulí', 'Scoops of pellets')),
+    });
+    I({
+      x: HAYRACK.x,
+      z: HAYRACK.z + 0.7,
+      radius: 1.6,
+      label: () => L('Vzít seno', 'Take hay'),
+      enabled: raisingOn,
+      act: () => this.take('hay', 8, L('Seno', 'Hay')),
+    });
+    I({
+      x: STRAW.x,
+      z: STRAW.z,
+      radius: 1.5,
+      label: () => L('Vzít slámu na podestýlku', 'Take straw for bedding'),
+      enabled: raisingOn,
+      act: () => this.take('straw', 3, L('Sláma', 'Straw')),
+    });
+    I({
+      x: TAP.x + 0.4,
+      z: TAP.z,
+      radius: 1.6,
+      label: () => L('Natočit vodu do kbelíku', 'Fill the water bucket'),
+      enabled: raisingOn,
+      act: () => this.take('water', 3, L('Voda', 'Water')),
+    });
+    this.carrots.forEach((c) =>
+      I({
+        x: c.x,
+        z: c.z,
+        radius: 1.0,
+        label: () => L('Vytrhnout mrkev', 'Pull carrots'),
+        enabled: () => raisingOn() && c.avail,
+        act: () => {
+          if (this.take('carrot', 2, L('Mrkev', 'Carrot')) > 0) {
+            c.avail = false;
+            c.obj.visible = false;
+          }
+        },
+      }),
+    );
+    this.dandelions.forEach((d) =>
+      I({
+        get x() {
+          return d.x;
+        },
+        get z() {
+          return d.z;
+        },
+        radius: 1.2,
+        label: () => L('Natrhat pampelišky', 'Pick dandelions'),
+        enabled: () => raisingOn() && d.avail,
+        act: () => {
+          if (this.take('dandelion', 3, L('Pampelišky', 'Dandelions')) > 0) {
+            d.avail = false;
+            d.obj.visible = false;
+          }
+        },
+      }),
+    );
+    I({
+      x: TURBO.x,
+      z: TURBO.z,
+      radius: 1.6,
+      label: () => `${L('Vzít', 'Take')} BunnyBoost™ (${this.turboLeft})`,
+      enabled: () => raisingOn() && !!this.turboObj && this.turboLeft > 0,
+      act: () => {
+        const n = this.take('turbo', Math.min(10, this.turboLeft), 'BunnyBoost™');
+        this.turboLeft -= n;
+        if (this.turboLeft <= 0 && this.turboObj) this.turboObj.visible = false;
+      },
+    });
+    I({
+      x: SOFA.x,
+      z: SOFA.z,
+      radius: 1.8,
+      label: () => L('Jít spát (ukončit den)', 'Go to sleep (end the day)'),
+      enabled: () => raisingOn() && !!this.raising && !this.raising.finished,
+      act: () => this.openSleep(),
+    });
+  }
+
+  /** Add up to `max` (limited by stack room); returns added count. */
+  private take(id: string, max: number, label: string): number {
+    const inv = this.g.state.inventory;
+    const room = inv.room(id);
+    const n = Math.min(max, room);
+    if (n <= 0) {
+      events.emit('toast', { text: L('Už neuneseš víc.', "You can't carry more."), kind: 'bad' });
+      return 0;
+    }
+    inv.add(id, n);
+    events.emit('toast', { text: `+${n}× ${label}`, kind: 'good' });
+    this.g.sfx('pickup');
+    return n;
+  }
+
+  // ------------------------------------------------------------------ build
+  private tryBuild(): void {
+    const inv = this.g.state.inventory;
+    if (!inv.has(HUTCH_RECIPE)) {
+      events.emit('toast', { text: L('Ještě ti chybí materiál.', 'You are still missing materials.'), kind: 'bad' });
+      return;
+    }
+    for (const [id, n] of Object.entries(HUTCH_RECIPE)) if (id !== 'hammer') inv.remove(id, n);
+    this.building = 0;
+    this.busy = true;
+    this.g.player.frozen = true;
+    this.g.state.phase = 'build';
+    this.g.garden.hutchSite.visible = false;
+    this.hutch.addColliders(this.g.garden.colliders);
+    // stand in front of the hutch facing it
+    this.g.player.pos.set(HUTCH.x + 1.0, 0, HUTCH.z + 2.2);
+    this.g.player.yaw = Math.PI;
+    this.g.refreshObjective();
+  }
+
+  // ------------------------------------------------------------------ breed choice
+  private async afterBuild(): Promise<void> {
+    this.g.player.frozen = false;
+    this.g.player.swing = -1;
+    this.g.sfx('build_done');
+    events.emit('toast', { text: L('Králíkárna postavena!', 'Hutch built!'), kind: 'good' });
+    await this.g.say([
+      this.sup(L('Výborně, {name}! Králíkárna vypadá jako z učebnice.', 'Excellent, {name}! The hutch looks textbook-perfect.')),
+      this.sup(
+        L(
+          'Teď to hlavní: vyberte si plemeno. U každého máte data z odborných studií – přírůstky, spotřebu krmiva i jatečnou výtěžnost. Vaše výsledky s nimi pak porovnáme.',
+          'Now the main thing: pick a breed. Each has data from scientific studies – gains, feed intake and dressing percentage. We will compare your results with them.',
+        ),
+      ),
+    ]);
+    this.g.state.phase = 'choose';
+    this.breedState.names = getLang() === 'en' ? ['Bobby', 'Fluffy', 'Hoppy'] : ['Bobek', 'Chlupáč', 'Hopsalka'];
+    const render = (el: HTMLDivElement) =>
+      renderBreedSelect(el, this.breedState, SWATCH, () => this.chooseBreed(), () => this.g.hud.refresh());
+    this.g.hud.openCustom('', render, false);
+  }
+
+  private async chooseBreed(): Promise<void> {
+    const id = this.breedState.sel!;
+    this.g.hud.closeWindow();
+    this.raising = new Raising(id, this.breedState.names);
+    this.raising.openFirstFeedRow();
+    this.busy = true;
+    await this.g.fade(() => {
+      this.spawnRabbits(id);
+      this.spawnSessionFood();
+      this.g.player.pos.set(HUTCH.x, 0, HUTCH.z + 3);
+      this.g.player.yaw = Math.PI;
+    });
+    const b = BREEDS[id];
+    await this.g.say([
+      {
+        who: 'narrator',
+        name: L('Druhý den ráno', 'Next morning'),
+        text: L(
+          `Chovatel přivezl tři odstavená králíčata plemene ${b.nameCs}. Je jim ${startAge(b)} dní.`,
+          `The breeder delivered three weaned ${b.nameEn} kits. They are ${startAge(b)} days old.`,
+        ),
+      },
+      this.sup(
+        L(
+          'Postup je jednoduchý: každé ráno všechny tři zvažte (box → Zvážit) a hmotnost hned zapište do deníku [J].',
+          'The routine is simple: every morning weigh all three (box → Weigh) and write the weight into the logbook [J] right away.',
+        ),
+      ),
+      this.sup(
+        L(
+          `Pak je nakrmte na celé období – ${num(this.raising.interval, 1)} dne. Granule a seno jsou ve stodole, mrkev na záhonech, pampelišky na trávníku. Do deníku zapište CELKOVÉ podané krmivo v gramech.`,
+          `Then feed them for the whole period – ${num(this.raising.interval, 1)} days. Pellets and hay are in the barn, carrots in the beds, dandelions on the lawn. Write the TOTAL feed given in grams into the logbook.`,
+        ),
+      ),
+      this.sup(
+        L(
+          'Nezapomeňte na vodu (kohoutek na boku domu) a čistou podestýlku. Večer jděte spát na gauč v domě. A pište přesně – chyby v deníku vás budou stát body u obhajoby!',
+          "Don't forget water (tap on the side of the house) and clean bedding. In the evening go to sleep on the sofa in the house. And be precise – logbook errors will cost you at the defence!",
+        ),
+      ),
+    ]);
+    this.g.state.phase = 'raise';
+    this.busy = false;
+    this.g.refreshObjective();
+  }
+
+  private sup(text: string): Line {
+    return { who: 'supervisor', name: L('doc. Ušák (telefon)', 'Prof. Ušák (phone)'), text: text.split('{name}').join(this.g.state.playerName) };
+  }
+
+  private spawnRabbits(id: BreedId): void {
+    for (let i = 0; i < 3; i++) {
+      const vis = makeRabbit(id, i + 1);
+      const a = this.hutch.boxAnchors[i];
+      vis.root.position.copy(a);
+      this.g.scene.add(vis.root);
+      this.slots.push({ vis, pos: a.clone(), target: a.clone(), wait: 1 + i, yaw: 0, onScale: false });
+    }
+    this.syncVisuals();
+  }
+
+  private syncVisuals(): void {
+    const R = this.raising;
+    if (!R) return;
+    const b = R.breed;
+    const w0 = refWeight(b, startAge(b));
+    const w1 = refWeight(b, endAge(b));
+    R.rabbits.forEach((r, i) => {
+      const s = this.slots[i];
+      if (!s) return;
+      s.vis.setGrowth(Math.max(0.5, Math.min(1.15, 0.55 + (0.45 * (r.weight - w0)) / (w1 - w0))));
+      this.hutch.setBoxState(i, { food: R.fedGrams(r) > 0, water: r.watered, dirty: r.dirty >= 2 });
+    });
+  }
+
+  // ------------------------------------------------------------------ box & scale
+  private openBox(i: number): void {
+    const R = this.raising!;
+    const r = R.rabbits[i];
+    const inv = this.g.state.inventory;
+    this.g.sfx('ui_open');
+    const render = (el: HTMLDivElement) =>
+      renderBoxPanel(el, i, R, r, inv, {
+        feed: (id: FeedId) => {
+          if (!inv.remove(id, 1)) return;
+          R.feed(r, id, 1);
+          this.g.sfx('pour_feed');
+          if (id === 'turbo') this.g.sfx('rabbit_squeak', { pitch: 0.7 });
+          this.syncVisuals();
+          this.g.hud.refresh();
+          this.g.refreshObjective();
+        },
+        water: () => {
+          if (!inv.remove('water', 1)) {
+            events.emit('toast', { text: L('Nemáš vodu – natoč ji u kohoutku na boku domu.', 'No water – fill the bucket at the tap by the house.'), kind: 'bad' });
+            return;
+          }
+          r.watered = true;
+          this.syncVisuals();
+          this.g.hud.refresh();
+          this.g.refreshObjective();
+        },
+        clean: () => {
+          if (!inv.remove('straw', 1)) {
+            events.emit('toast', { text: L('Potřebuješ slámu ze stodoly.', 'You need straw from the barn.'), kind: 'bad' });
+            return;
+          }
+          r.dirty = 0;
+          this.syncVisuals();
+          this.g.hud.refresh();
+          this.g.refreshObjective();
+        },
+        weigh: () => this.weigh(i),
+        close: () => this.g.hud.closeWindow(),
+      });
+    this.g.hud.openCustom('', render);
+  }
+
+  private weigh(i: number): void {
+    const R = this.raising!;
+    const r = R.rabbits[i];
+    const value = R.weigh(r);
+    const slot = this.slots[i];
+    slot.onScale = true;
+    slot.vis.root.position.copy(this.hutch.scalePlate);
+    let settled = false;
+    let shown = '— g';
+    const render = (el: HTMLDivElement) =>
+      renderScale(el, `${r.name} · ${breedName(R.breed)}`, shown, settled, () => {
+        slot.onScale = false;
+        slot.vis.root.position.copy(slot.pos);
+        this.g.hud.closeWindow();
+        this.g.refreshObjective();
+      });
+    this.g.hud.openCustom('', render, false);
+    let t = 0;
+    const tick = () => {
+      t += 0.12;
+      if (t < 1.6) {
+        const jitter = Math.round((Math.random() - 0.5) * 400 * (1.6 - t));
+        shown = `${num(value + jitter)} g`;
+        this.hutch.setScaleDisplay(`${value + jitter} g`);
+        this.g.hud.refresh();
+        setTimeout(tick, 120);
+      } else {
+        settled = true;
+        shown = `${num(value)} g`;
+        this.hutch.setScaleDisplay(`${value} g`);
+        this.g.sfx('scale_beep');
+        this.g.hud.refresh();
+      }
+    };
+    tick();
+  }
+
+  openLogbook(): void {
+    if (!this.raising) {
+      events.emit('toast', { text: L('Deník zatím nemáš – nejdřív postav králíkárnu.', 'No logbook yet – build the hutch first.'), kind: 'info' });
+      return;
+    }
+    const R = this.raising;
+    const render = (el: HTMLDivElement) =>
+      renderLogbook(el, R, this.logTab, () => {
+        this.g.hud.refresh();
+      });
+    this.g.hud.openCustom('', render);
+    this.g.sfx('ui_open');
+  }
+
+  // ------------------------------------------------------------------ sleep
+  private openSleep(): void {
+    const R = this.raising!;
+    const warnings: string[] = [];
+    let blocking: string | null = null;
+    const unweighed = R.rabbits.filter((r) => !r.weighedThisSession).map((r) => r.name);
+    if (unweighed.length) blocking = L(`Nejdřív zvaž: ${unweighed.join(', ')}.`, `Weigh first: ${unweighed.join(', ')}.`);
+    for (const r of R.rabbits) {
+      if (R.fedGrams(r) === 0) warnings.push(L(`${r.name} nemá žádné krmivo!`, `${r.name} has no feed!`));
+      if (!r.watered) warnings.push(L(`${r.name} nemá vodu.`, `${r.name} has no water.`));
+      if (r.dirty >= 2) warnings.push(L(`${r.name} má špinavý box.`, `${r.name}'s box is dirty.`));
+      const { weightRow, feedRow } = R.currentRows(r);
+      if (weightRow.weightEntered === null) warnings.push(L(`Chybí zápis hmotnosti: ${r.name}.`, `Weight not logged: ${r.name}.`));
+      if (feedRow && feedRow.feedEntered === null) warnings.push(L(`Chybí zápis krmiva: ${r.name}.`, `Feed not logged: ${r.name}.`));
+    }
+    this.g.hud.openCustom('', (el) =>
+      renderSleep(
+        el,
+        warnings,
+        blocking,
+        () => {
+          this.g.hud.closeWindow();
+          this.sleep();
+        },
+        () => this.g.hud.closeWindow(),
+      ),
+    );
+  }
+
+  private async sleep(): Promise<void> {
+    const R = this.raising!;
+    this.busy = true;
+    const before = R.accuracy();
+    let reports: ReturnType<Raising['sleep']> = [];
+    await this.g.fade(() => {
+      reports = R.sleep();
+      this.spawnSessionFood();
+      if (R.session === 1) this.spawnTurbo();
+      this.syncVisuals();
+      this.g.player.pos.set(SOFA.x, 0, SOFA.z + 1.2);
+      this.g.nextMorning(R.session);
+    }, 1400);
+    const after = R.accuracy();
+    const newErr = after.total - before.total - (after.correct - before.correct);
+    const lines: Line[] = [];
+    lines.push({
+      who: 'narrator',
+      name: L(`Den ${R.day}`, `Day ${R.day}`),
+      text: R.finished
+        ? L(`Králíkům je ${Math.round(R.age)} dní. Výkrm je u konce – čeká tě poslední vážení.`, `The rabbits are ${Math.round(R.age)} days old. Fattening is over – one last weighing.`)
+        : L(`Králíkům je ${Math.round(R.age)} dní. Období ${R.session + 1}/${CYCLES}.`, `The rabbits are ${Math.round(R.age)} days old. Period ${R.session + 1}/${CYCLES}.`),
+    });
+    const sick = reports.filter((r) => r.reasons.includes('starved') || r.reasons.includes('nowater'));
+    if (sick.length)
+      lines.push({
+        who: 'narrator',
+        name: '⚠',
+        text: L(`${sick.map((s) => s.rabbit).join(', ')} vypadá zesláble. Hlad a žízeň brzdí růst!`, `${sick.map((s) => s.rabbit).join(', ')} looks weak. Hunger and thirst slow growth!`),
+      });
+    if (newErr > 0)
+      lines.push(
+        this.sup(
+          L(
+            `{name}, kontroloval jsem váš deník – ${newErr} ${newErr === 1 ? 'záznam nesedí nebo chybí' : 'záznamy nesedí nebo chybí'}. Takhle u obhajoby neprojdeme!`,
+            `{name}, I checked your logbook – ${newErr} ${newErr === 1 ? 'entry is wrong or missing' : 'entries are wrong or missing'}. That won't pass at the defence!`,
+          ),
+        ),
+      );
+    if (R.session === 1)
+      lines.push({
+        who: 'narrator',
+        name: L('U branky', 'By the gate'),
+        text: L(
+          'U branky leží zelený pytel: „BunnyBoost™ – revoluční krmivo, +25 % přírůstku! Vzorek zdarma od firmy GeneHop s.r.o.“ Pytel slabě světélkuje… Hmm.',
+          'A green sack lies by the gate: "BunnyBoost™ – revolutionary feed, +25% gain! Free sample from GeneHop Ltd." The sack glows faintly… Hmm.',
+        ),
+      });
+    await this.g.say(lines);
+    this.busy = false;
+    this.g.refreshObjective();
+  }
+
+  // ------------------------------------------------------------------ per-frame
+  update(dt: number): void {
+    if (this.building >= 0 && this.building < 1) {
+      this.building = Math.min(1, this.building + dt / 6);
+      this.hutch.setBuildProgress(this.building);
+      this.hammerT += dt * 2.2;
+      this.g.player.swing = this.hammerT % 1;
+      if (Math.floor(this.hammerT) !== Math.floor(this.hammerT - dt * 2.2)) this.g.sfx('hammer');
+      if (this.building >= 1) {
+        this.busy = false;
+        this.afterBuild();
+      }
+    }
+    const R = this.raising;
+    if (!R) return;
+    R.rabbits.forEach((r, i) => {
+      const s = this.slots[i];
+      if (!s || s.onScale) {
+        s?.vis.update(dt, { speed: 0 });
+        return;
+      }
+      const a = this.hutch.boxAnchors[i];
+      s.wait -= dt;
+      if (s.wait <= 0) {
+        s.wait = 1.5 + this.rand() * 3;
+        const eat = R.fedGrams(r) > 0 && this.rand() < 0.4;
+        s.target.set(eat ? a.x + 0.55 : a.x + (this.rand() - 0.5) * 1.1, a.y, eat ? a.z + 0.4 : a.z + (this.rand() - 0.5) * 0.7);
+      }
+      const dx = s.target.x - s.pos.x;
+      const dz = s.target.z - s.pos.z;
+      const d = Math.hypot(dx, dz);
+      let speed = 0;
+      if (d > 0.05) {
+        const step = Math.min(d, dt * 0.9);
+        s.pos.x += (dx / d) * step;
+        s.pos.z += (dz / d) * step;
+        speed = 0.6;
+        s.yaw = Math.atan2(dx, dz);
+      }
+      s.vis.root.position.copy(s.pos);
+      s.vis.root.rotation.y = s.yaw;
+      const eating = d <= 0.05 && Math.abs(s.pos.x - (a.x + 0.55)) < 0.1 && R.fedGrams(r) > 0;
+      s.vis.update(dt, { speed, eating });
+    });
+  }
+
+  allWeighedFinal(): boolean {
+    return !!this.raising && this.raising.finished && this.raising.allWeighed();
+  }
+
+  markers(): MapMarker[] {
+    const m: MapMarker[] = [];
+    const R = this.raising;
+    if (this.g.state.phase === 'collect' && this.g.state.inventory.has(HUTCH_RECIPE)) m.push({ x: HUTCH.x, z: HUTCH.z, color: '#ffcf4a', big: true });
+    if (!R || this.g.state.phase !== 'raise') return m;
+    const inv = this.g.state.inventory;
+    const needWork = R.rabbits.some((r) => !r.weighedThisSession || (!R.finished && (R.fedGrams(r) === 0 || !r.watered)));
+    if (needWork) m.push({ x: HUTCH.x, z: HUTCH.z, color: '#ffcf4a', big: true });
+    if (!R.finished) {
+      if (inv.count('pellets') + inv.count('hay') < 3) m.push({ x: SACK.x, z: SACK.z, color: '#9c7b4a' });
+      if (inv.count('water') === 0 && R.rabbits.some((r) => !r.watered)) m.push({ x: TAP.x, z: TAP.z, color: '#4aa3df' });
+      for (const d of this.dandelions) if (d.avail) m.push({ x: d.x, z: d.z, color: '#f2d23b' });
+      if (!needWork) m.push({ x: SOFA.x, z: SOFA.z, color: '#ffffff', big: true });
+    }
+    if (this.turboObj && this.turboLeft > 0) m.push({ x: TURBO.x, z: TURBO.z, color: '#8de04a' });
+    return m;
+  }
+
+  objective(): { title: string; text: string; list: { text: string; done: boolean }[] } | null {
+    const R = this.raising;
+    const ph = this.g.state.phase;
+    if (ph === 'build') return { title: L('Úkol', 'Objective'), text: L('Stavíš králíkárnu…', 'Building the hutch…'), list: [] };
+    if (ph === 'choose') return { title: L('Úkol', 'Objective'), text: L('Vyber plemeno', 'Choose a breed'), list: [] };
+    if (!R || ph !== 'raise') return null;
+    const n = R.rabbits.length;
+    const cnt = (f: (r: RabbitSim) => boolean) => R.rabbits.filter(f).length;
+    const logged = R.rabbits.reduce((s, r) => {
+      const { weightRow, feedRow } = R.currentRows(r);
+      return s + (weightRow.weightEntered !== null ? 1 : 0) + (feedRow ? (feedRow.feedEntered !== null ? 1 : 0) : 0);
+    }, 0);
+    const logTotal = n * (R.finished ? 1 : 2);
+    const list = [{ text: `${L('Zvážit', 'Weigh')} ${cnt((r) => r.weighedThisSession)}/${n}`, done: R.allWeighed() }];
+    if (!R.finished) {
+      list.push({ text: `${L('Nakrmit', 'Feed')} ${cnt((r) => R.fedGrams(r) > 0)}/${n}`, done: cnt((r) => R.fedGrams(r) > 0) === n });
+      list.push({ text: `${L('Napojit', 'Water')} ${cnt((r) => r.watered)}/${n}`, done: cnt((r) => r.watered) === n });
+      const dirty = cnt((r) => r.dirty >= 2);
+      if (dirty) list.push({ text: `${L('Vyčistit boxy', 'Clean boxes')} (${dirty})`, done: false });
+    }
+    list.push({ text: `${L('Zapsat do deníku [J]', 'Log it [J]')} ${logged}/${logTotal}`, done: logged === logTotal });
+    if (!R.finished) list.push({ text: L('Jít spát (gauč v domě)', 'Sleep (sofa in the house)'), done: false });
+    const text = R.finished
+      ? L(`Poslední vážení – ${Math.round(R.age)}. den věku`, `Final weighing – age ${Math.round(R.age)} days`)
+      : L(`Období ${R.session + 1}/${CYCLES} · věk ${Math.round(R.age)} dní`, `Period ${R.session + 1}/${CYCLES} · age ${Math.round(R.age)} days`);
+    return { title: `${L('Výzkum', 'Research')} – ${breedName(R.breed)}`, text, list };
+  }
+
+  /** Feed names for external use (e.g. inventory tooltips). */
+  static feedLabel(id: FeedId): string {
+    return `${feedName(id)} (${FEEDS[id].grams} g)`;
+  }
+}

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rabbit breeds preview</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe3ee; font-family: system-ui, sans-serif; }
+      .lbl { position: absolute; transform: translate(-50%, 0); font-size: 12px; color: #1d2a33; background: rgba(255,255,255,.75);
+             padding: 2px 6px; border-radius: 6px; white-space: nowrap; pointer-events: none; text-align: center; }
+      .lbl i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1px solid #0004; margin-right: 4px; }
+      #info { position: absolute; left: 8px; top: 6px; font-size: 12px; color: #1d2a33; }
+    </style>
+  </head>
+  <body>
+    <div id="info"></div>
+    <script type="module" src="/src/preview/rabbits.ts"></script>
+  </body>
+</html>

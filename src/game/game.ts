@@ -6,14 +6,16 @@ import { t } from '../core/i18n';
 import { Input } from '../core/input';
 import { newGameState, type GameState } from '../core/state';
 import { HUTCH_RECIPE, ITEMS } from '../data/items';
+import { L } from '../core/L';
 import { PICKUPS } from '../data/pickups';
 import { Pickup } from '../entities/pickup';
 import { Player } from '../entities/player';
-import { Dialog } from '../ui/dialog';
+import { Dialog, type Line } from '../ui/dialog';
 import { Hud } from '../ui/hud';
 import type { MapMarker } from '../ui/map';
-import { Garden, LAYOUT } from '../world/garden';
+import { Garden } from '../world/garden';
 import { blob, rng } from '../world/lowpoly';
+import { Research } from './research';
 import { Tutorial } from './tutorial';
 
 export interface Interactable {
@@ -37,7 +39,10 @@ export class Game {
   state: GameState;
   private sun!: THREE.DirectionalLight;
   private pickups: Pickup[] = [];
-  private interactables: Interactable[] = [];
+  interactables: Interactable[] = [];
+  research!: Research;
+  private fadeEl: HTMLDivElement;
+  private hemi!: THREE.HemisphereLight;
   private timer = new THREE.Timer();
   private raycaster = new THREE.Raycaster();
   private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -81,21 +86,13 @@ export class Game {
         act: () => this.collect(p),
       });
     }
-    this.interactables.push({
-      x: LAYOUT.hutch.x,
-      z: LAYOUT.hutch.z,
-      radius: 3.2,
-      label: () => t('hutch.build'),
-      enabled: () => this.state.phase === 'collect' && !!this.tutorial?.finished,
-      act: () => {
-        if (!this.state.inventory.has(HUTCH_RECIPE)) events.emit('toast', { text: t('hutch.missing'), kind: 'bad' });
-        else events.emit('toast', { text: '🔨 F2: stavba králíkárny – připravuje se', kind: 'good' });
-      },
-    });
-
     this.hud = new Hud(uiRoot, () => this.state.inventory, this.garden.features);
     this.hud.onResume = () => (this.paused = false);
     this.dialog = new Dialog(uiRoot);
+    this.fadeEl = document.createElement('div');
+    this.fadeEl.className = 'fade';
+    uiRoot.appendChild(this.fadeEl);
+    this.research = new Research(this);
     events.on('inventoryChanged', () => this.refreshObjective());
     events.on('langChanged', () => this.refreshObjective());
 
@@ -120,10 +117,47 @@ export class Game {
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
+  // ------------------------------------------------------------ helpers used by phase controllers
+  tutorialDone(): boolean {
+    return !!this.tutorial?.finished;
+  }
+
+  say(lines: Line[]): Promise<void> {
+    return this.dialog.say(lines);
+  }
+
+  /** Fade to black, run `mid`, fade back. */
+  fade(mid: () => void, holdMs = 500): Promise<void> {
+    return new Promise((res) => {
+      this.fadeEl.classList.add('on');
+      setTimeout(() => {
+        mid();
+        setTimeout(() => {
+          this.fadeEl.classList.remove('on');
+          setTimeout(res, 600);
+        }, holdMs);
+      }, 650);
+    });
+  }
+
+  sfx(name: string, opts?: { volume?: number; pitch?: number }): void {
+    this.sfxHook?.(name, opts);
+  }
+  sfxHook: ((name: string, opts?: { volume?: number; pitch?: number }) => void) | null = null;
+
+  /** Slight weather/light variation per research day. */
+  nextMorning(session: number): void {
+    const r = rng(1000 + session);
+    const cloudy = r() < 0.35;
+    this.sun.intensity = cloudy ? 1.4 : 2.4 + r() * 0.4;
+    this.hemi.intensity = cloudy ? 1.05 : 0.85;
+    this.sun.color.set(cloudy ? '#dfe6ee' : '#ffe9c4');
+  }
+
   // ------------------------------------------------------------ setup
   private setupLights(): void {
-    const hemi = new THREE.HemisphereLight('#cfe8ff', '#56703f', 0.85);
-    this.scene.add(hemi);
+    this.hemi = new THREE.HemisphereLight('#cfe8ff', '#56703f', 0.85);
+    this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#ffe9c4', 2.6);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -188,8 +222,13 @@ export class Game {
     }
   }
 
-  private refreshObjective(): void {
+  refreshObjective(): void {
     if (!this.hud) return;
+    const ro = this.research?.objective();
+    if (ro) {
+      this.hud.setObjective(ro.title, ro.text, ro.list);
+      return;
+    }
     if (this.state.phase === 'collect') {
       const inv = this.state.inventory;
       const entries = Object.entries(HUTCH_RECIPE);
@@ -206,10 +245,10 @@ export class Game {
 
   private markers(): MapMarker[] {
     const m: MapMarker[] = [];
+    m.push(...this.research.markers());
     if (this.state.phase === 'collect') {
       const inv = this.state.inventory;
-      if (inv.has(HUTCH_RECIPE)) m.push({ x: LAYOUT.hutch.x, z: LAYOUT.hutch.z, color: '#ffcf4a', big: true });
-      else
+      if (!inv.has(HUTCH_RECIPE))
         for (const p of this.pickups)
           if (p.count > 0 && inv.count(p.def.item) < HUTCH_RECIPE[p.def.item]) m.push({ x: p.x, z: p.z, color: '#ffcf4a' });
     }
@@ -244,7 +283,9 @@ export class Game {
     const inp = this.input;
     if (this.dialog.open) return;
     if (inp.wasPressed('Escape', true)) {
-      if (this.hud.window !== 'none') {
+      if (this.hud.window === 'custom' && !this.hud.customClosable) {
+        // modal that must be completed
+      } else if (this.hud.window !== 'none') {
         this.hud.closeWindow();
         this.paused = false;
       } else {
@@ -257,10 +298,31 @@ export class Game {
       this.hud.toggleWindow('inventory');
       if (this.hud.window === 'inventory') this.stats.invOpened = true;
     }
+    if (inp.wasPressed('KeyJ', true) && (this.hud.window === 'none' || this.hud.window === 'custom')) {
+      if (this.hud.window === 'custom') {
+        if (this.hud.customClosable) this.hud.closeWindow();
+      } else this.research.openLogbook();
+    }
     if (inp.wasPressed('KeyM', true)) {
       this.hud.toggleWindow('map');
       if (this.hud.window === 'map') this.stats.mapOpened = true;
     }
+  }
+
+  private fattenDoneShown = false;
+  private checkPhaseEnd(): void {
+    if (this.fattenDoneShown || !this.research.allWeighedFinal() || this.dialog.open || this.hud.window !== 'none') return;
+    this.fattenDoneShown = true;
+    this.say([
+      {
+        who: 'supervisor',
+        name: L('doc. Ušák (telefon)', 'Prof. Ušák (phone)'),
+        text: L(
+          'Výkrm je u konce! Máte kompletní růstová data. Teď už jen porážka a jatečný rozbor… (pokračování ve fázi F4)',
+          'Fattening is complete! You have full growth data. Now just the slaughter and carcass analysis… (continued in phase F4)',
+        ),
+      },
+    ]);
   }
 
   private frame(): void {
@@ -287,6 +349,8 @@ export class Game {
         if (c.position.x > 160) c.position.x = -160;
       }
       this.tutorial?.update();
+      this.research.update(dt);
+      this.checkPhaseEnd();
     }
     this.dialog.update(dt);
 
