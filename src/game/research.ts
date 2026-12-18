@@ -398,6 +398,7 @@ export class Research {
     this.g.state.phase = 'raise';
     this.busy = false;
     this.g.refreshObjective();
+    this.g.save();
   }
 
   private sup(text: string): Line {
@@ -603,6 +604,7 @@ export class Research {
     await this.g.say(lines);
     this.busy = false;
     this.g.refreshObjective();
+    this.g.save();
   }
 
   // ------------------------------------------------------------------ per-frame
@@ -650,6 +652,38 @@ export class Research {
       const eating = d <= 0.05 && Math.abs(s.pos.x - (a.x + 0.55)) < 0.1 && R.fedGrams(r) > 0;
       s.vis.update(dt, { speed, eating });
     });
+  }
+
+  serialize(): object {
+    return {
+      built: this.hutch.built,
+      raising: this.raising?.serialize() ?? null,
+      turboLeft: this.turboLeft,
+      turbo: !!this.turboObj,
+    };
+  }
+
+  restore(d: { built: boolean; raising: Parameters<typeof Raising.restore>[0] | null; turboLeft: number; turbo: boolean }): void {
+    if (d.built) {
+      this.building = 1;
+      this.hutch.setBuildProgress(1);
+      this.hutch.addColliders(this.g.garden.colliders);
+      this.g.garden.hutchSite.visible = false;
+    }
+    if (d.raising) {
+      this.raising = Raising.restore(d.raising);
+      this.spawnRabbits(this.raising.breed.id);
+      this.spawnSessionFood();
+      this.raising.rabbits.forEach((r, i) => {
+        if (r.weighedThisSession && this.slots[i]) this.slots[i].onScale = false;
+      });
+    }
+    if (d.turbo) {
+      this.spawnTurbo();
+      this.turboLeft = d.turboLeft;
+      if (this.turboLeft <= 0 && this.turboObj) this.turboObj.visible = false;
+    }
+    this.syncVisuals();
   }
 
   slotOf(r: RabbitSim): RabbitVisual | null {

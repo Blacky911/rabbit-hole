@@ -3,7 +3,7 @@ import { events } from '../core/events';
 import { h, TORNADO_SVG } from './dom';
 
 /** Start screen: player name + language. Resolves when the player starts. */
-export function showMainMenu(root: HTMLElement): Promise<{ name: string; lang: Lang }> {
+export function showMainMenu(root: HTMLElement, hasSave = false): Promise<{ name: string; lang: Lang; cont: boolean }> {
   return new Promise((resolve) => {
     const wrap = h('div', 'menu', undefined, root);
     const card = h('div', 'panel menu-card', undefined, wrap);
@@ -20,8 +20,12 @@ export function showMainMenu(root: HTMLElement): Promise<{ name: string; lang: L
     const bCs = h('button', '', 'Čeština', row);
     const bEn = h('button', '', 'English', row);
     const err = h('div', 'err', '', card);
-    const start = h('button', 'primary start', '', card);
+    const cont = h('button', 'primary start', '', card);
+    cont.style.display = hasSave ? 'block' : 'none';
+    const start = h('button', `${hasSave ? '' : 'primary '}start`, '', card);
+    if (hasSave) start.style.marginTop = '8px';
     const controls = h('div', 'controls', '', card);
+    const padc = h('div', 'controls', '', card);
 
     const render = () => {
       title.textContent = t('menu.title');
@@ -29,8 +33,10 @@ export function showMainMenu(root: HTMLElement): Promise<{ name: string; lang: L
       lName.textContent = t('menu.name');
       input.placeholder = t('menu.namePlaceholder');
       lLang.textContent = t('menu.lang');
-      start.textContent = t('menu.start');
+      start.textContent = hasSave ? t('menu.newGame') : t('menu.start');
+      cont.textContent = t('menu.continue');
       controls.textContent = t('menu.controlsText');
+      padc.textContent = t('menu.padText');
       bCs.classList.toggle('on', getLang() === 'cs');
       bEn.classList.toggle('on', getLang() === 'en');
       if (err.textContent) err.textContent = t('menu.nameMissing');
@@ -38,8 +44,14 @@ export function showMainMenu(root: HTMLElement): Promise<{ name: string; lang: L
     const off = events.on('langChanged', render);
     bCs.onclick = () => setLang('cs');
     bEn.onclick = () => setLang('en');
+    cont.onclick = () => {
+      off();
+      wrap.remove();
+      resolve({ name: input.value.trim() || 'Pajonado', lang: getLang(), cont: true });
+    };
     const go = () => {
-      const name = input.value.trim();
+      let name = input.value.trim();
+      if (!name && navigator.getGamepads && [...navigator.getGamepads()].some((g) => g?.connected)) name = 'Pajonado';
       if (!name) {
         err.textContent = t('menu.nameMissing');
         input.focus();
@@ -48,7 +60,7 @@ export function showMainMenu(root: HTMLElement): Promise<{ name: string; lang: L
       localStorage.setItem('rh.name', name);
       off();
       wrap.remove();
-      resolve({ name, lang: getLang() });
+      resolve({ name, lang: getLang(), cont: false });
     };
     start.onclick = go;
     input.addEventListener('keydown', (e) => {

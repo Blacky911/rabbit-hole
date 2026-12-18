@@ -25,6 +25,8 @@ export class Hud {
   private winEl: HTMLDivElement | null = null;
   private bigMap: HTMLCanvasElement | null = null;
   window: WindowKind = 'none';
+  /** label shown on the interact prompt ('E' or 'A') */
+  keyLabel = 'E';
   private time = 0;
   onResume: (() => void) | null = null;
   onQuitToMenu: (() => void) | null = null;
@@ -78,7 +80,7 @@ export class Hud {
     }
     this.prompt.style.display = 'block';
     this.prompt.innerHTML = '';
-    h('span', 'key', 'E', this.prompt);
+    h('span', 'key', this.keyLabel, this.prompt);
     this.prompt.append(text);
   }
 
@@ -207,7 +209,7 @@ export class Hud {
       this.closeWindow();
       this.onResume?.();
     };
-    h('div', 'controls', t('menu.controlsText'), this.winEl!).style.cssText =
-      'margin-top:14px;font-size:12px;color:var(--ink-dim);max-width:300px;line-height:1.5';
+    for (const k of ['menu.controlsText', 'menu.padText'] as const)
+      h('div', 'controls', t(k), this.winEl!).style.cssText = 'margin-top:14px;font-size:12px;color:var(--ink-dim);max-width:340px;line-height:1.5';
   }
 }

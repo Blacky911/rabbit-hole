@@ -24,15 +24,18 @@ export default async function (page, out) {
   await g(async () => { const gm = window.__game; const f = gm.finale; const R = gm.research.raising;
     for (const r of R.rabbits) if (R.rabbits.indexOf(r) !== f.mutantIdx) { f.results.push({ name: r.name, liveWeight: 2000, carcass: 1100, dp: 55.12, skin: 200 }); }
     gm.combat.safeCode = '5512'; gm.state.phase = 'evening'; gm.setTimeOfDay('evening'); });
-  await g(() => window.__game.finale['night']());
+  await g(() => { window.__game.finale['night'](); });
   await page.waitForFunction(() => window.__game.dialog.open, null, { timeout: 30000 });
-  await space(1);
-  await page.waitForFunction(() => window.__game.finale['mutT'] >= 1, null, { timeout: 60000 });
+  await space(2);
+  await page.waitForFunction(() => !!window.__game.finale.boss, null, { timeout: 60000 });
+  await g(() => { window.__game.finale['mutT'] = 0.99; });
+  await page.waitForFunction(() => window.__game.finale['mutT'] >= 1, null, { timeout: 120000 });
+  await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}/b01-mutant.png` });
   await space(8);
   await page.waitForFunction(() => window.__game.combat.active, null, { timeout: 20000 });
   await g(() => { const c = window.__game.combat; for (const w of ['stick','shovel','pitchfork','knife','axe','scythe','pistol','shotgun','chainsaw']) c.give(w); window.__game.state.inventory.add('shells', 20); window.__game.state.inventory.add('ammo9', 30); });
-  await page.waitForFunction(() => window.__game.finale.boss.state !== 'intro', null, { timeout: 60000 });
+  await g(() => { window.__game.finale.boss.state = 'chase'; });
   const hits = ['Digit2','Digit3','Digit4','Digit5','Digit6','Digit8','Digit9','Digit8','Digit9'];
   for (const k of hits) {
     await g(() => { const gm = window.__game; const b = gm.finale.boss; b.state = 'stunned'; b['t'] = 0; gm.player.pos.set(b.pos.x + 0.3, 0, b.pos.z + b.radius + 1.2); gm.combat.iframes = 9; });

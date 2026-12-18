@@ -13,6 +13,8 @@ const cs = {
   'menu.controlsText':
     'WASD – pohyb · Shift – běh · Myš – míření · Levé tlačítko – útok · E – interakce · I/Tab – inventář · M – mapa · J – deník · Esc – pauza',
   'menu.nameMissing': 'Zadej prosím jméno.',
+  'menu.padText':
+    '🎮 Ovladač: levá páčka – pohyb (naplno = běh) · pravá páčka – míření · RT – útok · A – interakce · B/LT – úskok · X – přebít · Y – guláš · LB/RB – zbraně · ↑ inventář · ↓ deník · ←/→ kamera · View – mapa · Menu – pauza',
 
   'hud.interact': '[E] {action}',
   'hud.pickup': 'Sebrat: {item}',
@@ -59,6 +61,8 @@ const cs = {
   'item.water.desc': 'Na napojení jednoho králíka.',
   'item.ammo9': 'Náboje 9 mm',
   'item.ammo9.desc': 'Do pistole.',
+  'item.ammo762': 'Náboje 7,62 mm',
+  'item.ammo762.desc': 'Do samopalu vz. 58.',
   'item.shells': 'Broky',
   'item.shells.desc': 'Náboje do brokovnice.',
   'item.skin': 'Králičí kůže',
@@ -114,6 +118,8 @@ const en: Record<StringKey, string> = {
   'menu.controlsText':
     'WASD – move · Shift – run · Mouse – aim · Left click – attack · E – interact · I/Tab – inventory · M – map · J – logbook · Esc – pause',
   'menu.nameMissing': 'Please enter a name.',
+  'menu.padText':
+    '🎮 Controller: left stick – move (full tilt = run) · right stick – aim · RT – attack · A – interact · B/LT – dodge · X – reload · Y – goulash · LB/RB – weapons · ↑ inventory · ↓ logbook · ←/→ camera · View – map · Menu – pause',
 
   'hud.interact': '[E] {action}',
   'hud.pickup': 'Pick up: {item}',
@@ -160,6 +166,8 @@ const en: Record<StringKey, string> = {
   'item.water.desc': 'Waters one rabbit.',
   'item.ammo9': '9 mm rounds',
   'item.ammo9.desc': 'For the pistol.',
+  'item.ammo762': '7.62 mm rounds',
+  'item.ammo762.desc': 'For the vz. 58 rifle.',
   'item.shells': 'Shotgun shells',
   'item.shells.desc': 'For the shotgun.',
   'item.skin': 'Rabbit skin',

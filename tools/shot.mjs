@@ -15,7 +15,7 @@ await page.goto(url);
 await page.waitForTimeout(800);
 await page.screenshot({ path: `${out}/00-menu.png` });
 await page.fill('.menu input', 'Testerka');
-await page.click('.menu .start');
+await page.locator('.menu .start').last().click();
 await page.waitForTimeout(2500);
 await page.screenshot({ path: `${out}/01-start.png` });
 const steps = (await import(`./scenarios/${scenario}.mjs`)).default;

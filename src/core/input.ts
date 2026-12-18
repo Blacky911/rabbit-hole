@@ -1,4 +1,6 @@
-// Keyboard + mouse input. Movement keys are read by code (KeyW…) so they work on any layout.
+// Keyboard + mouse input (+ gamepad mapped onto the same actions).
+// Movement keys are read by code (KeyW…) so they work on any layout.
+import { BTN, type Pad } from './gamepad';
 
 export class Input {
   private down = new Set<string>();
@@ -11,10 +13,21 @@ export class Input {
   wheel = 0;
   /** When false, gameplay input is ignored (menus open). */
   enabled = true;
+  /** analog movement from the gamepad (-1..1), 0 when idle */
+  moveX = 0;
+  moveY = 0;
+  analogRun = false;
+  /** time of the last keyboard/mouse activity – used to decide which device is active */
+  lastKbm = 0;
+  private padRt = false;
+  /** wheel delta came from LB/RB (weapon switch only, no zoom) */
+  wheelIsPad = false;
+  private padLt = false;
 
   constructor(el: HTMLElement) {
     window.addEventListener('keydown', (e) => {
       if (isTyping(e)) return;
+      this.lastKbm = performance.now();
       if (!this.down.has(e.code)) this.pressed.add(e.code);
       this.down.add(e.code);
       if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
@@ -22,10 +35,12 @@ export class Input {
     window.addEventListener('keyup', (e) => this.down.delete(e.code));
     window.addEventListener('blur', () => this.down.clear());
     el.addEventListener('mousemove', (e) => {
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) this.lastKbm = performance.now();
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
     });
     el.addEventListener('mousedown', (e) => {
+      this.lastKbm = performance.now();
       if (e.button === 0) {
         this.mouseDown = true;
         this.mouseClicked = true;
@@ -36,6 +51,47 @@ export class Input {
     });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('wheel', (e) => (this.wheel += Math.sign(e.deltaY)), { passive: true });
+  }
+
+  /** Inject a one-frame key press (used by the gamepad mapping). */
+  press(code: string): void {
+    this.pressed.add(code);
+  }
+
+  /** Map gamepad state onto gameplay actions. `ui` = a menu/window is consuming the pad. */
+  applyPad(p: Pad, ui: boolean): void {
+    this.moveX = this.moveY = 0;
+    this.analogRun = false;
+    if (!p.connected) return;
+    if (ui) {
+      if (p.pressed(BTN.B) || p.pressed(BTN.MENU)) this.press('Escape');
+      return;
+    }
+    this.moveX = p.lx;
+    this.moveY = p.ly;
+    this.analogRun = Math.hypot(p.lx, p.ly) > 0.92 || p.down(BTN.LS);
+    if (p.pressed(BTN.A)) this.press('KeyE');
+    if (p.pressed(BTN.X)) this.press('KeyR');
+    if (p.pressed(BTN.Y)) this.press('KeyH');
+    if (p.pressed(BTN.B)) this.press('Space');
+    if (p.pressed(BTN.VIEW)) this.press('KeyM');
+    if (p.pressed(BTN.MENU)) this.press('Escape');
+    if (p.pressed(BTN.UP)) this.press('KeyI');
+    if (p.pressed(BTN.DOWN) || p.pressed(BTN.RS)) this.press('KeyJ');
+    if (p.pressed(BTN.LEFT)) this.press('CamLeft');
+    if (p.pressed(BTN.RIGHT)) this.press('CamRight');
+    if (p.pressed(BTN.LB) || p.pressed(BTN.RB)) {
+      this.wheel += p.pressed(BTN.RB) ? 1 : -1;
+      this.wheelIsPad = true;
+    }
+    const lt = p.lt > 0.5;
+    if (lt && !this.padLt) this.press('Space');
+    this.padLt = lt;
+    const rt = p.rt > 0.5;
+    if (rt && !this.padRt) this.mouseClicked = true;
+    if (rt) this.mouseDown = true;
+    else if (this.padRt) this.mouseDown = false;
+    this.padRt = rt;
   }
 
   isDown(code: string): boolean {
@@ -50,6 +106,7 @@ export class Input {
     this.mouseClicked = false;
     this.rightClicked = false;
     this.wheel = 0;
+    this.wheelIsPad = false;
   }
 }
 

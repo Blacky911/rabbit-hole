@@ -93,6 +93,19 @@ export class Raising {
     });
   }
 
+  serialize(): object {
+    return { breed: this.breed.id, rabbits: this.rabbits, session: this.session, age: this.age, day: this.day };
+  }
+
+  static restore(d: { breed: BreedId; rabbits: RabbitSim[]; session: number; age: number; day: number }): Raising {
+    const R = new Raising(d.breed, d.rabbits.map((r) => r.name));
+    R.rabbits.splice(0, R.rabbits.length, ...d.rabbits);
+    R.session = d.session;
+    R.age = d.age;
+    R.day = d.day;
+    return R;
+  }
+
   get finished(): boolean {
     return this.session >= CYCLES;
   }

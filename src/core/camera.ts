@@ -22,9 +22,9 @@ export class CameraRig {
   }
 
   update(dt: number, target: THREE.Vector3, input: Input, indoors: boolean): void {
-    if (!this.lockRotate && input.wasPressed('KeyQ')) this.targetYaw += Math.PI / 4;
-    if (!this.lockRotate && input.wasPressed('KeyR')) this.targetYaw -= Math.PI / 4;
-    if (input.wheel && !this.lockZoom) this.dist = THREE.MathUtils.clamp(this.dist + input.wheel * 1.2, 7, 24);
+    if (!this.lockRotate && (input.wasPressed('KeyQ') || input.wasPressed('CamLeft'))) this.targetYaw += Math.PI / 4;
+    if (!this.lockRotate && (input.wasPressed('KeyR') || input.wasPressed('CamRight'))) this.targetYaw -= Math.PI / 4;
+    if (input.wheel && !this.lockZoom && !input.wheelIsPad) this.dist = THREE.MathUtils.clamp(this.dist + input.wheel * 1.2, 7, 24);
     this.yaw += (this.targetYaw - this.yaw) * Math.min(1, dt * 8);
     const dist = indoors ? Math.min(this.dist, 10) : this.dist;
     const pitch = indoors ? 1.15 : this.pitch;

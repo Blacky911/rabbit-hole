@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CameraRig } from '../core/camera';
 import { events } from '../core/events';
-import { t } from '../core/i18n';
+import { getLang, t } from '../core/i18n';
 import { Input } from '../core/input';
 import { newGameState, type GameState } from '../core/state';
 import { HUTCH_RECIPE, ITEMS } from '../data/items';
@@ -18,6 +18,9 @@ import { audio, type MusicTrack, type SfxName } from '../core/audio';
 import { Combat } from './combat';
 import { Finale } from './finale';
 import { Research } from './research';
+import { Max } from './max';
+import { pad, BTN } from '../core/gamepad';
+import { PadNav } from '../ui/padnav';
 import { showResults } from './results';
 import { Tutorial } from './tutorial';
 
@@ -46,10 +49,12 @@ export class Game {
   research!: Research;
   combat!: Combat;
   finale!: Finale;
+  max!: Max;
   private skyU!: { top: { value: THREE.Color }; horizon: { value: THREE.Color } };
   private stepAcc = 0;
   /** When set, the camera looks here instead of at the player (cutscenes). */
   camFocus: THREE.Vector3 | null = null;
+  padNav: PadNav;
   private fadeEl: HTMLDivElement;
   private hemi!: THREE.HemisphereLight;
   private timer = new THREE.Timer();
@@ -96,6 +101,7 @@ export class Game {
       });
     }
     this.hud = new Hud(uiRoot, () => this.state.inventory, this.garden.features);
+    this.padNav = new PadNav(uiRoot);
     this.hud.onResume = () => (this.paused = false);
     this.dialog = new Dialog(uiRoot);
     this.fadeEl = document.createElement('div');
@@ -104,11 +110,82 @@ export class Game {
     this.research = new Research(this);
     this.combat = new Combat(this, uiRoot);
     this.finale = new Finale(this);
-    events.on('inventoryChanged', () => this.refreshObjective());
+    this.max = new Max(this);
+    events.on('inventoryChanged', () => {
+      this.refreshObjective();
+      if (this.state.phase === 'collect' && this.tutorial?.finished) this.save();
+    });
     events.on('langChanged', () => this.refreshObjective());
 
     window.addEventListener('resize', () => this.onResize());
     this.refreshObjective();
+  }
+
+  // ------------------------------------------------------------ save / load
+  static readonly SAVE_KEY = 'rh.save.v1';
+
+  static hasSave(): boolean {
+    return !!localStorage.getItem(Game.SAVE_KEY);
+  }
+
+  static clearSave(): void {
+    localStorage.removeItem(Game.SAVE_KEY);
+  }
+
+  save(): void {
+    const ph = this.state.phase;
+    if (ph === 'boss' || ph === 'results' || ph === 'build' || ph === 'choose') return;
+    const d = {
+      v: 1,
+      name: this.state.playerName,
+      lang: getLang(),
+      phase: ph,
+      slots: this.state.inventory.slots,
+      taken: [...this.state.taken],
+      fattenDone: this.fattenDoneShown,
+      pos: [this.player.pos.x, this.player.pos.z],
+      research: this.research.serialize(),
+      finale: this.finale.serialize(),
+      combat: this.combat.serialize(),
+    };
+    try {
+      localStorage.setItem(Game.SAVE_KEY, JSON.stringify(d));
+    } catch {
+      /* storage full or disabled – ignore */
+    }
+  }
+
+  private loaded = false;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  load(): boolean {
+    const raw = localStorage.getItem(Game.SAVE_KEY);
+    if (!raw) return false;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const d = JSON.parse(raw) as any;
+      this.state.phase = d.phase;
+      this.state.playerName = d.name;
+      const inv = this.state.inventory;
+      inv.slots = d.slots;
+      this.state.taken = new Set(d.taken);
+      for (const p of this.pickups)
+        if (this.state.taken.has(p.def.key)) {
+          p.count = 0;
+          this.scene.remove(p.root);
+        }
+      this.fattenDoneShown = d.fattenDone;
+      this.research.restore(d.research);
+      this.finale.restore(d.finale);
+      this.combat.restore(d.combat);
+      this.player.pos.set(d.pos[0], 0, d.pos[1]);
+      this.lastPos.copy(this.player.pos);
+      this.loaded = true;
+      events.emit('inventoryChanged');
+      return true;
+    } catch (e) {
+      console.warn('save load failed', e);
+      return false;
+    }
   }
 
   start(): void {
@@ -124,8 +201,15 @@ export class Game {
       },
       () => this.refreshObjective(),
     );
-    this.tutorial.start();
-    this.music('garden');
+    if (this.loaded) {
+      this.tutorial.finished = true;
+      if (this.state.phase !== 'evening') this.music('garden');
+      events.emit('toast', { text: getLang() === 'en' ? 'Game loaded' : 'Hra načtena', kind: 'good' });
+    } else {
+      this.tutorial.start();
+      this.music('garden');
+    }
+    this.refreshObjective();
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
@@ -298,6 +382,7 @@ export class Game {
   private markers(): MapMarker[] {
     const m: MapMarker[] = [];
     m.push(...this.research.markers(), ...this.finale.markers());
+    m.push({ x: this.max.pos.x, z: this.max.pos.z, color: '#a0572a' });
     if (this.state.phase === 'collect') {
       const inv = this.state.inventory;
       if (!inv.has(HUTCH_RECIPE))
@@ -307,7 +392,24 @@ export class Game {
     return m;
   }
 
+  /** Gamepad aiming: right stick direction (camera-relative), with light auto-aim at the boss. */
+  private padAim(): THREE.Vector3 | null {
+    const c = Math.cos(this.rig.yaw);
+    const s = Math.sin(this.rig.yaw);
+    let dir: THREE.Vector3 | null = null;
+    if (Math.hypot(pad.rx, pad.ry) > 0.35) dir = new THREE.Vector3(pad.rx * c + pad.ry * s, 0, -pad.rx * s + pad.ry * c).normalize();
+    const boss = this.finale.boss;
+    if (boss?.alive && this.combat.active) {
+      const to = boss.pos.clone().sub(this.player.pos).setY(0);
+      const d = to.length();
+      const face = dir ?? new THREE.Vector3(Math.sin(this.player.yaw), 0, Math.cos(this.player.yaw));
+      if (d < 20 && face.angleTo(to) < 0.6) dir = to.normalize();
+    }
+    return dir ? this.player.pos.clone().addScaledVector(dir, 6) : null;
+  }
+
   private aimPoint(): THREE.Vector3 | null {
+    if (pad.active(this.input.lastKbm)) return this.padAim();
     const ndc = new THREE.Vector2(
       (this.input.mouseX / window.innerWidth) * 2 - 1,
       -(this.input.mouseY / window.innerHeight) * 2 + 1,
@@ -371,6 +473,16 @@ export class Game {
   private frame(): void {
     this.timer.update();
     const dt = Math.min(this.timer.getDelta(), 0.05);
+    pad.update(dt);
+    if (pad.connected && pad.pressed(BTN.A)) audio.unlock();
+    const padUi = this.hud.window !== 'none';
+    if (padUi && pad.connected) this.padNav.update(pad);
+    if (this.dialog.open && pad.connected) {
+      if (pad.pressed(BTN.A)) this.dialog.advance();
+      else if (pad.pressed(BTN.Y)) this.dialog.skip();
+    }
+    this.input.applyPad(pad, padUi || this.dialog.open);
+    this.hud.keyLabel = pad.active(this.input.lastKbm) ? 'A' : 'E';
     this.handleKeys();
     const uiBlocking = this.dialog.open || this.hud.window !== 'none' || this.paused;
     this.input.enabled = !uiBlocking;
@@ -394,6 +506,7 @@ export class Game {
       this.tutorial?.update();
       this.research.update(dt);
       this.finale.update(dt);
+      this.max.update(dt);
       this.combat.update(dt, uiBlocking);
       this.checkPhaseEnd();
       // footsteps

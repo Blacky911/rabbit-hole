@@ -15,10 +15,11 @@ export type WoundType =
   | 'gash'
   | 'longCut'
   | 'holeSmall'
+  | 'holeMid'
   | 'holeBig'
   | 'saw';
 
-export type WeaponId = 'stick' | 'rake' | 'hammer' | 'shovel' | 'pitchfork' | 'knife' | 'shears' | 'axe' | 'scythe' | 'pistol' | 'shotgun' | 'chainsaw';
+export type WeaponId = 'stick' | 'rake' | 'hammer' | 'shovel' | 'pitchfork' | 'knife' | 'shears' | 'axe' | 'scythe' | 'pistol' | 'vz58' | 'shotgun' | 'chainsaw';
 
 export interface WeaponDef {
   id: WeaponId;
@@ -36,7 +37,7 @@ export interface WeaponDef {
   sever?: number;
   /** guns */
   magazine?: number;
-  ammoItem?: 'ammo9' | 'shells';
+  ammoItem?: 'ammo9' | 'shells' | 'ammo762';
   pellets?: number;
   spread?: number;
   reload?: number;
@@ -54,11 +55,12 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   axe: { id: 'axe', cs: 'Sekera', en: 'Axe', kind: 'melee', damage: 24, range: 1.75, arc: 0.7, cooldown: 0.9, wound: 'gash', knockback: 0.7, sever: 0.2, color: '#8f979c' },
   scythe: { id: 'scythe', cs: 'Kosa', en: 'Scythe', kind: 'melee', damage: 20, range: 2.7, arc: 1.25, cooldown: 1.0, wound: 'longCut', knockback: 0.4, color: '#b9c0c5' },
   pistol: { id: 'pistol', cs: 'Pistole', en: 'Pistol', kind: 'gun', damage: 17, range: 30, arc: 0, cooldown: 0.3, wound: 'holeSmall', knockback: 0.2, magazine: 8, ammoItem: 'ammo9', pellets: 1, spread: 0.03, reload: 1.2, color: '#2e3236' },
+  vz58: { id: 'vz58', cs: 'SA vz. 58', en: 'SA vz. 58', kind: 'gun', damage: 9, range: 35, arc: 0, cooldown: 0.105, wound: 'holeMid', knockback: 0.25, magazine: 30, ammoItem: 'ammo762', pellets: 1, spread: 0.045, reload: 2.0, color: '#4a4f3a' },
   shotgun: { id: 'shotgun', cs: 'Brokovnice', en: 'Shotgun', kind: 'gun', damage: 8, range: 16, arc: 0, cooldown: 0.9, wound: 'holeBig', knockback: 2.2, magazine: 2, ammoItem: 'shells', pellets: 9, spread: 0.16, reload: 1.6, color: '#5a3d27' },
   chainsaw: { id: 'chainsaw', cs: 'Motorová pila', en: 'Chainsaw', kind: 'saw', damage: 5, range: 1.6, arc: 0.6, cooldown: 0.09, wound: 'saw', knockback: 0.05, color: '#f07c1f' },
 };
 
-export const WEAPON_ORDER: WeaponId[] = ['stick', 'rake', 'hammer', 'shovel', 'pitchfork', 'knife', 'shears', 'axe', 'scythe', 'pistol', 'shotgun', 'chainsaw'];
+export const WEAPON_ORDER: WeaponId[] = ['stick', 'rake', 'hammer', 'shovel', 'pitchfork', 'knife', 'shears', 'axe', 'scythe', 'pistol', 'vz58', 'shotgun', 'chainsaw'];
 
 export function weaponName(id: WeaponId): string {
   return L(WEAPONS[id].cs, WEAPONS[id].en);
@@ -102,6 +104,19 @@ export function weaponModel(id: WeaponId): THREE.Group {
       return group(cyl(0.02, 0.02, 1.6, wood, 5, { y: -0.7 }), box(0.03, 0.06, 0.75, '#b9c0c5', { y: -1.48, z: 0.35, rx: 0.15 }), box(0.12, 0.03, 0.03, wood, { y: -0.6, z: 0.05 }));
     case 'pistol':
       return group(box(0.04, 0.11, 0.05, '#2e3236', { y: -0.04 }), box(0.04, 0.05, 0.2, '#3a3f44', { y: 0.02, z: 0.07 }));
+    case 'vz58': {
+      // Czech assault rifle: wooden (dřevotříska-look) stock & handguard, steel receiver, curved magazine
+      const mag = box(0.035, 0.16, 0.06, '#2b2d2f', { y: -0.09, z: 0.12, rx: 0.35 });
+      return group(
+        box(0.045, 0.09, 0.26, '#8a5a35', { y: -0.01, z: -0.2 }),
+        box(0.05, 0.07, 0.3, '#3a3d40', { y: 0.02, z: 0.06 }),
+        box(0.048, 0.05, 0.2, '#8a5a35', { y: 0.02, z: 0.3 }),
+        cyl(0.012, 0.012, 0.32, '#2b2d2f', 6, { y: 0.03, z: 0.55, rx: Math.PI / 2 }),
+        box(0.03, 0.04, 0.03, '#2b2d2f', { y: 0.07, z: 0.62 }),
+        box(0.035, 0.09, 0.035, '#5a3d27', { y: -0.06, z: -0.02, rx: 0.3 }),
+        mag,
+      );
+    }
     case 'shotgun':
       return group(
         box(0.05, 0.08, 0.3, '#5a3d27', { y: 0, z: -0.1 }),
@@ -131,13 +146,16 @@ export const WEAPON_SPOTS: { id: WeaponId; x: number; z: number; rot: number; y?
   { id: 'pistol', x: 6.2, z: -30.5, rot: 0, hidden: 'drawer' },
   { id: 'shotgun', x: 2.6, z: -26.2, rot: 0, hidden: 'safe' },
   { id: 'chainsaw', x: -29.4, z: -19.2, rot: 0.6, hidden: 'secret' },
+  { id: 'vz58', x: 34.4, z: -21.6, rot: 1.6, y: 0.0 },
 ];
 
-export const AMMO_SPOTS: { item: 'ammo9' | 'shells'; count: number; x: number; z: number; y?: number }[] = [
+export const AMMO_SPOTS: { item: 'ammo9' | 'shells' | 'ammo762'; count: number; x: number; z: number; y?: number }[] = [
   { item: 'shells', count: 4, x: -2.9, z: -26.4, y: 0.52 },
   { item: 'shells', count: 4, x: -5.6, z: -34.4, y: 0.99 },
   { item: 'shells', count: 4, x: 4.8, z: -26.4 },
   { item: 'shells', count: 6, x: 33.5, z: -22.5 },
   { item: 'ammo9', count: 16, x: 6.3, z: -30.0, y: 0.92 },
   { item: 'ammo9', count: 8, x: -30.3, z: -18.9, y: 0.92 },
+  { item: 'ammo762', count: 30, x: 26.2, z: -19.2 },
+  { item: 'ammo762', count: 30, x: -26.3, z: -21.9 },
 ];

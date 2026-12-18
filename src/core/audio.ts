@@ -14,7 +14,8 @@ export type SfxName =
   | 'swing' | 'hit_blunt' | 'hit_cut' | 'hit_stab' | 'splat' | 'bone_crack'
   | 'pistol' | 'shotgun' | 'reload' | 'shell_drop' | 'empty_click' | 'chainsaw_start'
   | 'player_hurt' | 'player_death' | 'heal' | 'keypad' | 'keypad_wrong' | 'safe_open' | 'door' | 'drawer'
-  | 'victory_sting' | 'mutation_sting' | 'grade_fanfare' | 'notify';
+  | 'victory_sting' | 'mutation_sting' | 'grade_fanfare' | 'notify'
+  | 'dog_bark' | 'dog_whine' | 'rifle';
 export type MusicTrack = 'menu' | 'garden' | 'evening' | 'tension' | 'boss' | 'results';
 export type LoopName = 'chainsaw' | 'rain' | 'heartbeat' | 'wind';
 export interface PlayOpts { volume?: number; pitch?: number; /** stereo pan -1..1 */ pan?: number }
@@ -557,6 +558,44 @@ const SFX: Record<SfxName, Sfx> = {
     tone(e, { f: 180, f2: 45, d: 0.14, g: 0.9, dest: sh });
     noise(e, { t: 0.03, a: 0.02, d: 0.35, g: 0.15, ft: 'lowpass', f: 1200 });
     return 0.5;
+  } },
+  rifle: { vol: 1.35, rev: 0.4, vary: 0.05, f: (e) => {
+    const sh = shaper(e, 25, 0.6);
+    noise(e, { a: 0.001, d: 0.025, g: 1, ft: 'highpass', f: 1600 });
+    noise(e, { a: 0.001, d: 0.12, g: 0.9, ft: 'bandpass', f: 2200, f2: 800, q: 0.8, dest: sh });
+    tone(e, { f: 150, f2: 40, d: 0.12, g: 0.9, dest: sh });
+    noise(e, { t: 0.04, d: 0.03, g: 0.2, ft: 'bandpass', f: 3500, q: 6 });
+    return 0.35;
+  } },
+  dog_bark: { vol: 1.2, rev: 0.25, vary: 0.1, f: (e) => {
+    const woof = (t0: number, g: number): void => {
+      const t = e.t + t0;
+      const sh = shaper(e, 8, 0.5);
+      const bp = e.c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(900 * e.p, t);
+      bp.frequency.exponentialRampToValueAtTime(500 * e.p, t + 0.14);
+      bp.Q.value = 1.2;
+      bp.connect(sh);
+      const o = e.c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(420 * e.p, t);
+      o.frequency.exponentialRampToValueAtTime(230 * e.p, t + 0.15);
+      const vg = e.c.createGain();
+      env(vg.gain, t, g, 0.008, 0.16);
+      o.connect(vg).connect(bp);
+      o.start(t);
+      o.stop(t + 0.2);
+      noise(e, { t: t0, a: 0.005, d: 0.1, g: g * 0.5, ft: 'bandpass', f: 1500, q: 1 });
+    };
+    woof(0, 0.7);
+    if (rand() < 0.6) woof(0.22, 0.55);
+    return 0.5;
+  } },
+  dog_whine: { vol: 0.8, rev: 0.2, f: (e) => {
+    tone(e, { f: 900, f2: 1300, d: 0.35, g: 0.25 });
+    tone(e, { t: 0.3, f: 1250, f2: 800, d: 0.3, g: 0.2 });
+    return 0.7;
   } },
   shotgun: { vol: 1.3, rev: 0.5, vary: 0.05, f: (e) => {
     const sh = shaper(e, 15, 0.55);

@@ -147,6 +147,11 @@ export class Dialog {
     }
   }
 
+  /** Gamepad: trigger the skip button if present. */
+  skip(): void {
+    (this.more.querySelector('.skip') as HTMLButtonElement | null)?.click();
+  }
+
   private next(): void {
     const line = this.queue.shift();
     if (!line) {
@@ -179,7 +184,7 @@ export class Dialog {
     }
   }
 
-  private advance(): void {
+  advance(): void {
     if (this.shown.length < this.full.length) {
       this.shown = this.full;
       this.txt.textContent = this.full;

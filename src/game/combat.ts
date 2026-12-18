@@ -48,7 +48,7 @@ export class Combat {
   readonly gore: Gore;
   owned: WeaponId[] = [];
   current: WeaponId | null = null;
-  mag: Record<string, number> = { pistol: 0, shotgun: 0 };
+  mag: Record<string, number> = { pistol: 0, shotgun: 0, vz58: 0 };
   hp = 100;
   maxHp = 100;
   armor = 1;
@@ -104,6 +104,45 @@ export class Combat {
     this.refreshHud();
   }
 
+  serialize(): object {
+    return {
+      owned: this.owned,
+      mag: this.mag,
+      taken: this.pickups.map((p) => p.taken),
+      safeOpen: this.safeOpen,
+      drawerOpen: this.drawerOpen,
+      chainsaw: this.chainsawUnlocked,
+      code: this.safeCode,
+      armor: this.armor,
+      crit: this.crit,
+    };
+  }
+
+  restore(d: { owned: WeaponId[]; mag: Record<string, number>; taken: boolean[]; safeOpen: boolean; drawerOpen: boolean; chainsaw: boolean; code: string; armor: number; crit: number }): void {
+    this.owned = d.owned;
+    this.mag = d.mag;
+    d.taken.forEach((t, i) => {
+      if (t && this.pickups[i]) {
+        this.pickups[i].taken = true;
+        this.pickups[i].obj.visible = false;
+      }
+    });
+    this.safeCode = d.code;
+    this.chainsawUnlocked = d.chainsaw;
+    this.armor = d.armor;
+    this.crit = d.crit;
+    if (d.safeOpen) {
+      this.safeOpen = true;
+      this.safeDoor.rotation.y = -1.9;
+    }
+    if (d.drawerOpen) {
+      this.drawerOpen = true;
+      this.drawerObj.position.x -= 0.35;
+    }
+    if (this.owned.length) this.equip(this.owned[0]);
+    this.refreshHud();
+  }
+
   // ------------------------------------------------------------------ world pickups
   private buildPickups(): void {
     for (const s of WEAPON_SPOTS) {
@@ -145,7 +184,12 @@ export class Combat {
     }
     for (const a of AMMO_SPOTS) {
       const m = itemModel(a.item === 'shells' ? 'nails' : 'hammer');
-      const o = a.item === 'shells' ? group(box(0.22, 0.1, 0.14, '#c23b2f', { y: 0.05 }), box(0.23, 0.02, 0.15, '#e3c766', { y: 0.1 })) : group(box(0.18, 0.08, 0.12, '#c9a227', { y: 0.04 }));
+      const o =
+        a.item === 'shells'
+          ? group(box(0.22, 0.1, 0.14, '#c23b2f', { y: 0.05 }), box(0.23, 0.02, 0.15, '#e3c766', { y: 0.1 }))
+          : a.item === 'ammo762'
+            ? group(box(0.3, 0.16, 0.18, '#4a4f3a', { y: 0.08 }), box(0.31, 0.02, 0.06, '#c9a227', { y: 0.17 }))
+            : group(box(0.18, 0.08, 0.12, '#c9a227', { y: 0.04 }));
       void m;
       o.position.set(a.x, a.y ?? 0, a.z);
       this.g.scene.add(o);
@@ -155,7 +199,7 @@ export class Combat {
         x: a.x,
         z: a.z,
         radius: 1.3,
-        label: () => `${L('Sebrat', 'Take')}: ${a.item === 'shells' ? L('Broky', 'Shells') : L('Náboje 9 mm', '9 mm rounds')} ×${a.count}`,
+        label: () => `${L('Sebrat', 'Take')}: ${a.item === 'shells' ? L('Broky', 'Shells') : a.item === 'ammo762' ? L('Náboje 7,62 mm', '7.62 mm rounds') : L('Náboje 9 mm', '9 mm rounds')} ×${a.count}`,
         enabled: () => !p.taken,
         act: () => {
           if (this.g.state.inventory.add(a.item, a.count) > 0) {
@@ -293,6 +337,7 @@ export class Combat {
     this.owned.sort((a, b) => WEAPON_ORDER.indexOf(a) - WEAPON_ORDER.indexOf(b));
     if (id === 'pistol') this.mag.pistol = 8;
     if (id === 'shotgun') this.mag.shotgun = 2;
+    if (id === 'vz58') this.mag.vz58 = 30;
     this.g.sfx('pickup');
     events.emit('toast', { text: `${L('Zbraň', 'Weapon')}: ${weaponName(id)}`, kind: 'good' });
     this.equip(id);
@@ -392,9 +437,9 @@ export class Combat {
   private fireGun(id: WeaponId): void {
     const def = WEAPONS[id];
     const p = this.g.player;
-    p.recoil = id === 'shotgun' ? 1 : 0.5;
-    this.g.sfx(id);
-    this.g.shake(id === 'shotgun' ? 0.35 : 0.12);
+    p.recoil = id === 'shotgun' ? 1 : id === 'vz58' ? 0.35 : 0.5;
+    this.g.sfx(id === 'vz58' ? 'rifle' : id);
+    this.g.shake(id === 'shotgun' ? 0.35 : id === 'vz58' ? 0.08 : 0.12);
     if (id === 'shotgun') setTimeout(() => this.g.sfx('shell_drop'), 350);
     const fwd = this.forward();
     const muzzle = this.chest().addScaledVector(fwd, id === 'shotgun' ? 1.0 : 0.6).setY(1.3);
@@ -482,7 +527,7 @@ export class Combat {
       if (def.wound === 'dent' || def.wound === 'dentSmall')
         this.gore.dent(b.vis.hitMeshes, point, n.clone().negate(), (def.wound === 'dent' ? 0.45 : 0.22) * s, (def.wound === 'dent' ? 0.14 : 0.06) * s);
     }
-    const blood = { bruise: 4, dentSmall: 6, dent: 10, scratch4: 14, holes3: 16, cut: 18, snip: 18, gash: 36, longCut: 30, holeSmall: 14, holeBig: 22, saw: 10 }[def.wound];
+    const blood = { bruise: 4, dentSmall: 6, dent: 10, scratch4: 14, holes3: 16, cut: 18, snip: 18, gash: 36, longCut: 30, holeSmall: 14, holeMid: 12, holeBig: 22, saw: 10 }[def.wound];
     this.gore.spray(point, n.clone().add(new THREE.Vector3(0, 0.6, 0)), blood * (crit ? 2 : 1), 4.5, Math.max(1, s * 0.6));
     if (def.kind === 'melee') {
       this.g.sfx(def.wound === 'bruise' || def.wound.startsWith('dent') ? 'hit_blunt' : def.wound === 'holes3' ? 'hit_stab' : 'hit_cut');
@@ -637,7 +682,7 @@ export class Combat {
       }
       // attack
       const id = this.current;
-      const auto = id === 'chainsaw' || id === 'pistol';
+      const auto = id === 'chainsaw' || id === 'pistol' || id === 'vz58';
       if ((inp.mouseClicked || (auto && inp.mouseDown)) && this.cd <= 0 && this.reloadT <= 0) this.attack();
     }
     if (this.dashT > 0) {

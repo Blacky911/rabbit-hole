@@ -48,7 +48,7 @@ export class Boss {
     private hooks: BossHooks,
   ) {
     const b = breed.boss;
-    this.maxHp = Math.round(650 * b.hp * (1 + boost * 0.5));
+    this.maxHp = Math.round(560 * b.hp * (1 + boost * 0.5));
     this.hp = this.maxHp;
     this.speed = 4.2 * b.speed;
     this.dmgMul = b.damage * (1 + boost * 0.3);

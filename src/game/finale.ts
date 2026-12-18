@@ -84,6 +84,30 @@ export class Finale {
     });
   }
 
+  serialize(): object {
+    return { results: this.results, mutantIdx: this.mutantIdx, crafted: this.crafted, deaths: this.deaths };
+  }
+
+  restore(d: { results: SlaughterResult[]; mutantIdx: number; crafted: Finale['crafted']; deaths: number }): void {
+    this.results = d.results;
+    this.mutantIdx = d.mutantIdx;
+    this.crafted = d.crafted;
+    this.deaths = d.deaths;
+    const ph = this.g.state.phase;
+    this.tableObj.visible = ph === 'slaughter' || ph === 'evening';
+    const R = this.g.research.raising;
+    if (R)
+      for (const res of this.results) {
+        const r = R.rabbits.find((x) => x.name === res.name);
+        const v = r ? this.g.research.slotOf(r) : null;
+        if (v) v.root.visible = false;
+      }
+    if (ph === 'evening') {
+      this.g.setTimeOfDay('evening');
+      this.g.music('evening');
+    }
+  }
+
   private sup(text: string): Line {
     return { who: 'supervisor', name: L('doc. Ušák (telefon)', 'Prof. Ušák (phone)'), text: text.split('{name}').join(this.g.state.playerName) };
   }
@@ -110,6 +134,7 @@ export class Finale {
     await this.g.say(lines);
     this.g.state.phase = 'slaughter';
     this.g.refreshObjective();
+    this.g.save();
   }
 
   // ------------------------------------------------------------------ slaughter table
@@ -175,6 +200,7 @@ export class Finale {
       b2.onclick = () => {
         this.g.hud.closeWindow();
         if (this.results.length >= 2) this.toEvening();
+        else this.g.save();
         this.g.refreshObjective();
       };
     }, false);
@@ -199,6 +225,7 @@ export class Finale {
     ]);
     this.g.state.phase = 'evening';
     this.g.refreshObjective();
+    this.g.save();
   }
 
   // ------------------------------------------------------------------ crafting
@@ -226,6 +253,7 @@ export class Finale {
           r.apply();
           this.crafted[r.id] = true;
           this.g.sfx('hammer');
+          this.g.save();
           events.emit('toast', { text: `${L('Vyrobeno', 'Crafted')}: ${r.name}`, kind: 'good' });
           c.refreshHud();
           this.g.hud.refresh();
@@ -304,7 +332,7 @@ export class Finale {
           'Listen: there is a safe with a shotgun by the house entrance. This afternoon I reset the code to your first dressing percentage – four digits, no decimal point. So you remember it for the defence! And grab anything you find – pitchfork, axe, anything!',
         ),
       ),
-      { who: 'narrator', name: L('Ovládání boje', 'Combat controls'), text: L('Levé tlačítko – útok · 1–0 / kolečko – zbraně · Mezerník – úskok · R – přebít · H – guláš', 'Left click – attack · 1–0 / wheel – weapons · Space – dodge · R – reload · H – goulash') },
+      { who: 'narrator', name: L('Ovládání boje', 'Combat controls'), text: L('Levé tlačítko – útok · 1–0 / kolečko – zbraně · Mezerník – úskok · R – přebít · H – guláš. 🎮 RT – útok · LB/RB – zbraně · B/LT – úskok · X – přebít · Y – guláš', 'Left click – attack · 1–0 / wheel – weapons · Space – dodge · R – reload · H – goulash. 🎮 RT – attack · LB/RB – weapons · B/LT – dodge · X – reload · Y – goulash') },
     ]);
     this.startFight();
   }

@@ -115,6 +115,11 @@ export class Gore {
         disc(0.05, woundMat);
         disc(0.028, darkMat, 0, 0, 0.001);
         break;
+      case 'holeMid':
+        disc(0.075, woundMat);
+        disc(0.05, fleshMat, 0, 0, 0.001);
+        disc(0.035, darkMat, 0, 0, 0.002);
+        break;
       case 'holes3':
         for (const o of [-0.09, 0, 0.09]) {
           disc(0.035, woundMat, o, 0);

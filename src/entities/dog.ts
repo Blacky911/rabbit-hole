@@ -1,0 +1,168 @@
+// Max – a low-poly rottweiler (black coat with rust-tan markings). Faces +Z, origin on the ground.
+import * as THREE from 'three';
+
+const BLACK = '#1b1a1c';
+const TAN = '#a0572a';
+const PINK = '#c76a7a';
+
+function m(c: string, flat = true): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, flatShading: flat });
+}
+
+export interface DogRig {
+  root: THREE.Group;
+  /** speed 0..1, sit 0..1, bark trigger handled by bark() */
+  update(dt: number, s: { speed: number; sit?: boolean }): void;
+  bark(): void;
+  lunge(): void;
+  wag(): void;
+}
+
+export function createDog(): DogRig {
+  const root = new THREE.Group();
+  const inner = new THREE.Group();
+  root.add(inner);
+  const mB = m(BLACK);
+  const mT = m(TAN);
+  const mesh = (g: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
+    const o = new THREE.Mesh(g, mat);
+    o.position.set(x, y, z);
+    o.scale.set(sx, sy, sz);
+    o.castShadow = true;
+    o.receiveShadow = true;
+    return o;
+  };
+  const ico = (r: number, d = 1) => new THREE.IcosahedronGeometry(r, d);
+
+  // body: barrel chest, strong back
+  const body = new THREE.Group();
+  body.position.set(0, 0.5, 0);
+  body.add(mesh(ico(0.24), mB, 0, 0, 0, 0.85, 0.8, 1.55));
+  body.add(mesh(ico(0.2), mB, 0, 0.02, 0.2, 1.0, 0.95, 0.9)); // chest
+  body.add(mesh(ico(0.12), mT, 0, -0.05, 0.36, 0.9, 0.9, 0.5)); // tan chest patch
+  body.add(mesh(ico(0.16), mB, 0, 0.0, -0.24, 0.95, 0.9, 0.9)); // rump
+  // collar + tag
+  const collar = mesh(new THREE.TorusGeometry(0.11, 0.018, 6, 14), m('#b3261e'), 0, 0.14, 0.36);
+  collar.rotation.x = 1.2;
+  body.add(collar);
+  body.add(mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.006, 10), m('#e8c547'), 0, 0.06, 0.45));
+  inner.add(body);
+
+  // head
+  const head = new THREE.Group();
+  head.position.set(0, 0.72, 0.42);
+  head.add(mesh(ico(0.13), mB, 0, 0, 0, 1.05, 0.9, 1.0));
+  const muzzle = mesh(new THREE.BoxGeometry(0.13, 0.09, 0.14), mT, 0, -0.04, 0.12);
+  head.add(muzzle);
+  head.add(mesh(new THREE.BoxGeometry(0.08, 0.045, 0.04), m('#0c0c0c'), 0, -0.005, 0.19)); // nose
+  // tan cheeks + eyebrow dots (classic rottweiler markings)
+  for (const sd of [-1, 1]) {
+    head.add(mesh(ico(0.035, 0), mT, sd * 0.075, -0.04, 0.06));
+    head.add(mesh(ico(0.018, 0), mT, sd * 0.05, 0.06, 0.1));
+    head.add(mesh(ico(0.016, 0), m('#2a1608'), sd * 0.05, 0.03, 0.115)); // eye
+  }
+  // lower jaw (opens when barking)
+  const jaw = new THREE.Group();
+  jaw.position.set(0, -0.08, 0.06);
+  jaw.add(mesh(new THREE.BoxGeometry(0.11, 0.03, 0.12), mT, 0, 0, 0.05));
+  const tongue = mesh(new THREE.BoxGeometry(0.06, 0.012, 0.08), m(PINK), 0, 0.018, 0.05);
+  jaw.add(tongue);
+  head.add(jaw);
+  // floppy triangular ears
+  const ears: THREE.Object3D[] = [];
+  for (const sd of [-1, 1]) {
+    const ear = new THREE.Group();
+    ear.position.set(sd * 0.1, 0.08, 0.0);
+    const g = new THREE.ConeGeometry(0.06, 0.1, 3);
+    const e = mesh(g, mB, 0, -0.04, 0.02, 1, 1, 0.35);
+    e.rotation.z = Math.PI;
+    ear.add(e);
+    ear.rotation.z = sd * 0.5;
+    head.add(ear);
+    ears.push(ear);
+  }
+  inner.add(head);
+
+  // legs with tan lower parts
+  const legs: THREE.Group[] = [];
+  for (const [x, z] of [
+    [-0.12, 0.28],
+    [0.12, 0.28],
+    [-0.12, -0.27],
+    [0.12, -0.27],
+  ]) {
+    const leg = new THREE.Group();
+    leg.position.set(x, 0.42, z);
+    leg.add(mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.24, 7), mB, 0, -0.12, 0));
+    leg.add(mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.16, 7), mT, 0, -0.3, 0));
+    leg.add(mesh(new THREE.BoxGeometry(0.08, 0.04, 0.1), mT, 0, -0.4, 0.02));
+    inner.add(leg);
+    legs.push(leg);
+  }
+  // docked tail stub
+  const tail = mesh(new THREE.CylinderGeometry(0.03, 0.02, 0.08, 6), mB, 0, 0.58, -0.47);
+  tail.rotation.x = -0.8;
+  inner.add(tail);
+  inner.scale.setScalar(1.1);
+
+  let t = 0;
+  let barkT = -1;
+  let lungeT = -1;
+  let wagT = 0;
+  let sitAmt = 0;
+  return {
+    root,
+    update(dt, s) {
+      t += dt;
+      const sp = s.speed;
+      sitAmt += ((s.sit ? 1 : 0) - sitAmt) * Math.min(1, dt * 5);
+      const ph = t * (8 + sp * 8);
+      legs.forEach((l, i) => {
+        const front = i < 2;
+        const off = i === 0 || i === 3 ? 0 : Math.PI;
+        l.rotation.x = Math.sin(ph + off) * 0.6 * sp;
+        if (!front) l.rotation.x -= sitAmt * 1.2;
+        if (front) l.rotation.x += sitAmt * 0.15;
+      });
+      inner.position.y = Math.abs(Math.sin(ph)) * 0.03 * sp - sitAmt * 0.1;
+      body.rotation.x = -sitAmt * 0.45;
+      body.position.y = 0.5 - sitAmt * 0.05;
+      head.position.y = 0.72 + sitAmt * 0.06;
+      head.position.z = 0.42 - sitAmt * 0.05;
+      // breathing / panting
+      jaw.rotation.x = 0.12 + Math.sin(t * 9) * 0.05;
+      tongue.visible = sp > 0.2 || wagT > 0;
+      head.rotation.y = Math.sin(t * 0.7) * 0.25 * (1 - sp);
+      // tail wag
+      wagT = Math.max(0, wagT - dt);
+      tail.rotation.z = Math.sin(t * (wagT > 0 ? 30 : 6)) * (wagT > 0 ? 0.6 : 0.15);
+      ears.forEach((e, i) => (e.rotation.x = Math.sin(t * 3 + i) * 0.05 + sp * 0.3));
+      if (barkT >= 0) {
+        barkT += dt;
+        const k = Math.sin(Math.min(1, barkT / 0.25) * Math.PI);
+        jaw.rotation.x = 0.12 + k * 0.6;
+        head.rotation.x = -k * 0.25;
+        if (barkT > 0.25) barkT = -1;
+      } else head.rotation.x = 0;
+      if (lungeT >= 0) {
+        lungeT += dt;
+        const k = Math.sin(Math.min(1, lungeT / 0.35) * Math.PI);
+        inner.position.z = k * 0.45;
+        jaw.rotation.x = 0.12 + k * 0.7;
+        if (lungeT > 0.35) {
+          lungeT = -1;
+          inner.position.z = 0;
+        }
+      }
+    },
+    bark() {
+      barkT = 0;
+    },
+    lunge() {
+      lungeT = 0;
+    },
+    wag() {
+      wagT = 2;
+    },
+  };
+}
