@@ -693,7 +693,9 @@ export class Combat {
     this.ui.boss.style.display = show ? 'block' : 'none';
     this.ui.bossNm.textContent = name;
     this.ui.bossTr.textContent = trait;
+    this.bossTrait = trait;
   }
+  private bossTrait = '';
 
   setVisible(v: boolean): void {
     this.ui.root.style.display = v ? 'block' : 'none';
@@ -767,7 +769,12 @@ export class Combat {
       }
     }
     // boss bar
-    if (this.enemies.length) this.ui.bossFill.style.width = `${Math.max(0, (this.broodHp() / this.broodMax) * 100)}%`;
+    if (this.enemies.length) {
+      this.ui.bossFill.style.width = `${Math.max(0, (this.broodHp() / this.broodMax) * 100)}%`;
+      const n = this.alive.length;
+      const txt = `${this.bossTrait}${n > 1 ? ` · ${L('mutantů', 'mutants')}: ${n}` : ''}`;
+      if (this.ui.bossTr.textContent !== txt) this.ui.bossTr.textContent = txt;
+    }
     // effects
     for (let i = this.effects.length - 1; i >= 0; i--) {
       const e = this.effects[i];

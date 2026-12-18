@@ -10,7 +10,7 @@ const HAIR_HI = '#2a1a10';
 const SHIRT = '#1c1d21';
 const JEANS = '#41618f';
 const BOOTS = '#141414';
-const LIPS = '#b86f66';
+const LIPS = '#b5736a';
 const IRIS = '#5b3417';
 
 /** Front/back T-shirt print: tornado logo + PAJONADO. */
@@ -40,6 +40,32 @@ function shirtPrint(back: boolean): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  return tex;
+}
+
+/** jeans back pocket: slightly darker patch with contrast stitching */
+function pocketTex(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const shape = () => {
+    g.beginPath();
+    g.moveTo(8, 8);
+    g.lineTo(56, 8);
+    g.lineTo(54, 46);
+    g.lineTo(32, 58);
+    g.lineTo(10, 46);
+    g.closePath();
+  };
+  shape();
+  g.fillStyle = 'rgba(30,48,80,0.55)';
+  g.fill();
+  g.strokeStyle = 'rgba(214,160,90,0.8)';
+  g.lineWidth = 1.5;
+  g.setLineDash([3, 2]);
+  g.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -161,7 +187,7 @@ class Shell {
     return g;
   }
   /** conforming decal patch (planar-projected UVs) of size w×h centred at height yc on the front or back */
-  decal(yc: number, w: number, h: number, back: boolean, off = 0.0025, n = 16): THREE.BufferGeometry {
+  decal(yc: number, w: number, h: number, back: boolean, off = 0.0025, n = 16, xc = 0): THREE.BufferGeometry {
     const pos: number[] = [];
     const uv: number[] = [];
     for (let i = 0; i <= n; i++) {
@@ -169,7 +195,7 @@ class Shell {
       const r = this.ring(yc - h / 2 + v * h);
       for (let j = 0; j <= n; j++) {
         const u = j / n;
-        const x = (back ? -1 : 1) * (u - 0.5) * w;
+        const x = xc + (back ? -1 : 1) * (u - 0.5) * w;
         const a0 = Math.asin(Math.max(-1, Math.min(1, x / r.rx)));
         const p = Shell.point(r, back ? Math.PI - a0 : a0, off);
         pos.push(p.x, p.y, p.z);
@@ -201,7 +227,7 @@ class Shell {
     ring(y1, off);
     ring(y1 + 0.002, -0.004);
     const s = new Shell(keys, 1);
-    // open tube: drop the pole caps by building with tiny radii rings collapsed inside the body
+    // the end rings dip just under the surface, so the band edges (and its pole caps) stay hidden
     return s.geometry(segs);
   }
 }
@@ -246,14 +272,18 @@ function headPt(dx: number, dy: number, dz: number): THREE.Vector3 {
   let Y = dy * HY;
   if (dy < 0) {
     const t = -dy;
-    const k = smoothstep(0.28, 0.85, t);
-    const Wv = 0.24 + 0.8 * (1 - t); // straight jawline down to the chin
-    W = Math.min(lerp(h, Math.min(h, Wv), k), h * 3);
-    Zf = Math.min(lerp(h, 0.99 - 0.27 * t, smoothstep(0.2, 0.75, t)), h * 3);
+    // front of the lower face: full round cheeks (S) meeting a straight jawline (L) that runs to a small chin
+    const S = Math.sqrt(1 - (0.8 * t) ** 2);
+    const L = 0.27 + 1.5 * (1 - t);
+    const soft = 0.06;
+    const face = 0.5 * (S + L - Math.sqrt((S - L) ** 2 + soft * soft)); // smooth min
+    const front = smoothstep(-0.3, 0.45, cz);
+    W = Math.min(lerp(h * (1 - 0.12 * t), face, front), h * 4);
+    Zf = Math.min(Math.sqrt(1 - (0.62 * t) ** 2) - 0.04 * t, h * 4);
     Zb = h * (1.06 - 0.3 * t);
     Y = dy * HY * 1.07;
     // soft round cheeks
-    const ch = Math.exp(-(((t - 0.3) / 0.17) ** 2)) * bump(cx, 0.62, 0.3) * Math.max(0, cz);
+    const ch = Math.exp(-(((t - 0.32) / 0.18) ** 2)) * bump(cx, 0.6, 0.3) * Math.max(0, cz);
     W *= 1 + 0.06 * ch;
     Zf *= 1 + 0.05 * ch;
   } else {
@@ -310,8 +340,8 @@ export class Player {
     // smooth-shaded materials for a more organic, human look (still low poly)
     const sm = (c: string, rough = 0.85) => new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: 0 });
     const mSkin = sm(SKIN, 0.7);
-    const mHair = sm(HAIR, 0.5);
-    const mHairHi = sm(HAIR_HI, 0.45);
+    const mHair = sm(HAIR, 0.62);
+    const mHairHi = sm(HAIR_HI, 0.55);
     const mShirt = sm(SHIRT, 0.92);
     const mJeans = sm(JEANS, 0.95);
     const mBoots = sm(BOOTS, 0.55);
@@ -385,8 +415,8 @@ export class Player {
       );
       boot.add(ball(1, mBoots, 0.044, 0.036, 0.115, 0, -0.4, 0.045));
       boot.add(ball(1, mBoots, 0.04, 0.032, 0.05, 0, -0.395, 0.105));
-      const sole = M(new THREE.BoxGeometry(0.092, 0.022, 0.25), mSole, 0, -0.432, 0.04);
-      boot.add(sole);
+      boot.add(ball(1, mSole, 0.047, 0.012, 0.128, 0, -0.43, 0.045));
+      boot.add(ball(1, mSole, 0.04, 0.02, 0.04, 0, -0.425, -0.03)); // heel
       boot.rotation.y = -side * 0.08; // toes slightly out
       knee.add(boot);
       leg.add(knee);
@@ -403,23 +433,17 @@ export class Player {
         [0.79, 0.142, 0.072, 0.084, 0, 0, 0.022],
         [0.84, 0.17, 0.082, 0.094, 0, 0, 0.04],
         [0.895, 0.165, 0.083, 0.09, 0, 0, 0.024],
-        [0.95, 0.137, 0.078, 0.078],
-        [0.995, 0.121, 0.074, 0.073],
-        [1.015, 0.06, 0.04, 0.04],
+        [0.95, 0.132, 0.077, 0.077],
+        [0.985, 0.113, 0.071, 0.07],
+        [1.0, 0.05, 0.035, 0.035],
       ],
       5,
     );
     b.add(M(pelvis.geometry(32), mJeans));
-    b.add(M(pelvis.band(0.962, 0.992, 0.004), sm('#18130f', 0.6))); // belt
+    b.add(M(pelvis.band(0.952, 0.984, 0.004), sm('#18130f', 0.6))); // belt
     // back pockets
-    for (const sd of [-1, 1]) {
-      const pk = M(new THREE.PlaneGeometry(0.07, 0.075), sm('#3a5682', 0.95), 0, 0, 0, false);
-      const p = pelvis.at(0.875, Math.PI - sd * 0.45, 0.0015);
-      pk.position.copy(p);
-      pk.rotation.y = Math.PI - sd * 0.5;
-      pk.rotation.x = 0.12;
-      b.add(pk);
-    }
+    const mPocket = new THREE.MeshStandardMaterial({ map: pocketTex(), transparent: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 });
+    for (const sd of [-1, 1]) b.add(M(pelvis.decal(0.9, 0.085, 0.085, true, 0.0015, 10, sd * 0.066), mPocket, 0, 0, 0, false));
 
     // ---- torso (pivot at waist): narrow waist → ribcage → tasteful chest → athletic shoulders
     const t = this.torso;
@@ -428,14 +452,15 @@ export class Player {
       [
         [-0.06, 0.122, 0.076, 0.074],
         [0.0, 0.114, 0.072, 0.071],
-        [0.07, 0.105, 0.068, 0.069, 0.002],
-        [0.15, 0.117, 0.072, 0.074, 0.006],
+        [0.07, 0.101, 0.067, 0.068, 0.002],
+        [0.15, 0.113, 0.071, 0.073, 0.006],
         [0.22, 0.131, 0.077, 0.079, 0.01, 0.022],
-        [0.275, 0.139, 0.079, 0.08, 0.01, 0.038],
-        [0.33, 0.142, 0.076, 0.079, 0.006, 0.014],
-        [0.375, 0.142, 0.066, 0.074],
-        [0.415, 0.118, 0.05, 0.06],
-        [0.445, 0.07, 0.042, 0.045],
+        [0.275, 0.142, 0.079, 0.08, 0.01, 0.038],
+        [0.33, 0.148, 0.076, 0.079, 0.006, 0.014],
+        [0.36, 0.158, 0.068, 0.074],
+        [0.392, 0.142, 0.058, 0.066],
+        [0.42, 0.102, 0.047, 0.053],
+        [0.445, 0.065, 0.042, 0.045],
         [0.46, 0.03, 0.03, 0.03],
       ],
       5,
@@ -450,16 +475,16 @@ export class Player {
 
     // ---- arms (pivot at shoulder): defined deltoids, toned arms, slim wrists
     const mkArm = (side: number, arm: THREE.Group, elbow: THREE.Group) => {
-      arm.position.set(side * 0.158, 0.37, -0.005);
+      arm.position.set(side * 0.156, 0.348, -0.005);
       arm.add(
         S(
           [
             [-0.135, 0.03, 0.03, 0.03],
-            [-0.128, 0.048, 0.049, 0.048],
-            [-0.06, 0.051, 0.052, 0.051],
-            [-0.005, 0.054, 0.052, 0.052],
-            [0.03, 0.044, 0.042, 0.042],
-            [0.05, 0.015, 0.015, 0.015],
+            [-0.128, 0.0475, 0.0485, 0.0475],
+            [-0.06, 0.049, 0.05, 0.049],
+            [-0.01, 0.049, 0.049, 0.049],
+            [0.018, 0.038, 0.038, 0.038],
+            [0.03, 0.012, 0.012, 0.012],
           ],
           mShirt,
         ),
@@ -470,8 +495,8 @@ export class Player {
             [-0.285, 0.02, 0.02, 0.02],
             [-0.27, 0.032, 0.032, 0.032],
             [-0.2, 0.036, 0.036, 0.037],
-            [-0.11, 0.043, 0.045, 0.044],
-            [-0.03, 0.045, 0.045, 0.045],
+            [-0.11, 0.045, 0.047, 0.046],
+            [-0.03, 0.047, 0.047, 0.047],
             [0.0, 0.03, 0.03, 0.03],
           ],
           mSkin,
@@ -505,7 +530,7 @@ export class Player {
       hand.add(thumb);
       elbow.add(hand);
       arm.add(elbow);
-      arm.rotation.z = side * 0.09;
+      arm.rotation.z = side * 0.11;
       t.add(arm);
     };
     mkArm(1, this.armL, this.elbowL); // left arm on +X
@@ -519,6 +544,8 @@ export class Player {
     t.add(neck);
     const head = new THREE.Group();
     head.position.set(0, 0.582, 0.016);
+    head.rotation.x = -0.04; // chin up a touch: confident
+    head.scale.setScalar(1.05);
     const hg = new THREE.SphereGeometry(1, 40, 30);
     const hp = hg.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < hp.count; i++) {
@@ -538,7 +565,7 @@ export class Player {
     };
     const ey = -0.004; // eye line
     const mLash = sm('#100a07', 0.6);
-    const mBrow = sm('#2a1a10', 0.8);
+    const mBrow = sm('#24160d', 0.8);
     const tube = (pts: THREE.Vector3[], r: number, m: THREE.Material, taper = 0.5) => {
       const curve = new THREE.CatmullRomCurve3(pts);
       const g = new THREE.TubeGeometry(curve, 16, r, 6, false);
@@ -560,19 +587,19 @@ export class Player {
       const zs = surfZ(ex, ey);
       const eye = new THREE.Group();
       eye.position.set(ex, ey, zs);
-      eye.rotation.y = sd * 0.18;
-      eye.add(ball(0.0135, sm('#f3efe8', 0.35), 1.2, 0.66, 0.55, 0, 0, -0.0062, false));
-      eye.add(ball(0.0074, sm(IRIS, 0.3), 1, 1, 0.35, 0, -0.0004, -0.0003, false));
-      eye.add(ball(0.0033, sm('#0c0705', 0.2), 1, 1, 0.3, 0, -0.0004, 0.0014, false));
-      const glint = ball(0.0011, new THREE.MeshBasicMaterial({ color: '#ffffff' }), 1, 1, 0.5, sd * 0.0018 - 0.001, 0.0022, 0.0022, false);
+      eye.rotation.y = sd * 0.32;
+      eye.add(ball(0.0145, sm('#f3efe8', 0.35), 1.2, 0.66, 0.5, 0, 0, -0.0062, false));
+      eye.add(ball(0.0079, sm(IRIS, 0.3), 1, 1, 0.35, -sd * 0.0028, -0.0004, -0.0003, false));
+      eye.add(ball(0.0035, sm('#0c0705', 0.2), 1, 1, 0.3, -sd * 0.0028, -0.0004, 0.0014, false));
+      const glint = ball(0.0011, new THREE.MeshBasicMaterial({ color: '#ffffff' }), 1, 1, 0.5, -sd * 0.0028 + 0.0016, 0.0024, 0.0022, false);
       eye.add(glint);
       head.add(eye);
       // upper lash line with a small outer flick
       const lash: THREE.Vector3[] = [];
       for (let k = 0; k <= 6; k++) {
         const s = -1 + (2 * k) / 6; // -1 inner → +1 outer
-        const x = ex + sd * s * 0.0165;
-        const y = ey + 0.0062 * Math.cos(s * Math.PI * 0.45) + (s > 0.6 ? (s - 0.6) * 0.007 : 0) - 0.0006;
+        const x = ex + sd * s * 0.0178;
+        const y = ey + 0.0066 * Math.cos(s * Math.PI * 0.45) + (s > 0.6 ? (s - 0.6) * 0.007 : 0) - 0.0006;
         lash.push(new THREE.Vector3(x, y, surfZ(x, y) + 0.0012));
       }
       head.add(tube(lash, 0.0014, mLash, 0.6));
@@ -584,16 +611,27 @@ export class Player {
         const y = ey + 0.021 + Math.sin(s * Math.PI * 0.85) * 0.006 - s * 0.002;
         brow.push(new THREE.Vector3(x, y, surfZ(x, y) + 0.0008));
       }
-      const br = tube(brow, 0.0023, mBrow, 0.55);
+      const br = tube(brow, 0.0026, mBrow, 0.55);
       br.scale.z = 0.6;
       head.add(br);
     }
-    // nose: bridge + small rounded tip
-    const bridge = ball(0.0068, mSkin, 0.72, 2.7, 1.1, 0, ey - 0.026, surfZ(0, ey - 0.026) + 0.0008, false);
-    bridge.rotation.x = -0.32;
-    head.add(bridge);
-    head.add(ball(0.0072, mSkin, 1.15, 0.85, 0.95, 0, ey - 0.043, surfZ(0, ey - 0.043) + 0.0072, false));
-    for (const sd of [-1, 1]) head.add(ball(0.005, mSkin, 1, 0.75, 0.9, sd * 0.0078, ey - 0.046, surfZ(sd * 0.0078, ey - 0.046) + 0.0028, false));
+    // nose: one small smooth wedge, narrow bridge widening to a soft rounded tip
+    const ng = new THREE.SphereGeometry(1, 16, 14);
+    const np = ng.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < np.count; i++) {
+      const x = np.getX(i);
+      const y = np.getY(i);
+      const z = np.getZ(i);
+      const s = (1 - y) / 2; // 0 at the bridge top → 1 at the tip/underside
+      const w = lerp(0.0042, 0.0108, s ** 1.3);
+      const d = z > 0 ? z * lerp(0.002, 0.0115, s ** 1.6) : z * 0.004;
+      np.setXYZ(i, x * w, y * 0.0175 - (y < -0.5 ? (y + 0.5) * 0.004 : 0), d);
+    }
+    ng.computeVertexNormals();
+    const noseY = ey - 0.029;
+    const nose = M(ng, mSkin, 0, noseY, surfZ(0, noseY) - 0.0005, false);
+    nose.rotation.x = -0.08;
+    head.add(nose);
     // lips
     const my = ey - 0.068;
     const mLips = sm(LIPS, 0.45);
@@ -602,7 +640,9 @@ export class Player {
 
     // ---- hair: dark brown, long and wavy, swept back off the forehead (no fringe)
     // sculpted cap following the skull, with combed-back strand grooves
-    const phiMax = (th: number) => 0.97 + 1.18 * ((1 - Math.cos(th)) / 2) ** 0.7;
+    // hairline: high on the forehead, down to the widest point of the skull at the sides/back (the curtain continues there)
+    const thFront = (th: number) => Math.abs(Math.atan2(Math.sin(th), Math.cos(th)));
+    const phiMax = (th: number) => 1.02 + 0.6 * smoothstep(0, 1.65, thFront(th));
     const cap = gridGeo(
       64,
       18,
@@ -610,8 +650,10 @@ export class Player {
         const th = u * Math.PI * 2;
         const ph = v * phiMax(th);
         const d = headPt(Math.sin(ph) * Math.sin(th), Math.cos(ph), Math.sin(ph) * Math.cos(th));
-        const groove = 0.035 * Math.sin(th * 18 + Math.sin(ph * 3) * 0.8) ** 2;
-        const off = v > 0.97 ? -0.01 : 0.1 + 0.09 * Math.cos(ph) ** 2 + groove * smoothstep(0.1, 0.4, v);
+        const groove = 0.05 * Math.sin(th * 22 + Math.sin(ph * 3) * 0.8) ** 2;
+        // thin at the rim: at the face hairline, and at the sides/back where the curtain takes over
+        const edge = lerp(smoothstep(1, 0.72, v), smoothstep(0.92, 0.5, v), smoothstep(0.8, 1.6, thFront(th)));
+        const off = v > 0.985 ? -0.004 : 0.018 + (0.05 + 0.07 * Math.cos(ph) ** 2 + groove * smoothstep(0.1, 0.4, v)) * edge;
         return d.multiplyScalar(1 + off);
       },
       true,
@@ -622,8 +664,9 @@ export class Player {
     this.hairBack.position.set(0, 0, 0);
     // keys: [y, centreZ, halfWidthX, depthZ, wrap angle]
     const CK: number[][] = [
-      [0.06, 0.0, 0.07, 0.08, 1.95],
-      [-0.05, -0.004, 0.092, 0.1, 1.85],
+      [0.06, 0.0, 0.068, 0.076, 1.95],
+      [0.0, 0.0, 0.087, 0.1015, 1.9],
+      [-0.07, -0.006, 0.1, 0.106, 1.8],
       [-0.15, -0.012, 0.13, 0.104, 1.6],
       [-0.2, -0.022, 0.15, 0.094, 1.42],
       [-0.26, -0.04, 0.145, 0.075, 1.3],
@@ -642,8 +685,9 @@ export class Player {
       const [y, cz, ax, az, al] = curtainSec(v);
       const ang = Math.PI + a * al;
       const lock = 0.0045 * Math.abs(Math.sin(a * 9 + v * 2.2)) + 0.004 * Math.sin(v * 11 + a * 5) * v;
-      const th = inner ? -(0.013 * (1 - smoothstep(0.8, 1, v)) + 0.001) : lock + extra;
-      const wave = 0.012 * Math.sin(v * 9.5 + a * 4) * v;
+      const bulge = 0.006 * Math.sin(v * 14 + a * 3) * smoothstep(0.1, 0.4, v);
+      const th = (inner ? -(0.013 * (1 - smoothstep(0.8, 1, v)) + 0.001) : lock + extra) + bulge;
+      const wave = 0.011 * Math.sin(v * 10.5 + a * 1.5) * smoothstep(0.12, 0.5, v);
       const tip = (0.028 * Math.sin(a * 7.3 + 1) + 0.018 * Math.sin(a * 13.1)) * smoothstep(0.75, 1, v);
       const sx = Math.sin(ang);
       const cc = Math.cos(ang);
@@ -652,7 +696,7 @@ export class Player {
       const nl = Math.hypot(nx, nz);
       nx /= nl;
       nz /= nl;
-      return new THREE.Vector3(ax * sx + nx * th + wave * Math.abs(cc), y + tip, cz + az * cc + nz * th);
+      return new THREE.Vector3(ax * sx + nx * th + wave, y + tip, cz + az * cc + nz * th);
     };
     const curtain = gridGeo(
       96,
@@ -667,7 +711,7 @@ export class Player {
     for (let i = 0; i < locks; i++) {
       const a0 = -0.9 + (1.8 * i) / (locks - 1) + Math.sin(i * 2.7) * 0.05;
       const len = 0.78 + 0.18 * Math.abs(Math.sin(i * 1.9));
-      const v0 = 0.05 + 0.08 * Math.abs(Math.sin(i * 3.1));
+      const v0 = 0.2 + 0.1 * Math.abs(Math.sin(i * 3.1));
       const ph = i * 1.7;
       const g = gridGeo(
         8,
@@ -678,7 +722,7 @@ export class Player {
           const c = curtainPt(aa, vv, 0.0035);
           const tng = curtainPt(aa + 0.01, vv, 0.0035).sub(c).normalize();
           const out = new THREE.Vector3(-tng.z, 0, tng.x).multiplyScalar(-1); // outward normal (xz)
-          const w = 0.017 * (1 - 0.75 * v ** 2) * (v < 0.08 ? v / 0.08 : 1);
+          const w = 0.017 * (1 - 0.75 * v ** 2) * smoothstep(0, 0.25, v);
           const ang = u * Math.PI * 2;
           return c.add(tng.multiplyScalar(Math.cos(ang) * w)).add(out.multiplyScalar(Math.sin(ang) * w * 0.35 + w * 0.3));
         },
