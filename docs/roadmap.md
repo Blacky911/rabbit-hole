@@ -1,16 +1,22 @@
 # Roadmap – 4. kolo připomínek (od 19. 12. 2026)
 
 Odloženo na později (po 23. 12.): herní režimy (příběh / přežití / volné hraní), tvorba postavy,
-easter egg s autem a lovem lukem.
+easter egg s autem a lovem lukem, házení hračky Maxovi.
 
 ## Fáze 1 – ovládání a pohyb (20. 12.)
 - [x] Myš se po zavření okna automaticky znovu zachytí; jednoduché akce (zatloukání) ji vůbec neuvolní; hra se nepauzuje při otevřeném okně. *(pozn. 2)*
 - [x] Ovládání jako ve střílečce: postava se vždy dívá ve směru kamery, A/D = úkrok bokem s vlastní animací, S = couvání, sprint jen W / W+A / W+D (i na ovladači). *(pozn. 7, 8)*
-- [x] W+A / W+D zatáčí kameru i bez myši (oblouk); návod k vypnutí blokace touchpadu ve Windows. *(pozn. 1)*
+- [x] ~~Zatáčení W+A/W+D do oblouku~~ – zrušeno po testu. Touchpad při psaní blokuje libinput (Linux/XFCE: „Disable while typing“), ne hra. *(pozn. 1)*
 - [x] Mrkev roste v záhonech, ne mezi nimi.
 - [x] Telefon (hovor vedoucího) má pevnou výšku, text se v něm posouvá.
 - [x] Ruční uložení hry v menu pauzy.
 - [x] Verze hry na hlavní obrazovce (a v pauze).
+- [x] Úkoly se přepočítávají průběžně (zápis do deníku hned zvedne počítadlo).
+- [x] Max sedí správně (hrudník nahoře, zadek na zemi).
+- [x] Náboje v obýváku leží na komodě.
+- [x] Mrkev i kapusta na mapě.
+- [x] Skleník: kapusta (kadeřávek) jako další krmivo; rajčata = varování (jedovatá pro králíky).
+- [x] Telefon v poměru ~1:2.
 - [x] Test → commit → nasazení.
 
 ## Fáze 2 – inventář (20.–21. 12.)

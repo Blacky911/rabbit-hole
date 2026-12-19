@@ -742,9 +742,6 @@ export class Player {
     this.root.add(ring);
   }
 
-  /** Keyboard turn hint for the camera: -1/1 while W+A / W+D is held (arc steering without a mouse). */
-  turnHint = 0;
-
   /** Move with WASD relative to the camera yaw; face the aim point (shooter style). */
   update(dt: number, input: Input, camYaw: number, aim: THREE.Vector3 | null, col: Colliders): void {
     let fx = 0;
@@ -755,13 +752,11 @@ export class Player {
       if (input.isDown('KeyA')) fx -= 1;
       if (input.isDown('KeyD')) fx += 1;
     }
-    this.turnHint = fz < 0 && fx !== 0 ? fx : 0;
     let analog = 1;
     if (!this.frozen && input.enabled && (input.moveX || input.moveY)) {
       fx = input.moveX;
       fz = input.moveY;
       analog = Math.min(1, Math.hypot(fx, fz));
-      this.turnHint = 0;
     }
     const len = Math.hypot(fx, fz);
     let running = input.isDown('ShiftLeft') || input.isDown('ShiftRight') || (input.enabled && input.analogRun);

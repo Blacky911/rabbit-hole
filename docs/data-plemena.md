@@ -37,3 +37,6 @@ Stav: 2026-12-18. Hodnoty vytaženy přímo z tabulek uvedených studií (PDF p�
 5. Tůmová E., Martinec M., Chodová D. (2011): Analysis of Czech Rabbit Genetic Resources. Scientia Agriculturae Bohemica 42(3):113–118. https://sab.czu.cz/dl/44488
 6. Chodová D., Tůmová E., Martinec M. et al. (2014): Effect of housing system and genotype on rabbit meat quality. Czech J. Anim. Sci. 59(4):190–199. https://cjas.agriculturejournals.cz/pdfs/cjs/2014/04/06.pdf
 7. Skřivanová V., Laštovková J. (2000): Performance, carcass yield and quality of broiler rabbits meat: A comparison of six genotypes. Czech J. Anim. Sci. 45(2):91–95 (pouze abstrakt).
+
+## Doplňková krmiva (herní zjednodušení)
+- **Kapusta / kadeřávek (skleník)**: 60 g na kus, energetický ekvivalent 0,22 vůči KKS. Jde o **odhad** podle ~15 % sušiny čerstvé hmoty, podobně jako mrkev (0,25). Rajčata (listy, nezralé plody) jsou pro králíky toxická (solanin), proto ve hře nejsou krmivem.

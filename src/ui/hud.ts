@@ -62,7 +62,11 @@ export class Hud {
     });
   }
 
+  private objKey = '';
   setObjective(title: string, text: string, list?: { text: string; done: boolean }[]): void {
+    const key = JSON.stringify([title, text, list]);
+    if (key === this.objKey) return; // refreshed periodically – touch the DOM only on change
+    this.objKey = key;
     this.objK.textContent = title;
     this.objV.textContent = text;
     this.objList.innerHTML = '';

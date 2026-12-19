@@ -54,6 +54,7 @@ export class Research {
   private slots: RabbitSlot[] = [];
   private building = -1;
   private carrots: Spot[] = [];
+  private kales: Spot[] = [];
   private dandelions: Spot[] = [];
   private turboLeft = 0;
   private turboObj: THREE.Object3D | null = null;
@@ -114,6 +115,22 @@ export class Research {
         s.add(o);
         this.carrots.push({ x, z, obj: o, avail: false });
       }
+    // kale in the greenhouse (north planter row)
+    const gh = LAYOUT.greenhouse;
+    for (let k = 0; k < 4; k++) {
+      const x = gh.x - gh.w / 2 + 0.8 + k * 1.8;
+      const z = gh.z - 1.4;
+      const o = new THREE.Group();
+      for (let j = 0; j < 7; j++) {
+        const a = (j / 7) * Math.PI * 2;
+        o.add(cone(0.11, 0.42, j % 2 ? '#2f7a3a' : '#3d8f45', 4, { x: Math.cos(a) * 0.16, y: 0.52, z: Math.sin(a) * 0.16, rx: Math.sin(a) * 0.5, rz: -Math.cos(a) * 0.5 }));
+      }
+      o.add(ball(0.13, '#2a6b33', 0, { y: 0.45 }));
+      o.position.set(x, 0, z);
+      o.visible = false;
+      s.add(o);
+      this.kales.push({ x, z, obj: o, avail: false });
+    }
     // dandelion spots (respawn each session at random lawn positions)
     for (let i = 0; i < 8; i++) {
       const o = new THREE.Group();
@@ -130,7 +147,7 @@ export class Research {
 
   private spawnSessionFood(): void {
     this.g.gear.spawnScrap();
-    for (const c of this.carrots) {
+    for (const c of [...this.carrots, ...this.kales]) {
       c.avail = true;
       c.obj.visible = true;
     }
@@ -257,6 +274,30 @@ export class Research {
         },
       }),
     );
+    this.kales.forEach((c) =>
+      I({
+        x: c.x,
+        z: c.z,
+        radius: 1.0,
+        label: () => L('Natrhat kapustu', 'Pick kale'),
+        enabled: () => raisingOn() && c.avail,
+        act: () => {
+          if (this.take('kale', 2, L('Kapusta', 'Kale')) > 0) {
+            c.avail = false;
+            c.obj.visible = false;
+          }
+        },
+      }),
+    );
+    // tomatoes: a little lesson instead of a feed source
+    I({
+      x: LAYOUT.greenhouse.x,
+      z: LAYOUT.greenhouse.z + 1.4,
+      radius: 1.8,
+      label: () => L('Rajčata', 'Tomatoes'),
+      enabled: raisingOn,
+      act: () => this.g.hud.toast(L('Rajčata ne! Listy a nezralé plody jsou pro králíky jedovaté (solanin).', 'No tomatoes! The leaves and green fruit are toxic to rabbits (solanine).'), 'bad'),
+    });
     this.dandelions.forEach((d) =>
       I({
         get x() {
@@ -406,8 +447,8 @@ export class Research {
       ),
       this.sup(
         L(
-          `Pak je nakrmte na celé období – ${num(this.raising.interval, 1)} dne. Granule a seno jsou ve stodole, mrkev na záhonech, pampelišky na trávníku. Do deníku zapište CELKOVÉ podané krmivo v gramech.`,
-          `Then feed them for the whole period – ${num(this.raising.interval, 1)} days. Pellets and hay are in the barn, carrots in the beds, dandelions on the lawn. Write the TOTAL feed given in grams into the logbook.`,
+          `Pak je nakrmte na celé období – ${num(this.raising.interval, 1)} dne. Granule a seno jsou ve stodole, mrkev na záhonech, kapusta ve skleníku, pampelišky na trávníku. Do deníku zapište CELKOVÉ podané krmivo v gramech.`,
+          `Then feed them for the whole period – ${num(this.raising.interval, 1)} days. Pellets and hay are in the barn, carrots in the beds, kale in the greenhouse, dandelions on the lawn. Write the TOTAL feed given in grams into the logbook.`,
         ),
       ),
       this.sup(
@@ -725,6 +766,8 @@ export class Research {
       if (inv.count('pellets') + inv.count('hay') < 3) m.push({ x: SACK.x, z: SACK.z, color: '#9c7b4a' });
       if (inv.count('water') === 0 && R.rabbits.some((r) => !r.watered)) m.push({ x: TAP.x, z: TAP.z, color: '#4aa3df' });
       for (const d of this.dandelions) if (d.avail) m.push({ x: d.x, z: d.z, color: '#f2d23b' });
+      for (const c of this.carrots) if (c.avail) m.push({ x: c.x, z: c.z, color: '#f07c1f' });
+      for (const c of this.kales) if (c.avail) m.push({ x: c.x, z: c.z, color: '#2f9a45' });
       if (!needWork) m.push({ x: SOFA.x, z: SOFA.z, color: '#ffffff', big: true });
     }
     if (this.turboObj && this.turboLeft > 0) m.push({ x: TURBO.x, z: TURBO.z, color: '#8de04a' });

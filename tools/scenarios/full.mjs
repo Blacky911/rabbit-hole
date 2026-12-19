@@ -93,7 +93,7 @@ export default async function (page, out) {
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}/f06-fight.png` });
   // kill the whole brood quickly via direct damage, watching the splits
-  for (let round = 0; round < 6; round++) {
+  for (let round = 0; round < 12; round++) {
     await g(() => { const gm = window.__game; for (const e of gm.combat.alive) e.takeHit(9999, gm.player.pos, 0.5); });
     await page.waitForTimeout(2500);
     if (round === 0) await page.screenshot({ path: `${out}/f07-split.png` });

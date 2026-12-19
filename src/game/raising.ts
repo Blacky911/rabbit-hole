@@ -3,7 +3,7 @@
 import { BREEDS, endAge, refWeight, startAge, type BreedData, type BreedId } from '../data/breeds';
 import { rng } from '../world/lowpoly';
 
-export type FeedId = 'pellets' | 'hay' | 'carrot' | 'dandelion' | 'turbo';
+export type FeedId = 'pellets' | 'hay' | 'carrot' | 'dandelion' | 'kale' | 'turbo';
 
 export interface FeedDef {
   /** grams per inventory unit */
@@ -19,6 +19,8 @@ export const FEEDS: Record<FeedId, FeedDef> = {
   hay: { grams: 50, equiv: 0.55, fiber: true, mutagen: 0 },
   carrot: { grams: 80, equiv: 0.25, fiber: true, mutagen: 0 },
   dandelion: { grams: 30, equiv: 0.3, fiber: true, mutagen: 0 },
+  // kale (fresh, ~15 % DM): estimate, similar energy density to carrot, more protein/fibre
+  kale: { grams: 60, equiv: 0.22, fiber: true, mutagen: 0 },
   turbo: { grams: 100, equiv: 1.25, fiber: false, mutagen: 1 },
 };
 
@@ -99,7 +101,7 @@ export class Raising {
 
   static restore(d: { breed: BreedId; rabbits: RabbitSim[]; session: number; age: number; day: number }): Raising {
     const R = new Raising(d.breed, d.rabbits.map((r) => r.name));
-    R.rabbits.splice(0, R.rabbits.length, ...d.rabbits);
+    R.rabbits.splice(0, R.rabbits.length, ...d.rabbits.map((r) => ({ ...r, fed: { ...emptyFed(), ...r.fed } })));
     R.session = d.session;
     R.age = d.age;
     R.day = d.day;
@@ -274,5 +276,5 @@ export class Raising {
 }
 
 function emptyFed(): Record<FeedId, number> {
-  return { pellets: 0, hay: 0, carrot: 0, dandelion: 0, turbo: 0 };
+  return { pellets: 0, hay: 0, carrot: 0, dandelion: 0, kale: 0, turbo: 0 };
 }

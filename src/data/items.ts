@@ -41,6 +41,7 @@ export const ITEMS: Record<string, ItemDef> = {
   hay: def('hay', 'feed', 30, '#cdb35a', '≋'),
   carrot: def('carrot', 'feed', 30, '#f07c1f', 'V'),
   dandelion: def('dandelion', 'feed', 30, '#f2d23b', '✿'),
+  kale: def('kale', 'feed', 30, '#2f7a3a', '❦'),
   turbo: def('turbo', 'feed', 40, '#8de04a', '☢'),
   water: def('water', 'consumable', 3, '#4aa3df', '≈'),
   ammo9: def('ammo9', 'consumable', 48, '#c9a227', '•'),

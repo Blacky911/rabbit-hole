@@ -131,7 +131,7 @@ export interface BoxActions {
   close: () => void;
 }
 
-const FEED_ORDER: FeedId[] = ['pellets', 'hay', 'carrot', 'dandelion', 'turbo'];
+const FEED_ORDER: FeedId[] = ['pellets', 'hay', 'carrot', 'dandelion', 'kale', 'turbo'];
 
 export function feedName(id: FeedId): string {
   const n: Record<FeedId, [string, string]> = {
@@ -139,6 +139,7 @@ export function feedName(id: FeedId): string {
     hay: ['Seno', 'Hay'],
     carrot: ['Mrkev', 'Carrot'],
     dandelion: ['Pampeliška', 'Dandelion'],
+    kale: ['Kapusta', 'Kale'],
     turbo: ['BunnyBoost™', 'BunnyBoost™'],
   };
   return L(n[id][0], n[id][1]);

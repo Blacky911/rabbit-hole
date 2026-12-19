@@ -128,7 +128,7 @@ button.on { background: var(--accent); color: var(--accent-ink); }
 .lockhint { position:absolute; left:50%; top:56%; transform:translateX(-50%); padding:6px 12px; font-size:13px; }
 
 /* ---------- phone call (supervisor / player) ---------- */
-.dialog.phone { left:auto; right:18px; bottom:110px; transform:none; width:300px; flex-direction:column; gap:8px; padding:34px 14px 18px;
+.dialog.phone { left:auto; right:18px; bottom:100px; transform:none; width:auto; flex-direction:column; gap:8px; padding:34px 14px 18px;
   border-radius:30px; border:3px solid #3a3d44; background:linear-gradient(180deg,#1c2230,#121620); box-shadow:0 12px 40px rgba(0,0,0,.55), inset 0 0 0 2px #0b0d12; }
 .dialog.phone::before { content:''; position:absolute; top:10px; left:50%; transform:translateX(-50%); width:70px; height:14px; border-radius:8px; background:#0b0d12; }
 .dialog.phone::after { content:'📞 ' attr(data-call); position:absolute; top:8px; right:22px; font-size:10px; color:#7ed37a; }
@@ -138,7 +138,8 @@ button.on { background: var(--accent); color: var(--accent-ink); }
 .dialog.phone.player .txt { background:#2f6b4f; border-radius:14px 14px 4px 14px; }
 .dialog.phone .more { font-size:11px; }
 /* fixed-size handset: the bubble scrolls instead of the phone growing */
-.dialog.phone { height:clamp(300px, calc(100vh - 360px), 440px); box-sizing:border-box; }
+.dialog.phone { height:clamp(380px, calc(100vh - 340px), 520px); aspect-ratio:1 / 2; box-sizing:border-box; padding-left:12px; padding-right:12px; }
+.dialog.phone .txt { font-size:14px; line-height:1.4; }
 .dialog.phone .col { display:flex; flex-direction:column; min-height:0; }
 .dialog.phone .txt { flex:0 1 auto; overflow-y:auto; max-height:100%; }
 .dialog.phone .more { margin-top:auto; padding-top:8px; }
@@ -149,3 +150,5 @@ button.on { background: var(--accent); color: var(--accent-ink); }
 
 .menu-version { position:absolute; right:14px; bottom:10px; font-size:12px; color:var(--ink-dim); opacity:.8; font-family:monospace; }
 .pause .version { margin-top:10px; font-size:11px; color:var(--ink-dim); font-family:monospace; }
+.dialog.phone .who { font-size:12px; line-height:1.25; }
+.dialog.phone .more { flex-direction:column; align-items:center; gap:6px; }

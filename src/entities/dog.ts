@@ -125,14 +125,20 @@ export function createDog(): DogRig {
         const front = i < 2;
         const off = i === 0 || i === 3 ? 0 : Math.PI;
         l.rotation.x = Math.sin(ph + off) * 0.6 * sp;
-        if (!front) l.rotation.x -= sitAmt * 1.2;
-        if (front) l.rotation.x += sitAmt * 0.15;
+        if (!front) {
+          // sitting: hips drop with the rump, hind legs fold forward along the ground
+          l.position.y = 0.42 - sitAmt * 0.16;
+          l.position.z = -0.27 + sitAmt * 0.15;
+          l.rotation.x -= sitAmt * 1.05;
+        }
       });
-      inner.position.y = Math.abs(Math.sin(ph)) * 0.03 * sp - sitAmt * 0.1;
-      body.rotation.x = -sitAmt * 0.45;
-      body.position.y = 0.5 - sitAmt * 0.05;
-      head.position.y = 0.72 + sitAmt * 0.06;
-      head.position.z = 0.42 - sitAmt * 0.05;
+      inner.position.y = Math.abs(Math.sin(ph)) * 0.03 * sp;
+      // sit = body pitched up around the shoulders (front legs stay straight, rump on the ground)
+      body.rotation.x = -sitAmt * 0.55;
+      body.position.y = 0.5 - sitAmt * 0.146;
+      body.position.z = sitAmt * 0.041;
+      head.position.y = 0.72 + sitAmt * 0.05;
+      head.position.z = 0.42 - sitAmt * 0.02;
       // breathing / panting
       jaw.rotation.x = 0.12 + Math.sin(t * 9) * 0.05;
       tongue.visible = sp > 0.2 || wagT > 0;

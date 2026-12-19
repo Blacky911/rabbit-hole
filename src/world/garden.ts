@@ -497,6 +497,7 @@ export class Garden {
       const px = x - w / 2 + 0.8 + (i % 4) * 1.8;
       const pz = z + (i < 4 ? -1.4 : 1.4);
       g.add(box(1.4, 0.3, 0.8, '#5a3d27', { x: px, y: 0.15, z: pz }));
+      if (i < 4) continue; // north row: kale (picked during the research, see Research)
       g.add(blob(0.4, '#3f8a3a', r, 0.4, { x: px, y: 0.65, z: pz }));
       g.add(ball(0.08, '#d23b2a', 0, { x: px + 0.2, y: 0.7, z: pz + 0.2 }));
     }

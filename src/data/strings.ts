@@ -12,7 +12,7 @@ const cs = {
   'menu.controls': 'Ovládání',
   'menu.nameMissing': 'Zadej prosím jméno.',
   'menu.controlsText':
-    '⌨ WASD – pohyb (A/D úkrok, W+A / W+D zatáčí i bez myši) · Shift – běh (jen vpřed) · Myš – kamera a míření (klikni do hry) · Levé tlačítko – útok · Kolečko / 1–0 – zbraně · R – přebít · E – interakce · Mezerník – úskok · H – léčení · I – inventář · M – mapa · J – deník · Šipky – kamera bez myši · Esc – pauza',
+    '⌨ WASD – pohyb (A/D úkrok, S couvání) · Shift – běh (jen vpřed) · Myš – kamera a míření (klikni do hry) · Levé tlačítko – útok · Kolečko / 1–0 – zbraně · R – přebít · E – interakce · Mezerník – úskok · H – léčení · I – inventář · M – mapa · J – deník · Šipky – kamera bez myši · Esc – pauza',
   'menu.padText':
     '🎮 Ovladač: levá páčka – pohyb (naplno = běh) · pravá páčka – kamera a míření · RT – útok · A – interakce · B/LT – úskok · X – přebít · Y – léčení · LB/RB – zbraně · ↑ inventář · ↓ deník · View – mapa · Menu – pauza',
 
@@ -55,6 +55,8 @@ const cs = {
   'item.carrot.desc': 'Čerstvá mrkev, 80 g. Hodně vody, málo energie.',
   'item.dandelion': 'Pampeliška',
   'item.dandelion.desc': 'Hrst pampelišek, 30 g. Králičí pochoutka.',
+  'item.kale': 'Kapusta',
+  'item.kale.desc': 'Listy kadeřávku ze skleníku, 60 g. Vláknina a bílkoviny.',
   'item.turbo': 'BunnyBoost™',
   'item.turbo.desc': 'Podivně světélkující granule, 100 g. „+25 % přírůstku!“',
   'item.water': 'Kbelík vody',
@@ -113,7 +115,7 @@ const cs = {
   'tut.skip': 'Přeskočit tutoriál',
   'tut.1': 'Dobrý den, {name}! Tady Ušák, váš vedoucí práce. Tak co, jste už na té zahradě?',
   'tut.2': 'Pro bakalářku o jatečné výtěžnosti potřebujeme vlastní data. Postavíte králíkárnu, vykrmíte králíky a budete je poctivě vážit. Žádné vymýšlení čísel!',
-  'tut.3': 'Nejdřív se trochu projděte. Pohyb je na W, A, S, D – A a D jsou úkroky, W+A a W+D zatáčí. Se Shiftem běháte vpřed. Kamerou se rozhlížíte myší (klikněte do hry), nebo šipkami.',
+  'tut.3': 'Nejdřív se trochu projděte. Pohyb je na W, A, S, D – A a D jsou úkroky, S couvání. Se Shiftem běháte vpřed. Kamerou se rozhlížíte myší (klikněte do hry), nebo šipkami.',
   'tut.4': 'Výborně. Vpravo nahoře máte mapku – žluté body ukazují materiál na králíkárnu. Klávesou M otevřete velkou mapu.',
   'tut.5': 'Teď dojděte k nejbližšímu materiálu a seberte ho klávesou E.',
   'tut.6': 'Sebrané věci najdete v inventáři – klávesa I nebo Tab.',
@@ -141,7 +143,7 @@ const en: Record<StringKey, string> = {
   'menu.controls': 'Controls',
   'menu.nameMissing': 'Please enter a name.',
   'menu.controlsText':
-    '⌨ WASD – move (A/D strafe, W+A / W+D turn even without a mouse) · Shift – run (forward only) · Mouse – camera & aim (click into the game) · Left click – attack · Wheel / 1–0 – weapons · R – reload · E – interact · Space – dodge · H – heal · I – inventory · M – map · J – logbook · Arrows – camera without mouse · Esc – pause',
+    '⌨ WASD – move (A/D strafe, S back-pedal) · Shift – run (forward only) · Mouse – camera & aim (click into the game) · Left click – attack · Wheel / 1–0 – weapons · R – reload · E – interact · Space – dodge · H – heal · I – inventory · M – map · J – logbook · Arrows – camera without mouse · Esc – pause',
   'menu.padText':
     '🎮 Controller: left stick – move (full tilt = run) · right stick – camera & aim · RT – attack · A – interact · B/LT – dodge · X – reload · Y – heal · LB/RB – weapons · ↑ inventory · ↓ logbook · View – map · Menu – pause',
 
@@ -184,6 +186,8 @@ const en: Record<StringKey, string> = {
   'item.carrot.desc': 'Fresh carrot, 80 g. Lots of water, little energy.',
   'item.dandelion': 'Dandelion',
   'item.dandelion.desc': 'A handful of dandelions, 30 g. A rabbit treat.',
+  'item.kale': 'Kale',
+  'item.kale.desc': 'Kale leaves from the greenhouse, 60 g. Fibre and protein.',
   'item.turbo': 'BunnyBoost™',
   'item.turbo.desc': 'Strangely glowing pellets, 100 g. "+25% gain!"',
   'item.water': 'Water bucket',
@@ -242,7 +246,7 @@ const en: Record<StringKey, string> = {
   'tut.skip': 'Skip tutorial',
   'tut.1': 'Hello, {name}! This is Ušák, your thesis supervisor. So, are you at the garden yet?',
   'tut.2': 'For a thesis on slaughter yield we need our own data. You will build a hutch, fatten the rabbits and weigh them honestly. No making numbers up!',
-  'tut.3': 'First, take a little walk. Move with W, A, S, D – A and D strafe, W+A and W+D turn. Hold Shift to run forward. Look around with the mouse (click into the game) or the arrow keys.',
+  'tut.3': 'First, take a little walk. Move with W, A, S, D – A and D strafe, S back-pedals. Hold Shift to run forward. Look around with the mouse (click into the game) or the arrow keys.',
   'tut.4': 'Excellent. The minimap is in the top right – yellow dots show hutch materials. Press M to open the full map.',
   'tut.5': 'Now walk to the nearest material and pick it up with E.',
   'tut.6': 'Everything you pick up goes into your inventory – press I or Tab.',

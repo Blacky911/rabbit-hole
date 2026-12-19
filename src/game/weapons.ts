@@ -162,7 +162,7 @@ export const AMMO_SPOTS: { item: 'ammo9' | 'shells' | 'ammo762'; count: number; 
   { item: 'shells', count: 4, x: -5.6, z: -34.4, y: 0.99 },
   { item: 'shells', count: 4, x: 4.8, z: -26.4 },
   { item: 'shells', count: 6, x: 33.5, z: -22.5 },
-  { item: 'ammo9', count: 16, x: 6.3, z: -30.0, y: 0.92 },
+  { item: 'ammo9', count: 16, x: 6.65, z: -30.55, y: 0.92 }, // on top of the living-room dresser
   { item: 'ammo9', count: 8, x: -30.3, z: -18.9, y: 0.92 },
   { item: 'ammo762', count: 30, x: 26.2, z: -19.2 },
   { item: 'ammo762', count: 30, x: -26.3, z: -21.9 },

@@ -376,6 +376,7 @@ export class Game {
     }
   }
 
+  private objTimer = 0;
   refreshObjective(): void {
     if (!this.hud) return;
     const ro = this.finale?.objective() ?? this.research?.objective();
@@ -510,7 +511,7 @@ export class Game {
     if (!wantLock && this.input.locked) document.exitPointerLock();
     else if (wantLock && !this.input.locked) this.input.tryRelock(pad.active(this.input.lastKbm));
     this.hud.setCrosshair(!uiBlocking && !this.camFocus, !this.input.locked && !pad.active(this.input.lastKbm));
-    this.rig.look(dt, this.input, pad, !uiBlocking || this.dialog.open, uiBlocking || this.camFocus ? 0 : this.player.turnHint);
+    this.rig.look(dt, this.input, pad, !uiBlocking || this.dialog.open);
 
     if (!this.paused) {
       const aim = uiBlocking ? null : this.aimPoint();
@@ -545,6 +546,12 @@ export class Game {
       }
     }
     this.dialog.update(dt);
+    // keep the objective counters live (logbook entries, weighing… don't all emit events)
+    this.objTimer += dt;
+    if (this.objTimer > 0.3) {
+      this.objTimer = 0;
+      this.refreshObjective();
+    }
 
     const indoors = this.garden.isInsideHouse(this.player.pos.x, this.player.pos.z);
     this.rig.update(dt, this.player.pos, this.camFocus, indoors);
