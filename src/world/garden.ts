@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import type { StringKey } from '../data/strings';
 import { PICKUPS } from '../data/pickups';
+import { GARDEN_HALF, LAYOUT } from './layout';
+export { GARDEN_HALF, LAYOUT };
 import { Colliders } from './colliders';
 import { ball, blob, box, cone, cyl, group, mat, rng } from './lowpoly';
 
-export const GARDEN_HALF = 45;
 
 export interface MapFeature {
   kind: 'rect' | 'circle';
@@ -26,18 +27,7 @@ export interface Region {
   z2: number;
 }
 
-export const LAYOUT = {
-  house: { x: 0, z: -30, w: 14, d: 10 },
-  shed: { x: -28, z: -20, w: 6, d: 5 },
-  barn: { x: 30, z: -22, w: 10, d: 8 },
-  greenhouse: { x: -25, z: 10, w: 8, d: 5 },
-  compost: { x: 32, z: 25 },
-  beds: { x: 0, z: 22, w: 24, d: 8 },
-  woodpile: { x: 22, z: 6 },
-  hutch: { x: 9, z: -9 },
-  pond: { x: -30, z: 32, r: 5 },
-  gate: { x: 0, z: GARDEN_HALF },
-};
+
 
 export class Garden {
   readonly root = new THREE.Group();
@@ -71,6 +61,7 @@ export class Garden {
     this.buildWoodpile();
     this.buildHutchSite();
     this.buildPond();
+    this.buildOrchard();
     this.buildVegetation();
   }
 
@@ -246,10 +237,12 @@ export class Garden {
       }
     };
     path(0, GARDEN_HALF + 2, 0, LAYOUT.house.z + LAYOUT.house.d / 2 + 0.5);
-    path(0, 0, LAYOUT.hutch.x - 2, LAYOUT.hutch.z + 2);
-    path(0, 8, LAYOUT.woodpile.x - 2, LAYOUT.woodpile.z);
-    path(0, -12, LAYOUT.barn.x - 6, LAYOUT.barn.z);
-    path(0, -14, LAYOUT.shed.x + 4, LAYOUT.shed.z);
+    const porch = LAYOUT.house.z + LAYOUT.house.d / 2 + 1.6;
+    path(0, LAYOUT.hutch.z + 2.5, LAYOUT.hutch.x - 2, LAYOUT.hutch.z + 2);
+    path(0, LAYOUT.woodpile.z, LAYOUT.woodpile.x - 2, LAYOUT.woodpile.z);
+    path(0, porch, LAYOUT.barn.x - LAYOUT.barn.w / 2 - 1, LAYOUT.barn.z);
+    path(0, porch, LAYOUT.shed.x + LAYOUT.shed.w / 2 + 1, LAYOUT.shed.z);
+    path(0, LAYOUT.greenhouse.z, LAYOUT.greenhouse.x + LAYOUT.greenhouse.w / 2 + 1, LAYOUT.greenhouse.z);
     this.root.add(tiles);
   }
 
@@ -594,6 +587,69 @@ export class Garden {
     this.features.push({ kind: 'rect', x, z, w: 5, d: 2.4, color: '#e8d9b5', label: 'place.hutch' });
   }
 
+  /** Fills the garden edges: an apple orchard with beehives (SE), a hay meadow (SW), berry bushes along the north fence. */
+  private buildOrchard(): void {
+    const r = rng(77);
+    const { x, z, w, d } = LAYOUT.orchard;
+    for (let i = 0; i < 4; i++)
+      for (let k = 0; k < 3; k++) {
+        const tx = x - w / 2 + 2 + i * ((w - 4) / 3) + (r() - 0.5) * 0.8;
+        const tz = z - d / 2 + 2 + k * ((d - 4) / 2) + (r() - 0.5) * 0.8;
+        this.tree(tx, tz, r, 'apple');
+        this.features.push({ kind: 'circle', x: tx, z: tz, r: 1.4, color: '#4f8f3a' });
+      }
+    // beehives at the orchard edge
+    for (let i = 0; i < 3; i++) {
+      const bx = x - w / 2 + 1 + i * 1.4;
+      const bz = z + d / 2 + 0.8;
+      this.root.add(
+        group(
+          box(0.9, 0.35, 0.9, '#6e4628', { y: 0.17 }),
+          box(0.8, 0.55, 0.8, ['#e3c766', '#7fb2d6', '#e3c766'][i], { y: 0.62 }),
+          box(0.8, 0.28, 0.8, '#d8b24a', { y: 1.03 }),
+          box(0.95, 0.06, 0.95, '#8c8c86', { y: 1.2 }),
+          box(0.3, 0.04, 0.05, '#222', { y: 0.42, z: 0.41 }),
+        ).translateX(bx).translateZ(bz),
+      );
+      this.colliders.addBox(bx, bz, 0.9, 0.9);
+    }
+    this.exclude(x, z, w, d + 2, 1);
+    // hay meadow with round bales (SW corner)
+    for (const [hx, hz] of [
+      [-34, 36],
+      [-30, 39],
+      [-37, 31],
+      [-26, 36],
+    ]) {
+      const bale = cyl(0.8, 0.8, 1.2, '#d9bb5f', 12, { x: hx, y: 0.8, z: hz, rz: Math.PI / 2, ry: r() * 3 });
+      this.root.add(bale);
+      this.colliders.addCircle(hx, hz, 0.85);
+      this.exclude(hx, hz, 1.6, 1.6, 1);
+    }
+    // garden bench by the pond
+    const pb = { x: LAYOUT.pond.x + LAYOUT.pond.r + 1.6, z: LAYOUT.pond.z - 2 };
+    this.root.add(
+      group(
+        box(1.6, 0.06, 0.45, '#8a6038', { y: 0.45 }),
+        box(1.6, 0.4, 0.06, '#8a6038', { y: 0.75, z: -0.2 }),
+        ...[-0.7, 0.7].map((bx) => box(0.08, 0.45, 0.4, '#4a4f55', { x: bx, y: 0.22 })),
+      ).translateX(pb.x).translateZ(pb.z).rotateY(-Math.PI / 2),
+    );
+    this.colliders.addBox(pb.x, pb.z, 0.5, 1.6);
+    this.exclude(pb.x, pb.z, 1, 2, 1);
+    // currant / raspberry bushes along the north fence
+    for (let i = 0; i < 16; i++) {
+      const bx = -GARDEN_HALF + 4 + i * 5.4 + (r() - 0.5) * 1.5;
+      if (Math.abs(bx - LAYOUT.house.x) < 9) continue;
+      const bz = -GARDEN_HALF + 2 + r() * 1.2;
+      this.root.add(blob(0.7 + r() * 0.3, r() < 0.5 ? '#3f7d36' : '#4a8c3a', r, 0.5, { x: bx, y: 0.5, z: bz }));
+      for (let k = 0; k < 5; k++)
+        this.root.add(ball(0.07, i % 2 ? '#c8302a' : '#7a2a6a', 0, { x: bx + (r() - 0.5) * 1.1, y: 0.4 + r() * 0.5, z: bz + 0.4 + r() * 0.3, shadow: false }));
+      this.colliders.addCircle(bx, bz, 0.6);
+      this.exclude(bx, bz, 1.4, 1.4, 0.5);
+    }
+  }
+
   private buildPond(): void {
     const { x, z, r } = LAYOUT.pond;
     const geo = new THREE.CircleGeometry(r, 18, 0, Math.PI * 2);
@@ -672,7 +728,7 @@ export class Garden {
     // garden trees
     let placed = 0;
     let tries = 0;
-    while (placed < 26 && tries < 2000) {
+    while (placed < 34 && tries < 3000) {
       tries++;
       const x = (r() * 2 - 1) * (GARDEN_HALF - 3);
       const z = (r() * 2 - 1) * (GARDEN_HALF - 3);
@@ -683,7 +739,7 @@ export class Garden {
       placed++;
     }
     // bushes and flowers
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 110; i++) {
       const x = (r() * 2 - 1) * (GARDEN_HALF - 1.5);
       const z = (r() * 2 - 1) * (GARDEN_HALF - 1.5);
       if (!this.isFree(x, z) || Math.abs(x) < 2) continue;

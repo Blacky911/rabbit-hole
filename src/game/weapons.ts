@@ -176,6 +176,7 @@ export type WeaponPlacement = 'ground' | 'lean' | 'surface' | 'stuck' | 'crate';
 
 const SHED = LAYOUT.shed;
 const BARN = LAYOUT.barn;
+const HOUSE = LAYOUT.house;
 /** workbench in the shed (west wall): top at y 0.9 */
 export const BENCH = { x: SHED.x - SHED.w / 2 + 0.6, z: SHED.z, y: 0.9 };
 /** rifle crate in the barn, against the east wall */
@@ -183,29 +184,29 @@ export const CRATE = { x: BARN.x + BARN.w / 2 - 0.65, z: BARN.z + 0.4, w: 0.55, 
 
 /** Where each weapon lies in the garden. */
 export const WEAPON_SPOTS: { id: WeaponId; x: number; z: number; rot: number; y?: number; place?: WeaponPlacement; hidden?: 'drawer' | 'safe' | 'secret' | 'crate' }[] = [
-  { id: 'stick', x: 3.5, z: -3.5, rot: 0.4 },
-  { id: 'rake', x: -13.5, z: 17.2, rot: 1.2 },
+  { id: 'stick', x: 3.5, z: -1.5, rot: 0.4 },
+  { id: 'rake', x: LAYOUT.beds.x - LAYOUT.beds.w / 2 - 1.2, z: LAYOUT.beds.z + 1.5, rot: 1.2 },
   // leaning on the outside of the shed's sunny south wall (seen from the garden)
   { id: 'shovel', x: SHED.x - 0.8, z: SHED.z + SHED.d / 2 + 0.13, rot: Math.PI, place: 'lean' },
-  { id: 'pitchfork', x: 29.5, z: 26.8, rot: 2.6 },
-  { id: 'knife', x: -2.2, z: -34.3, rot: 0.8, y: 0.99 },
-  { id: 'shears', x: -27.5, z: 10, rot: 1.9 },
+  { id: 'pitchfork', x: LAYOUT.compost.x - 2.5, z: LAYOUT.compost.z + 1.8, rot: 2.6 },
+  { id: 'knife', x: HOUSE.x - 2.2, z: HOUSE.z - 4.3, rot: 0.8, y: 0.99 },
+  { id: 'shears', x: LAYOUT.greenhouse.x - LAYOUT.greenhouse.w / 2 - 1.5, z: LAYOUT.greenhouse.z, rot: 1.9 },
   { id: 'axe', x: LAYOUT.woodpile.x + 2.4, z: LAYOUT.woodpile.z + 1.2, rot: 0.3, place: 'stuck' },
   // leaning on the outside of the barn's south wall
   { id: 'scythe', x: BARN.x - 1.5, z: BARN.z + BARN.d / 2 + 0.2, rot: Math.PI, place: 'lean' },
-  { id: 'pistol', x: 5.75, z: -30.5, rot: 0.3, y: 0.7, hidden: 'drawer' }, // in the pulled-out drawer
-  { id: 'shotgun', x: 2.6, z: -26.2, rot: 0, hidden: 'safe' },
+  { id: 'pistol', x: HOUSE.x + 5.75, z: HOUSE.z - 0.5, rot: 0.3, y: 0.7, hidden: 'drawer' }, // in the pulled-out drawer
+  { id: 'shotgun', x: HOUSE.x + 2.6, z: HOUSE.z + 3.8, rot: 0, hidden: 'safe' },
   { id: 'chainsaw', x: BENCH.x, z: BENCH.z - 0.1, rot: 0, y: BENCH.y, place: 'surface', hidden: 'secret' },
   { id: 'vz58', x: CRATE.x, z: CRATE.z - 0.15, rot: 0, y: 0.1, place: 'crate', hidden: 'crate' },
 ];
 
 export const AMMO_SPOTS: { item: 'ammo9' | 'shells' | 'ammo762'; count: number; x: number; z: number; y?: number }[] = [
-  { item: 'shells', count: 4, x: -2.9, z: -26.4, y: 0.52 },
-  { item: 'shells', count: 4, x: -5.6, z: -34.4, y: 0.99 },
-  { item: 'shells', count: 4, x: 4.8, z: -26.4 },
-  { item: 'shells', count: 6, x: 33.2, z: -22.3 },
-  { item: 'ammo9', count: 16, x: 6.65, z: -30.55, y: 0.92 }, // on top of the living-room dresser
+  { item: 'shells', count: 4, x: HOUSE.x - 2.9, z: HOUSE.z + 3.6, y: 0.52 },
+  { item: 'shells', count: 4, x: HOUSE.x - 5.6, z: HOUSE.z - 4.4, y: 0.99 },
+  { item: 'shells', count: 4, x: HOUSE.x + 4.8, z: HOUSE.z + 3.6 },
+  { item: 'shells', count: 6, x: BARN.x + 3.2, z: BARN.z - 0.3 },
+  { item: 'ammo9', count: 16, x: HOUSE.x + 6.65, z: HOUSE.z - 0.55, y: 0.92 }, // on top of the living-room dresser
   { item: 'ammo9', count: 8, x: BENCH.x, z: BENCH.z + 1.1, y: BENCH.y }, // on the workbench
-  { item: 'ammo762', count: 30, x: 26.2, z: -19.2 },
-  { item: 'ammo762', count: 30, x: -26.3, z: -21.9 },
+  { item: 'ammo762', count: 30, x: BARN.x - 3.8, z: BARN.z + 2.8 },
+  { item: 'ammo762', count: 30, x: SHED.x + 1.7, z: SHED.z - 1.9 },
 ];

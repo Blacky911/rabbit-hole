@@ -4,12 +4,13 @@ import * as THREE from 'three';
 import { events } from '../core/events';
 import { L } from '../core/L';
 import { createDog, type DogRig } from '../entities/dog';
+import { LAYOUT } from '../world/garden';
 import { box, group } from '../world/lowpoly';
 import type { Game } from './game';
 
-const HOUSE_DOOR = { x: 0, z: -24.2 };
-const DOGHOUSE = { x: -4.6, z: -22.0 };
-const GUARD = { x: -1.6, z: -23.0 };
+const HOUSE_DOOR = { x: LAYOUT.house.x, z: LAYOUT.house.z + 5.8 };
+const DOGHOUSE = { x: LAYOUT.house.x - 4.6, z: LAYOUT.house.z + 8.0 };
+const GUARD = { x: LAYOUT.house.x - 1.6, z: LAYOUT.house.z + 7.0 };
 
 export class Max {
   readonly dog: DogRig;

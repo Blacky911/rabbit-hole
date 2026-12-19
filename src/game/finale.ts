@@ -30,11 +30,11 @@ export interface SlaughterResult {
 
 const TABLE = { x: HUTCH.x + 6.5, z: HUTCH.z + 5.5 };
 const TABLE_PARTS = [
-  { id: 'tabletop', x: 5, z: -20 },
-  { id: 'tableleg', x: 21.5, z: 9.2 },
-  { id: 'tableleg', x: 28, z: -16.5 },
-  { id: 'tableleg', x: -24, z: -15 },
-  { id: 'tableleg', x: -10, z: 12 },
+  { id: 'tabletop', x: LAYOUT.house.x + 5, z: LAYOUT.house.z + 8.5 },
+  { id: 'tableleg', x: LAYOUT.woodpile.x - 0.5, z: LAYOUT.woodpile.z + 3.2 },
+  { id: 'tableleg', x: LAYOUT.barn.x - 2, z: LAYOUT.barn.z + 5.5 },
+  { id: 'tableleg', x: LAYOUT.shed.x + 4, z: LAYOUT.shed.z + 1 },
+  { id: 'tableleg', x: LAYOUT.greenhouse.x + 6, z: LAYOUT.greenhouse.z + 7 },
 ];
 const BENCH = { x: LAYOUT.shed.x - 1.6, z: LAYOUT.shed.z };
 const KITCHEN = { x: LAYOUT.house.x - 3.5, z: LAYOUT.house.z - 3.6 };
@@ -93,7 +93,7 @@ export class Finale {
       z: TABLE.z + 0.9,
       radius: 1.8,
       label: () => L('Sestavit porážkový stůl', 'Assemble the slaughter table'),
-      enabled: () => phase() === 'slaughter' && !this.tableBuilt,
+      enabled: () => this.tableWanted(),
       act: () => this.assembleTable(),
     });
     for (const pt of TABLE_PARTS) {
@@ -109,7 +109,7 @@ export class Finale {
         z: pt.z,
         radius: 1.4,
         label: () => `${L('Sebrat', 'Take')}: ${pt.id === 'tabletop' ? L('deska stolu', 'table top') : L('noha stolu', 'table leg')}`,
-        enabled: () => phase() === 'slaughter' && !st.taken && !this.tableBuilt,
+        enabled: () => this.tableWanted() && !st.taken,
         act: () => {
           if (g.state.inventory.add(pt.id, 1) > 0) {
             st.taken = true;
@@ -129,6 +129,14 @@ export class Finale {
       act: () => this.openTable(),
     });
     g.interactables.push({
+      x: TABLE.x,
+      z: TABLE.z + 0.9,
+      radius: 1.6,
+      label: () => L('Porážkový stůl – starší králíci', 'Slaughter table – older rabbits'),
+      enabled: () => phase() === 'raise' && this.tableBuilt && this.g.research.eldersDue() && !this.g.research.busy,
+      act: () => this.g.research.openElderTable(),
+    });
+    g.interactables.push({
       x: KITCHEN.x,
       z: KITCHEN.z + 1.2,
       radius: 1.5,
@@ -146,6 +154,25 @@ export class Finale {
     });
   }
 
+  /** The table is needed (and not built yet): for the older rabbits in period 2, or for the final analysis. */
+  tableWanted(): boolean {
+    if (this.tableBuilt) return false;
+    const ph = this.g.state.phase;
+    return ph === 'slaughter' || (ph === 'raise' && this.g.research.eldersDue());
+  }
+
+  /** Objective lines for the older-rabbit slaughter during the research. */
+  elderTasks(): { text: string; done: boolean }[] {
+    const left = this.g.research.elders.filter((e) => e.alive).length;
+    const list: { text: string; done: boolean }[] = [];
+    if (!this.tableBuilt) {
+      list.push({ text: `${L('Díly stolu', 'Table parts')} ${this.parts.filter((p) => p.taken).length}/5`, done: this.parts.every((p) => p.taken) });
+      list.push({ text: L('Sestavit stůl u králíkárny', 'Assemble the table by the hutch'), done: false });
+    }
+    list.push({ text: `${L('Zpracovat starší králíky', 'Process the older rabbits')} ${3 - left}/3`, done: left === 0 });
+    return list;
+  }
+
   serialize(): object {
     return { results: this.results, mutantIdx: this.mutantIdx, deaths: this.deaths, table: this.tableBuilt, parts: this.parts.map((p) => p.taken) };
   }
@@ -159,7 +186,6 @@ export class Finale {
     this.deaths = d.deaths;
     const ph = this.g.state.phase;
     this.tableObj.visible = this.tableBuilt;
-    for (const p of this.parts) p.obj.visible = ph === 'slaughter' && !p.taken && !this.tableBuilt;
     const R = this.g.research.raising;
     if (R)
       for (const res of this.results) {
@@ -184,11 +210,15 @@ export class Finale {
     const m = R.rabbits[this.mutantIdx];
     const acc = R.accuracy(true);
     this.g.combat.chainsawUnlocked = acc.total > 0 && acc.correct / acc.total >= 0.85;
-    for (const p of this.parts) p.obj.visible = !p.taken;
     const lines: Line[] = [
       this.sup(L('Výkrm je u konce, {name}! Máte kompletní růstovou křivku. Teď to nejdůležitější – jatečný rozbor.', 'Fattening is complete, {name}! You have a full growth curve. Now the most important part – the carcass analysis.')),
       this.sup(
-        L(
+        this.tableBuilt
+          ? L(
+              `Porážkový stůl už máte z minula. Zpracujte dva králíky a zapište si jatečnou výtěžnost. ${m.name} nechte na zítřek – ${m.mutagen > 0 ? 'jedl nejvíc toho BunnyBoostu a chci ho vidět osobně' : 'je nejtěžší a chci ho vidět osobně'}.`,
+              `You already have the slaughter table from last time. Process two rabbits and note the dressing percentage. Leave ${m.name} for tomorrow – ${m.mutagen > 0 ? 'it ate the most BunnyBoost and I want to see it myself' : 'it is the heaviest and I want to see it myself'}.`,
+            )
+          : L(
           `Porážkový stůl si musíte sestavit – díly jsem rozházel… totiž nechal po zahradě (deska a čtyři nohy, mapa je ukáže). Pak zpracujte dva králíky a zapište si jatečnou výtěžnost. ${m.name} nechte na zítřek – ${m.mutagen > 0 ? 'jedl nejvíc toho BunnyBoostu a chci ho vidět osobně' : 'je nejtěžší a chci ho vidět osobně'}.`,
           `You have to assemble the slaughter table – I left the parts around the garden (a top and four legs, the map shows them). Then process two rabbits and note the dressing percentage. Leave ${m.name} for tomorrow – ${m.mutagen > 0 ? 'it ate the most BunnyBoost and I want to see it myself' : 'it is the heaviest and I want to see it myself'}.`,
         ),
@@ -273,7 +303,7 @@ export class Finale {
     }, 900);
     this.g.sfx('bone_crack', { volume: 0.4 });
     const gear = this.g.gear;
-    const dropped = gear.giveOrDrop('skin', 1) + gear.giveOrDrop('meat', 2) + gear.giveOrDrop('paw', 4) + gear.giveOrDrop('bones', 1);
+    const dropped = gear.giveOrDrop('skin', 1) + gear.giveOrDrop('meat', 2) + gear.giveOrDrop('paw', 4) + gear.giveOrDrop('bones', 1) + gear.giveOrDrop('cloth', 1);
     if (dropped > 0)
       events.emit('toast', { text: L('Inventář je plný – zbytek leží na zemi u stolu.', 'Inventory full – the rest is lying on the ground by the table.'), kind: 'info' });
     this.g.hud.openCustom('', (el) => {
@@ -291,7 +321,7 @@ export class Finale {
       row(L('Jatečná výtěžnost', 'Dressing percentage'), `${num(dp, 2)} %`, true);
       row(L('Kůže', 'Skin'), `${num(skin)} g`);
       row(L('Referenční hodnota plemene', 'Breed reference value'), `${num(b.dp, 2)} %`);
-      h('p', 'small', L('Získáno: kůže 1×, maso 2×, tlapky 4×, kosti 1×. Výsledek je zapsán v deníku.', 'Gained: skin 1×, meat 2×, paws 4×, bones 1×. The result is stored in the logbook.'), el);
+      h('p', 'small', L('Získáno: kůže 1×, maso 2×, tlapky 4×, kosti 1×, hadr 1×. Výsledek je zapsán v deníku.', 'Gained: skin 1×, meat 2×, paws 4×, bones 1×, rag 1×. The result is stored in the logbook.'), el);
       if (this.results.length === 1)
         h('p', 'warn', L('Tohle číslo si pamatuj – jatečná výtěžnost je jádro tvé bakalářky!', 'Remember this number – dressing percentage is the core of your thesis!'), el);
       const b2 = h('button', 'primary', L('Pokračovat', 'Continue'), el);
@@ -530,7 +560,7 @@ export class Finale {
     ]);
     await this.g.fade(() => {
       this.g.setTimeOfDay('day');
-      this.g.player.pos.set(0, 0, -20);
+      this.g.player.pos.set(LAYOUT.house.x, 0, LAYOUT.house.z + 8);
     }, 1200);
     await this.g.say([
       { who: 'narrator', name: L('O tři týdny později', 'Three weeks later'), text: L('Česká zemědělská univerzita, zasedací místnost. Komise si listuje deníkem s podivnými skvrnami…', 'Czech University of Life Sciences, a meeting room. The committee leafs through a logbook with strange stains…') },
@@ -542,7 +572,9 @@ export class Finale {
 
   // ------------------------------------------------------------------ per frame
   update(dt: number): void {
-    this.tableSite.visible = this.g.state.phase === 'slaughter' && !this.tableBuilt && !this.tableObj.visible;
+    const want = this.tableWanted();
+    for (const p of this.parts) p.obj.visible = want && !p.taken;
+    this.tableSite.visible = want && !this.tableObj.visible;
     if (this.tableSite.visible) (this.tableSite.children[this.tableSite.children.length - 1] as THREE.Mesh).scale.setScalar(1 + Math.sin(performance.now() / 300) * 0.04);
     if (this.flashlight) {
       const p = this.g.player;
@@ -596,10 +628,11 @@ export class Finale {
   markers(): MapMarker[] {
     const ph = this.g.state.phase;
     const m: MapMarker[] = [];
-    if (ph === 'slaughter' && !this.tableBuilt) {
+    if (this.tableWanted()) {
       for (const p of this.parts) if (!p.taken) m.push({ x: p.pt.x, z: p.pt.z, color: '#ffcf4a' });
       if (this.parts.every((p) => p.taken)) m.push({ x: TABLE.x, z: TABLE.z, color: '#ffcf4a', big: true });
-    } else if (ph === 'slaughter' && this.results.length < 2) m.push({ x: TABLE.x, z: TABLE.z, color: '#ffcf4a', big: true });
+    } else if ((ph === 'slaughter' && this.results.length < 2) || (ph === 'raise' && this.tableBuilt && this.g.research.eldersDue()))
+      m.push({ x: TABLE.x, z: TABLE.z, color: '#ffcf4a', big: true });
     if (ph === 'evening') {
       m.push({ x: BENCH.x, z: BENCH.z, color: '#ffcf4a' });
       if (this.g.state.inventory.count('meat')) m.push({ x: KITCHEN.x, z: KITCHEN.z, color: '#d9545c' });
@@ -607,7 +640,7 @@ export class Finale {
     }
     if (ph === 'boss') {
       for (const e of this.g.combat.alive) m.push({ x: e.pos.x, z: e.pos.z, color: '#ff3b30', big: e.tier === 0 });
-      if (!this.g.combat.safeOpen) m.push({ x: 2.6, z: this.g.garden.houseRegion.z2 - 1.05, color: '#ffcf4a' });
+      if (!this.g.combat.safeOpen) m.push({ x: LAYOUT.house.x + 2.6, z: this.g.garden.houseRegion.z2 - 1.05, color: '#ffcf4a' });
     }
     return m;
   }

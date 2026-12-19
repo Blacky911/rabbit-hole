@@ -37,11 +37,11 @@ easter egg s autem a lovem lukem, házení hračky Maxovi.
 - [x] Materiál z porážky (a další odměny) se při plném inventáři vysype na zem.
 - [x] Různé pohyby útoku: shora (sekera, kladivo, lopata, hrábě), vodorovně (kosa, klacky), bodnutí (vidle, nůž, nůžky).
 
-## Fáze 3 – zahrada a králíkárna (21.–22. 12.)
-- [ ] Budovy blíž k sobě (~60 % vzdáleností), zahrada stejně velká, okraje dosázet; upravit mapu, rozmístění věcí/zbraní, trasu tutoriálu. *(pozn. 3)*
-- [ ] Králíkárna 6 boxů: 3 starší králíci od začátku → porážka ve 2. iteraci (stůl se staví dřív) → brzké materiály; 3 noví = výkrm, deník, mutant. Úprava uložení hry a dialogů vedoucího. *(dotaz 1)*
-- [ ] Víc hadrů: šuplík v domě, šňůra s prádlem, hadry z porážky. *(pozn. 9)*
-- [ ] Celý průchod hrou → commit → nasazení.
+## Fáze 3 – zahrada a králíkárna (19. 12.)
+- [x] Budovy blíž k sobě (~60 % vzdáleností), zahrada stejně velká; okraje: jabloňový sad s úly, louka s balíky sena, lavička u jezírka, keře rybízu u severního plotu. Všechny věci/zbraně/krmivo jsou teď umístěné relativně k budovám. *(pozn. 3)*
+- [x] Patrová králíkárna se 6 boxy: dole 3 králíčata (výkrm, deník, mutant), nahoře 3 starší králíci z loňska → ve 2. období ranní hovor vedoucího, sestavení porážkového stolu (díly po zahradě) a cvičný rozbor → brzké materiály. Spát nejde, dokud nejsou zpracovaní. Stůl pak zůstává pro finální rozbor. *(dotaz 1)*
+- [x] Víc hadrů: šuplík v kuchyni (3×), šňůra s prádlem (3×, každé ráno doplní 2), hadr z každé porážky. *(pozn. 9)*
+- [x] Celý průchod hrou → commit → nasazení.
 
 ## Fáze 4 – rezerva (22.–23. 12.)
 - [ ] Opravy z dalšího hraní, balanc, kontrola ovladače.

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { events } from '../core/events';
 import { L } from '../core/L';
 import { h } from '../ui/dom';
+import { LAYOUT } from '../world/garden';
 import { itemModel } from '../world/itemModels';
 import { box, group } from '../world/lowpoly';
 import type { Boss } from './boss';
@@ -298,11 +299,12 @@ export class Combat {
       act: () => this.openKeypad(),
     });
     // dresser drawer with the pistol
-    this.drawerObj = box(1.3, 0.22, 0.45, '#8a5a35', { x: 6.05, y: 0.62, z: -30.5 });
+    const H = LAYOUT.house;
+    this.drawerObj = box(1.3, 0.22, 0.45, '#8a5a35', { x: H.x + 6.05, y: 0.62, z: H.z - 0.5 });
     this.g.scene.add(this.drawerObj);
     this.g.interactables.push({
-      x: 5.5,
-      z: -30.5,
+      x: H.x + 5.5,
+      z: H.z - 0.5,
       radius: 1.3,
       label: () => L('Otevřít šuplík', 'Open the drawer'),
       enabled: () => !this.drawerOpen,

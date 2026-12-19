@@ -21,16 +21,16 @@ export default async function (page, out) {
     await page.waitForTimeout(1300);
     await page.screenshot({ path: `${out}/${name}.png` });
   };
-  await view('p1-shed', -27, -19.6, Math.PI / 2, 0.35, 2.6, 'gm.combat.chainsawUnlocked = true;');
-  await view('p1b-shovel-out', -28.8, -14.5, 0, 0.3, 2.6);
-  await view('p4b-scythe-out', 28.5, -14.5, 0, 0.3, 3);
-  await view('p2-shovel', -29.2, -19.8, Math.PI, 0.25, 2.2);
-  await view('p3-axe', 26.6, 7.6, Math.PI / 2, 0.3, 2.4);
-  await view('p4-scythe', 29, -21, Math.PI, 0.25, 2.2);
-  await view('p5-crate', 33.2, -21.6, -Math.PI / 2, 0.8, 1.5, "gm.combat['openCrate']();");
-  await view('p6-drawer', 4.6, -30.4, -Math.PI / 2, 0.7, 1.2, "const it = gm.interactables.find((i) => i.label().includes('šuplík') || i.label().includes('drawer')); it && it.act();");
-  await view('p7-safe', 2.6, -27.2, Math.PI, 0.35, 1.2, "gm.combat.safeOpen = true; gm.combat['safeDoor'].rotation.y = -1.9;");
-  await view('p8-table', 15.5, -1.2, 0, 0.55, 4, "gm.state.phase = 'slaughter';");
+  await view('p1-shed', -15, -13.6, Math.PI / 2, 0.35, 2.6, 'gm.combat.chainsawUnlocked = true;');
+  await view('p1b-shovel-out', -16.8, -8.5, 0, 0.3, 2.6);
+  await view('p4b-scythe-out', 16.5, -7.5, 0, 0.3, 3);
+  await view('p2-shovel', -17.2, -13.8, Math.PI, 0.25, 2.2);
+  await view('p3-axe', 18.6, 4.6, Math.PI / 2, 0.3, 2.4);
+  await view('p4-scythe', 17, -14, Math.PI, 0.25, 2.2);
+  await view('p5-crate', 21.2, -14.6, -Math.PI / 2, 0.8, 1.5, "gm.combat['openCrate']();");
+  await view('p6-drawer', 4.6, -20.4, -Math.PI / 2, 0.7, 1.2, "const it = gm.interactables.find((i) => i.label().includes('šuplík') || i.label().includes('drawer')); it && it.act();");
+  await view('p7-safe', 2.6, -17.2, Math.PI, 0.35, 1.2, "gm.combat.safeOpen = true; gm.combat['safeDoor'].rotation.y = -1.9;");
+  await view('p8-table', 12.5, 0.8, 0, 0.55, 4, "gm.state.phase = 'slaughter';");
   await g(() => {
     const gm = window.__game;
     gm.state.phase = 'collect';

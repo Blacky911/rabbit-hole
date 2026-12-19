@@ -130,6 +130,89 @@ export class Gear {
     // wearable finds: a pot in the kitchen, work gloves in the shed
     this.placeFind('pot', LAYOUT.house.x - 4.8, LAYOUT.house.z - 4.5, 0.99);
     this.placeFind('gloves', LAYOUT.shed.x + 1.5, LAYOUT.shed.z + 1.6, 0);
+    this.buildRagSources();
+  }
+
+  // ------------------------------------------------------------------ rags: kitchen drawer + clothesline
+  /** one-off finds that must survive a reload */
+  found: Record<string, boolean> = {};
+  private lineRags: THREE.Object3D[] = [];
+  /** rags hanging on the line right now (refilled every research morning) */
+  private ragsOnLine = 3;
+  private kitchenDrawer!: THREE.Object3D;
+
+  private buildRagSources(): void {
+    const H = LAYOUT.house;
+    // kitchen drawer under the counter (north wall)
+    const dx = H.x - 1.9;
+    const dz = H.z - H.d / 2 + 0.88;
+    this.kitchenDrawer = group(box(0.9, 0.2, 0.08, '#c9c1b2', { y: 0.7 }), box(0.25, 0.03, 0.04, '#6e7479', { y: 0.7, z: 0.05 }));
+    this.kitchenDrawer.position.set(dx, 0, dz);
+    this.g.scene.add(this.kitchenDrawer);
+    this.g.interactables.push({
+      x: dx,
+      z: dz + 0.5,
+      radius: 1.2,
+      label: () => L('Prohledat šuplík', 'Search the drawer'),
+      enabled: () => !this.found.kitchenRags,
+      act: () => {
+        this.found.kitchenRags = true;
+        this.kitchenDrawer.position.z = dz + 0.35;
+        this.g.sfx('drawer');
+        const n = 3;
+        const dropped = this.giveOrDrop('cloth', n);
+        events.emit('toast', { text: `+${n - dropped}× ${t(ITEMS.cloth.name)} ${L('(staré utěrky)', '(old tea towels)')}`, kind: 'good' });
+      },
+    });
+    // clothesline between two posts west of the porch
+    const lx1 = H.x - 11.5;
+    const lx2 = H.x - 6.5;
+    const lz = H.z + H.d / 2 + 5;
+    const post = (x: number) => group(cyl(0.05, 0.06, 1.9, '#6e4628', 6, { y: 0.95 }), box(0.6, 0.05, 0.05, '#6e4628', { y: 1.85 }));
+    for (const x of [lx1, lx2]) {
+      const p = post(x);
+      p.position.set(x, 0, lz);
+      this.g.scene.add(p);
+      this.g.garden.colliders.addCircle(x, lz, 0.12);
+    }
+    for (const dz of [-0.25, 0.25]) {
+      const wire = box(lx2 - lx1, 0.012, 0.012, '#e8e0cf', { x: (lx1 + lx2) / 2, y: 1.84, z: lz + dz });
+      wire.castShadow = false;
+      this.g.scene.add(wire);
+    }
+    const colors = ['#b9a27a', '#d9cfc0', '#9fb0c4'];
+    for (let i = 0; i < 3; i++) {
+      const rag = group(box(0.55, 0.5, 0.02, colors[i], { y: 1.58, rz: (i - 1) * 0.05 }), box(0.06, 0.06, 0.03, '#c9a46b', { y: 1.83, x: -0.2 }));
+      rag.position.set(lx1 + 1.2 + i * 1.3, 0, lz + 0.25);
+      this.g.scene.add(rag);
+      this.lineRags.push(rag);
+    }
+    this.g.interactables.push({
+      x: (lx1 + lx2) / 2,
+      z: lz + 0.9,
+      radius: 2.2,
+      label: () => `${L('Sundat hadry ze šňůry', 'Take rags off the line')} (${this.ragsOnLine})`,
+      enabled: () => this.ragsOnLine > 0,
+      act: () => {
+        const n = this.ragsOnLine;
+        const dropped = this.giveOrDrop('cloth', n);
+        this.ragsOnLine = 0;
+        this.syncLine();
+        this.g.sfx('pickup');
+        events.emit('toast', { text: `+${n - dropped}× ${t(ITEMS.cloth.name)}`, kind: 'good' });
+      },
+    });
+    this.g.garden.features.push({ kind: 'rect', x: (lx1 + lx2) / 2, z: lz, w: lx2 - lx1, d: 0.3, color: '#e8e0cf' });
+  }
+
+  private syncLine(): void {
+    this.lineRags.forEach((r, i) => (r.visible = i < this.ragsOnLine));
+  }
+
+  /** every research morning a neighbour hangs out a couple of old rags again */
+  refillLine(): void {
+    this.ragsOnLine = Math.min(3, this.ragsOnLine + 2);
+    this.syncLine();
   }
 
   private placeFind(id: string, x: number, z: number, y: number): void {
@@ -563,11 +646,15 @@ export class Gear {
   }
 
   serialize(): object {
-    return { equip: this.equip, flags: this.flags, crafted: this.crafted };
+    return { equip: this.equip, flags: this.flags, crafted: this.crafted, found: this.found, ragsOnLine: this.ragsOnLine };
   }
 
-  restore(d: { equip: Gear['equip']; flags: Record<string, boolean>; crafted: Record<string, boolean> } | undefined): void {
+  restore(d: { equip: Gear['equip']; flags: Record<string, boolean>; crafted: Record<string, boolean>; found?: Record<string, boolean>; ragsOnLine?: number } | undefined): void {
     if (!d) return;
+    this.found = d.found ?? {};
+    if (this.found.kitchenRags) this.kitchenDrawer.position.z += 0.35;
+    if (d.ragsOnLine !== undefined) this.ragsOnLine = d.ragsOnLine;
+    this.syncLine();
     this.equip = d.equip;
     this.flags = d.flags;
     this.crafted = d.crafted;

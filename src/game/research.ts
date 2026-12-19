@@ -20,6 +20,7 @@ import {
 import { GARDEN_HALF, LAYOUT } from '../world/garden';
 import { HUTCH, HutchModel } from '../world/hutch';
 import { nailGame } from '../ui/nailgame';
+import { h } from '../ui/dom';
 import { ball, box, cone, cyl, group, rng } from '../world/lowpoly';
 import type { Game, Interactable } from './game';
 import { CYCLES, FEEDS, Raising, type FeedId, type RabbitSim } from './raising';
@@ -34,6 +35,13 @@ interface RabbitSlot {
   released?: boolean;
 }
 
+export interface Elder {
+  name: string;
+  breed: BreedId;
+  weight: number;
+  alive: boolean;
+}
+
 interface Spot {
   x: number;
   z: number;
@@ -42,9 +50,9 @@ interface Spot {
 }
 
 const SOFA = { x: LAYOUT.house.x + 3.6, z: LAYOUT.house.z - 3.0 };
-const SACK = { x: 26.9, z: -25.0 };
-const HAYRACK = { x: 29.6, z: -25.2 };
-const STRAW = { x: 32.4, z: -23.5 };
+const SACK = { x: LAYOUT.barn.x - 3.1, z: LAYOUT.barn.z - 3.0 };
+const HAYRACK = { x: LAYOUT.barn.x - 0.4, z: LAYOUT.barn.z - 3.2 };
+const STRAW = { x: LAYOUT.barn.x + 2.4, z: LAYOUT.barn.z - 1.5 };
 const TAP = { x: LAYOUT.house.x + 7.45, z: LAYOUT.house.z + 2.5 };
 const TURBO = { x: 3.0, z: GARDEN_HALF - 3.5 };
 
@@ -58,6 +66,9 @@ export class Research {
   private dandelions: Spot[] = [];
   private turboLeft = 0;
   private turboObj: THREE.Object3D | null = null;
+  /** three older rabbits from last year's group (upper tier); processed at the start of period 2 */
+  elders: Elder[] = [];
+  private elderSlots: RabbitSlot[] = [];
   private logTab = { i: 0 };
   private breedState: { sel: BreedId | null; names: string[] } = { sel: null, names: [] };
   private rand = rng(99);
@@ -432,9 +443,13 @@ export class Research {
     this.g.hud.closeWindow();
     this.raising = new Raising(id, this.breedState.names);
     this.raising.openFirstFeedRow();
+    const eb: BreedId = id === 'nzw' ? 'cal' : 'nzw';
+    const en = getLang() === 'en' ? ['Brownie', 'Floppy', 'Granny'] : ['Hnědka', 'Ušatec', 'Babča'];
+    this.elders = en.map((name) => ({ name, breed: eb, weight: Math.round(3600 + this.rand() * 700), alive: true }));
     this.busy = true;
     await this.g.fade(() => {
       this.spawnRabbits(id);
+      this.spawnElders();
       this.spawnSessionFood();
       this.g.player.pos.set(HUTCH.x, 0, HUTCH.z + 3);
       this.g.player.yaw = Math.PI;
@@ -445,10 +460,16 @@ export class Research {
         who: 'narrator',
         name: L('Druhý den ráno', 'Next morning'),
         text: L(
-          `Chovatel přivezl tři odstavená králíčata plemene ${b.nameCs}. Je jim ${startAge(b)} dní.`,
-          `The breeder delivered three weaned ${b.nameEn} kits. They are ${startAge(b)} days old.`,
+          `Chovatel přivezl tři odstavená králíčata plemene ${b.nameCs} (je jim ${startAge(b)} dní) do spodních boxů. Do horních nastěhoval tři starší králíky z loňského pokusu vedoucího.`,
+          `The breeder delivered three weaned ${b.nameEn} kits (${startAge(b)} days old) into the lower boxes. Into the upper ones he moved three older rabbits from the supervisor's last-year trial.`,
         ),
       },
+      this.sup(
+        L(
+          'Ti tři nahoře jsou staří známí z loňska – o ně se starám já, krmení mají automaticky. Za dva dny je společně zpracujeme, ať si jatečný rozbor nacvičíte dřív, než půjde o vaše data.',
+          'The three upstairs are old friends from last year – I take care of them, they are fed automatically. In two days we will process them together, so you practise the carcass analysis before your own data are at stake.',
+        ),
+      ),
       this.sup(
         L(
           'Postup je jednoduchý: každé ráno všechny tři zvažte (box → Zvážit) a hmotnost hned zapište do deníku [J].',
@@ -487,6 +508,98 @@ export class Research {
       this.slots.push({ vis, pos: a.clone(), target: a.clone(), wait: 1 + i, yaw: 0, onScale: false });
     }
     this.syncVisuals();
+  }
+
+  private spawnElders(): void {
+    for (const s of this.elderSlots) this.g.scene.remove(s.vis.root);
+    this.elderSlots = [];
+    this.elders.forEach((e, i) => {
+      const vis = makeRabbit(e.breed, 20 + i);
+      vis.setGrowth(1.12);
+      const a = this.hutch.boxAnchors[3 + i];
+      vis.root.position.copy(a);
+      vis.root.visible = e.alive;
+      this.g.scene.add(vis.root);
+      this.elderSlots.push({ vis, pos: a.clone(), target: a.clone(), wait: 2 + i, yaw: 0, onScale: false, released: !e.alive });
+      this.hutch.setBoxState(3 + i, { food: e.alive, water: e.alive, dirty: false });
+    });
+  }
+
+  /** The supervisor wants the older rabbits processed (from period 2 on). */
+  eldersDue(): boolean {
+    return !!this.raising && this.raising.session >= 1 && this.elders.some((e) => e.alive);
+  }
+
+  /** Slaughter table during the research: process the older rabbits (practice, not part of the study). */
+  openElderTable(): void {
+    const render = (el: HTMLDivElement) => {
+      h('h2', '', L('Cvičný jatečný rozbor', 'Practice carcass analysis'), el);
+      h('p', 'small', L('Starší králíci z loňského pokusu – nejsou součástí tvé studie. (Proběhne mimo obraz.)', "Older rabbits from last year's trial – not part of your study. (Happens off-screen.)"), el);
+      const acts = h('div', 'acts', undefined, el);
+      this.elders.forEach((e) => {
+        if (!e.alive) return;
+        const b = h('button', 'primary', `${e.name} (${num(e.weight)} g)`, acts);
+        b.onclick = () => this.slaughterElder(e);
+      });
+    };
+    this.g.hud.openCustom('', render);
+  }
+
+  private async slaughterElder(e: Elder): Promise<void> {
+    this.g.hud.closeWindow();
+    const i = this.elders.indexOf(e);
+    const live = Math.round(e.weight * 0.97);
+    const dp = Math.round((BREEDS[e.breed].dp - 1.5 + (this.rand() - 0.5) * 2) * 100) / 100;
+    const carcass = Math.round((live * dp) / 100);
+    await this.g.fade(() => {
+      e.alive = false;
+      const s = this.elderSlots[i];
+      if (s) {
+        s.vis.root.visible = false;
+        s.released = true;
+      }
+      this.hutch.setBoxState(3 + i, { food: false, water: false, dirty: true });
+    }, 900);
+    this.g.sfx('bone_crack', { volume: 0.4 });
+    const gear = this.g.gear;
+    const dropped = gear.giveOrDrop('skin', 1) + gear.giveOrDrop('meat', 2) + gear.giveOrDrop('paw', 4) + gear.giveOrDrop('bones', 1) + gear.giveOrDrop('cloth', 1);
+    if (dropped > 0)
+      events.emit('toast', { text: L('Inventář je plný – zbytek leží na zemi u stolu.', 'Inventory full – the rest is lying on the ground by the table.'), kind: 'info' });
+    const left = this.elders.filter((x) => x.alive).length;
+    this.g.hud.openCustom(
+      '',
+      (el) => {
+        h('h2', '', `${L('Cvičný rozbor', 'Practice analysis')}: ${e.name}`, el);
+        const tb = h('table', '', undefined, el);
+        tb.style.cssText = 'width:100%;font-size:15px;border-collapse:collapse;margin:6px 0 10px';
+        const row = (k: string, v: string, hl = false) => {
+          const tr = h('tr', '', undefined, tb);
+          h('td', '', k, tr).style.padding = '4px 0';
+          const td = h('td', '', v, tr);
+          td.style.cssText = `text-align:right;font-weight:800;${hl ? 'color:var(--accent);font-size:20px' : ''}`;
+        };
+        row(L('Porážková hmotnost', 'Slaughter weight'), `${num(live)} g`);
+        row(L('Jatečný trup', 'Carcass'), `${num(carcass)} g`);
+        row(L('Jatečná výtěžnost', 'Dressing percentage'), `${num(dp, 2)} %`, true);
+        h('p', 'small', L('Získáno: kůže 1×, maso 2×, tlapky 4×, kosti 1×, hadr 1×. V dílně v kůlně si z toho můžeš něco vyrobit.', 'Gained: skin 1×, meat 2×, paws 4×, bones 1×, rag 1×. You can craft something from it at the shed workbench.'), el);
+        const b2 = h('button', 'primary', L('Pokračovat', 'Continue'), el);
+        b2.onclick = () => {
+          this.g.hud.closeWindow();
+          this.g.refreshObjective();
+          if (left === 0)
+            void this.g.say([
+              this.sup(
+                L(
+                  'Hotovo? Výborně, ruka vám nezaváhala. Kůže, kosti a tlapky si nechte – v dílně v kůlně z nich něco užitečného vyrobíte. A teď zpátky k vašim třem.',
+                  'Done? Excellent, your hand did not shake. Keep the skins, bones and paws – you can make something useful at the shed workbench. And now back to your three.',
+                ),
+              ),
+            ]);
+          this.g.save();
+        };
+      },
+      false,
+    );
   }
 
   private syncVisuals(): void {
@@ -608,6 +721,7 @@ export class Research {
     let blocking: string | null = null;
     const unweighed = R.rabbits.filter((r) => !r.weighedThisSession).map((r) => r.name);
     if (unweighed.length) blocking = L(`Nejdřív zvaž: ${unweighed.join(', ')}.`, `Weigh first: ${unweighed.join(', ')}.`);
+    else if (this.eldersDue()) blocking = L('Nejdřív zpracuj starší králíky na porážkovém stole (vedoucí čeká).', 'First process the older rabbits at the slaughter table (the supervisor is waiting).');
     for (const r of R.rabbits) {
       if (R.fedGrams(r) === 0) warnings.push(L(`${r.name} nemá žádné krmivo!`, `${r.name} has no feed!`));
       if (!r.watered && !this.g.gear.flags.autowater) warnings.push(L(`${r.name} nemá vodu.`, `${r.name} has no water.`));
@@ -638,6 +752,7 @@ export class Research {
     if (this.g.gear.flags.autowater) for (const r of R.rabbits) r.watered = true;
     await this.g.fade(() => {
       reports = R.sleep();
+      this.g.gear.refillLine();
       this.spawnSessionFood();
       if (R.session === 1) this.spawnTurbo();
       this.syncVisuals();
@@ -670,6 +785,15 @@ export class Research {
           ),
         ),
       );
+    if (R.session === 1 && this.elders.some((e) => e.alive))
+      lines.push(
+        this.sup(
+          L(
+            'Dobré ráno, {name}! Dnes je den D pro ty tři starší nahoře. Porážkový stůl jsem rozložil po zahradě – desku a čtyři nohy vám ukáže mapa. Sestavte ho u králíkárny a starší králíky zpracujte. Vaše tři samozřejmě normálně zvažte a nakrmte.',
+            'Good morning, {name}! Today is D-day for the three older ones upstairs. I left the slaughter table in pieces around the garden – the map shows the top and four legs. Assemble it by the hutch and process the older rabbits. Weigh and feed your three as usual, of course.',
+          ),
+        ),
+      );
     if (R.session === 1)
       lines.push({
         who: 'narrator',
@@ -689,6 +813,29 @@ export class Research {
   update(dt: number): void {
     const R = this.raising;
     if (!R) return;
+    this.elderSlots.forEach((s, i) => {
+      if (s.released) return;
+      const a = this.hutch.boxAnchors[3 + i];
+      s.wait -= dt;
+      if (s.wait <= 0) {
+        s.wait = 2 + this.rand() * 4;
+        s.target.set(a.x + (this.rand() - 0.5) * 1.1, a.y, a.z + (this.rand() - 0.5) * 0.7);
+      }
+      const dx = s.target.x - s.pos.x;
+      const dz = s.target.z - s.pos.z;
+      const d = Math.hypot(dx, dz);
+      let speed = 0;
+      if (d > 0.05) {
+        const step = Math.min(d, dt * 0.6);
+        s.pos.x += (dx / d) * step;
+        s.pos.z += (dz / d) * step;
+        speed = 0.4;
+        s.yaw = Math.atan2(dx, dz);
+      }
+      s.vis.root.position.copy(s.pos);
+      s.vis.root.rotation.y = s.yaw;
+      s.vis.update(dt, { speed });
+    });
     R.rabbits.forEach((r, i) => {
       const s = this.slots[i];
       if (s?.released) return;
@@ -727,10 +874,12 @@ export class Research {
       raising: this.raising?.serialize() ?? null,
       turboLeft: this.turboLeft,
       turbo: !!this.turboObj,
+      elders: this.elders,
     };
   }
 
-  restore(d: { built: boolean; raising: Parameters<typeof Raising.restore>[0] | null; turboLeft: number; turbo: boolean }): void {
+  restore(d: { built: boolean; raising: Parameters<typeof Raising.restore>[0] | null; turboLeft: number; turbo: boolean; elders?: Elder[] }): void {
+    this.elders = d.elders ?? [];
     if (d.built) {
       this.building = 1;
       this.hutch.setBuildProgress(1);
@@ -740,6 +889,7 @@ export class Research {
     if (d.raising) {
       this.raising = Raising.restore(d.raising);
       this.spawnRabbits(this.raising.breed.id);
+      this.spawnElders();
       this.spawnSessionFood();
       this.raising.rabbits.forEach((r, i) => {
         if (r.weighedThisSession && this.slots[i]) this.slots[i].onScale = false;
@@ -811,6 +961,7 @@ export class Research {
       if (dirty) list.push({ text: `${L('Vyčistit boxy', 'Clean boxes')} (${dirty})`, done: false });
     }
     list.push({ text: `${L('Zapsat do deníku [J]', 'Log it [J]')} ${logged}/${logTotal}`, done: logged === logTotal });
+    if (this.eldersDue()) list.push(...this.g.finale.elderTasks());
     if (!R.finished) list.push({ text: L('Jít spát (gauč v domě)', 'Sleep (sofa in the house)'), done: false });
     const text = R.finished
       ? L(`Poslední vážení – ${Math.round(R.age)}. den věku`, `Final weighing – age ${Math.round(R.age)} days`)
