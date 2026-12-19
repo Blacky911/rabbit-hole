@@ -8,7 +8,7 @@ import { box, group } from '../world/lowpoly';
 import type { Boss } from './boss';
 import type { Game } from './game';
 import { Gore } from './gore';
-import { AMMO_SPOTS, WEAPON_ORDER, WEAPON_SPOTS, WEAPONS, weaponModel, weaponName, type WeaponId } from './weapons';
+import { AMMO_SPOTS, CRATE, holdWeapon, swingStyle, WEAPON_ORDER, WEAPON_SPOTS, WEAPONS, weaponModel, weaponName, type WeaponId } from './weapons';
 
 const css = `
 .cbar { position:absolute; left:16px; bottom:16px; width:260px; padding:8px 12px; }
@@ -62,6 +62,7 @@ export class Combat {
   safeCode = '0000';
   safeOpen = false;
   drawerOpen = false;
+  crateOpen = false;
   chainsawUnlocked = false;
   private held: THREE.Object3D | null = null;
   private cd = 0;
@@ -105,6 +106,7 @@ export class Combat {
     this.ui = { root, hp, hpTxt, perks, boss, bossFill, bossNm, bossTr, wbar, vign, splats };
     this.buildPickups();
     this.registerHouseInteractables();
+    this.buildCrate();
     this.refreshHud();
   }
 
@@ -115,6 +117,7 @@ export class Combat {
       taken: this.pickups.map((p) => p.taken),
       safeOpen: this.safeOpen,
       drawerOpen: this.drawerOpen,
+      crateOpen: this.crateOpen,
       chainsaw: this.chainsawUnlocked,
       code: this.safeCode,
       armor: this.armor,
@@ -122,7 +125,7 @@ export class Combat {
     };
   }
 
-  restore(d: { owned: WeaponId[]; mag: Record<string, number>; taken: boolean[]; safeOpen: boolean; drawerOpen: boolean; chainsaw: boolean; code: string; armor: number; crit: number }): void {
+  restore(d: { owned: WeaponId[]; mag: Record<string, number>; taken: boolean[]; safeOpen: boolean; drawerOpen: boolean; crateOpen?: boolean; chainsaw: boolean; code: string; armor: number; crit: number }): void {
     this.owned = d.owned;
     this.mag = d.mag;
     d.taken.forEach((t, i) => {
@@ -139,6 +142,7 @@ export class Combat {
       this.safeOpen = true;
       this.safeDoor.rotation.y = -1.9;
     }
+    if (d.crateOpen) this.openCrate(true);
     if (d.drawerOpen) {
       this.drawerOpen = true;
       this.drawerObj.position.x -= 0.35;
@@ -151,16 +155,36 @@ export class Combat {
   private buildPickups(): void {
     for (const s of WEAPON_SPOTS) {
       const m = weaponModel(s.id);
+      const minY = new THREE.Box3().setFromObject(m).min.y;
       const holder = new THREE.Group();
-      // lay it on the ground (tool axis horizontal)
-      m.rotation.set(Math.PI / 2, 0, 0);
       holder.add(m);
-      holder.position.set(s.x, (s.y ?? 0) + 0.06, s.z);
+      holder.position.set(s.x, s.y ?? 0, s.z);
       holder.rotation.y = s.rot;
-      if (s.id === 'axe') {
-        // stuck in the chopping block
-        m.rotation.set(-0.3, 0, 0);
-        holder.position.y = (s.y ?? 0) + 0.75;
+      const kind = WEAPONS[s.id].kind;
+      const place = s.place ?? 'ground';
+      if (place === 'lean') {
+        // tool standing on its end, top resting against the wall (+Z local)
+        const tilt = s.id === 'scythe' ? 0.16 : 0.22;
+        m.rotation.set(tilt, s.id === 'scythe' ? Math.PI / 2 : 0, 0);
+        m.position.y = -minY * Math.cos(tilt) + 0.02;
+      } else if (place === 'stuck') {
+        // axe chopped into the block: edge down in the wood, handle rising towards the grip
+        m.rotation.set(-1.25, 0, 0);
+        m.position.set(0, 0.97, -0.55);
+      } else if (s.hidden === 'safe') {
+        // standing upright in the gun safe, barrel up
+        m.rotation.set(-Math.PI / 2, 0, 0);
+        m.position.y = 0.32;
+      } else if (kind === 'gun') {
+        // lying on its side
+        m.rotation.set(0, 0, Math.PI / 2);
+        m.position.y = 0.05;
+      } else if (kind === 'saw') {
+        m.position.y = 0.09;
+      } else {
+        // lay it on the ground (tool axis horizontal)
+        m.rotation.set(Math.PI / 2, 0, 0);
+        m.position.y = 0.06;
       }
       holder.traverse((o) => (o.castShadow = true));
       this.g.scene.add(holder);
@@ -170,7 +194,15 @@ export class Combat {
         z: s.z,
         taken: false,
         visible: () =>
-          s.hidden === 'safe' ? this.safeOpen : s.hidden === 'drawer' ? this.drawerOpen : s.hidden === 'secret' ? this.chainsawUnlocked : true,
+          s.hidden === 'safe'
+            ? this.safeOpen
+            : s.hidden === 'drawer'
+              ? this.drawerOpen
+              : s.hidden === 'secret'
+                ? this.chainsawUnlocked
+                : s.hidden === 'crate'
+                  ? this.crateOpen
+                  : true,
       };
       this.pickups.push(p);
       this.g.interactables.push({
@@ -187,14 +219,9 @@ export class Combat {
       });
     }
     for (const a of AMMO_SPOTS) {
-      const m = itemModel(a.item === 'shells' ? 'nails' : 'hammer');
-      const o =
-        a.item === 'shells'
-          ? group(box(0.22, 0.1, 0.14, '#c23b2f', { y: 0.05 }), box(0.23, 0.02, 0.15, '#e3c766', { y: 0.1 }))
-          : a.item === 'ammo762'
-            ? group(box(0.3, 0.16, 0.18, '#4a4f3a', { y: 0.08 }), box(0.31, 0.02, 0.06, '#c9a227', { y: 0.17 }))
-            : group(box(0.18, 0.08, 0.12, '#c9a227', { y: 0.04 }));
-      void m;
+      const o = itemModel(a.item);
+      o.rotation.y = (a.x * 7.3 + a.z) % Math.PI;
+      o.traverse((c) => (c.castShadow = true));
       o.position.set(a.x, a.y ?? 0, a.z);
       this.g.scene.add(o);
       const p: WorldPickup = { obj: o, x: a.x, z: a.z, taken: false, visible: () => true };
@@ -287,6 +314,46 @@ export class Combat {
     });
   }
 
+  private crateLid!: THREE.Object3D;
+  /** military crate in the barn hiding the SA vz. 58 */
+  private buildCrate(): void {
+    const { x, z, w, d, h: ch } = CRATE;
+    const olive = '#4f5a37';
+    const c = group(
+      box(w - 0.06, 0.05, d - 0.06, '#c9a46b', { y: 0.03 }), // light pine floor so the rifle stands out
+      box(0.04, ch, d, olive, { x: -w / 2 + 0.02, y: ch / 2 }),
+      box(0.04, ch, d, olive, { x: w / 2 - 0.02, y: ch / 2 }),
+      box(w, ch, 0.04, olive, { y: ch / 2, z: -d / 2 + 0.02 }),
+      box(w, ch, 0.04, olive, { y: ch / 2, z: d / 2 - 0.02 }),
+      // rope handles + stencilled stripe
+      box(0.02, 0.06, 0.22, '#c9a46b', { x: -w / 2 - 0.01, y: ch * 0.6 }),
+      box(0.005, 0.07, 0.5, '#e8e0cf', { x: -w / 2 - 0.005, y: ch * 0.35 }),
+    );
+    c.position.set(x, 0, z);
+    // lid hinged on the wall side (+X)
+    this.crateLid = new THREE.Group();
+    this.crateLid.position.set(w / 2, ch, 0);
+    this.crateLid.add(box(w + 0.04, 0.05, d + 0.04, '#58653d', { x: -w / 2, y: 0.025 }), box(0.3, 0.052, 0.06, '#e8e0cf', { x: -w / 2, y: 0.03 }));
+    c.add(this.crateLid);
+    c.traverse((o) => (o.castShadow = true));
+    this.g.scene.add(c);
+    this.g.garden.colliders.addBox(x, z, w, d);
+    this.g.interactables.push({
+      x: x - w / 2 - 0.4,
+      z,
+      radius: 1.3,
+      label: () => L('Otevřít bednu', 'Open the crate'),
+      enabled: () => !this.crateOpen,
+      act: () => this.openCrate(),
+    });
+  }
+
+  private openCrate(silent = false): void {
+    this.crateOpen = true;
+    this.crateLid.rotation.z = -1.95;
+    if (!silent) this.g.sfx('drawer');
+  }
+
   private keyBuf = '';
   private openKeypad(): void {
     this.keyBuf = '';
@@ -323,7 +390,7 @@ export class Combat {
         this.g.sfx('safe_open');
         this.g.hud.closeWindow();
         events.emit('toast', { text: L('Trezor otevřen! Uvnitř je brokovnice.', 'Safe open! There is a shotgun inside.'), kind: 'good' });
-        this.g.state.inventory.add('shells', 2);
+        this.g.gear.giveOrDrop('shells', 2);
         return;
       }
       this.g.sfx('keypad_wrong');
@@ -356,9 +423,8 @@ export class Combat {
     if (id) {
       const m = weaponModel(id);
       const def = WEAPONS[id];
-      if (def.kind === 'gun') m.rotation.x = Math.PI / 2;
-      else if (def.kind === 'saw') m.rotation.set(Math.PI / 2, 0, 0);
-      else m.rotation.x = -1.1;
+      holdWeapon(m, id);
+      p.swingStyle = swingStyle(id);
       m.traverse((o) => (o.castShadow = true));
       p.rightHand.add(m);
       this.held = m;

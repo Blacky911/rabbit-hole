@@ -8,10 +8,6 @@ const torus = (r: number, t: number, color: string, o: { x?: number; y?: number;
   m.rotation.set(o.rx ?? 0, o.ry ?? 0, 0);
   return m;
 };
-/** a single cartridge lying along X */
-const round = (x: number, z: number, len: number, r: number, brass: string, tip: string, y = 0) =>
-  group(cyl(r, r, len, brass, 8, { x, y: y + r, z, rz: Math.PI / 2 }), cone(r * 0.95, len * 0.45, tip, 8, { x: x + len / 2 + len * 0.2, y: y + r, z, rz: -Math.PI / 2 }));
-
 export function itemModel(id: string): THREE.Object3D {
   switch (id) {
     case 'plank':
@@ -104,22 +100,30 @@ export function itemModel(id: string): THREE.Object3D {
         torus(0.2, 0.012, '#6b6f74', { y: 0.36, rx: 0.3 }),
       );
     case 'ammo9':
+      // pistol: small cardboard box + short, round-nosed cartridges standing up
       return group(
-        box(0.4, 0.12, 0.28, '#3d5a3a', { y: 0.06 }),
-        ...[-0.1, 0, 0.1].map((z) => round(-0.02, z + 0.02, 0.1, 0.022, '#d9a62c', '#b87333', 0.12)),
+        box(0.26, 0.1, 0.18, '#c9a26b', { y: 0.05 }),
+        box(0.265, 0.035, 0.185, '#b8322a', { y: 0.06 }),
+        ...[-0.07, 0, 0.07].map((x) =>
+          group(cyl(0.024, 0.024, 0.05, '#d9a62c', 8, { x, y: 0.125, z: 0.02 }), ball(0.024, '#b87333', 1, { x, y: 0.152, z: 0.02 })),
+        ),
       );
     case 'shells':
       return group(...[-0.12, 0, 0.12].map((z) => group(cyl(0.045, 0.045, 0.22, '#c23b2f', 8, { x: 0.02, y: 0.045, z, rz: Math.PI / 2 }), cyl(0.047, 0.047, 0.06, '#d9a62c', 8, { x: -0.12, y: 0.045, z, rz: Math.PI / 2 }))));
-    case 'ammo762': {
-      const m = group(
-        box(0.09, 0.32, 0.05, '#3b3d3a', { y: 0.16, rz: -0.15 }),
-        box(0.09, 0.2, 0.05, '#3b3d3a', { x: 0.07, y: -0.06, rz: -0.45 }),
-        round(-0.035, 0, 0.09, 0.014, '#d9a62c', '#b87333', 0.31),
+    case 'ammo762':
+      // rifle: olive military ammo can + long pointed cartridges lying on top
+      return group(
+        box(0.42, 0.2, 0.2, '#4a5a32', { y: 0.1 }),
+        box(0.43, 0.03, 0.21, '#3c4a28', { y: 0.2 }),
+        box(0.12, 0.025, 0.03, '#2b2d2f', { y: 0.225 }),
+        box(0.005, 0.06, 0.12, '#e8d24a', { x: 0.213, y: 0.11 }),
+        ...[-0.06, 0.06].map((z) =>
+          group(
+            cyl(0.016, 0.019, 0.17, '#d9a62c', 8, { x: -0.03, y: 0.235, z, rz: Math.PI / 2 }),
+            cone(0.016, 0.09, '#b87333', 8, { x: 0.1, y: 0.235, z, rz: -Math.PI / 2 }),
+          ),
+        ),
       );
-      m.rotation.x = -Math.PI / 2;
-      m.position.y = 0.03;
-      return group(m);
-    }
     case 'skin':
       return group(
         box(0.5, 0.03, 0.36, '#d9cfc0', { y: 0.015 }),

@@ -127,6 +127,7 @@ export interface BoxActions {
   feed: (id: FeedId) => void;
   water: () => void;
   clean: () => void;
+  log?: () => void;
   weigh: () => void;
   close: () => void;
 }
@@ -186,17 +187,31 @@ export function renderBoxPanel(el: HTMLDivElement, i: number, raising: Raising, 
     if (!fr.children.length) h('span', 'warn', L('Nemáš žádné krmivo – sežeň ho (stodola, záhony, louka).', 'You have no feed – go get some (barn, beds, lawn).'), fr);
   }
   const acts = h('div', 'acts', undefined, el);
-  const bw = h('button', r.watered ? '' : 'primary', r.watered ? `✓ ${L('Napojeno', 'Watered')}` : `${L('Napojit', 'Give water')} (${inv.count('water')}× ${L('kbelík', 'bucket')})`, acts);
-  bw.disabled = r.watered || raising.finished;
-  bw.onclick = a.water;
-  const clean = r.dirty === 0;
-  const bc = h('button', '', clean ? `✓ ${L('Čisto', 'Clean')}` : `${L('Vyčistit a podestlat', 'Clean & bed')} (${inv.count('straw')}× ${L('sláma', 'straw')})`, acts);
-  bc.disabled = clean || raising.finished;
-  bc.onclick = a.clean;
+  if (!raising.finished) {
+    // the final day is weighing only – no water / bedding buttons
+    const bw = h('button', r.watered ? '' : 'primary', r.watered ? `✓ ${L('Napojeno', 'Watered')}` : `${L('Napojit', 'Give water')} (${inv.count('water')}× ${L('kbelík', 'bucket')})`, acts);
+    bw.disabled = r.watered;
+    bw.onclick = a.water;
+    const clean = r.dirty === 0;
+    const bc = h('button', '', clean ? `✓ ${L('Čisto', 'Clean')}` : `${L('Vyčistit a podestlat', 'Clean & bed')} (${inv.count('straw')}× ${L('sláma', 'straw')})`, acts);
+    bc.disabled = clean;
+    bc.onclick = a.clean;
+  }
   const bweigh = h('button', r.weighedThisSession ? '' : 'primary', r.weighedThisSession ? `✓ ${L('Zváženo', 'Weighed')}` : `⚖ ${L('Zvážit', 'Weigh')}`, acts);
   bweigh.disabled = r.weighedThisSession;
   bweigh.onclick = a.weigh;
-  h('div', 'small', L('Nezapomeň vše zapsat do deníku [J]: hmotnost i celkové podané krmivo v gramech.', "Don't forget to write everything into the logbook [J]: the weight and the total feed given in grams."), el).style.marginTop = '12px';
+  if (a.log) {
+    const bl = h('button', r.weighedThisSession ? 'primary' : '', `📖 ${L('Deník', 'Logbook')} [J]`, acts);
+    bl.onclick = a.log;
+  }
+  h(
+    'div',
+    'small',
+    raising.finished
+      ? L('Poslední den: jen zvaž a zapiš hmotnost do deníku [J].', 'Final day: just weigh and write the weight into the logbook [J].')
+      : L('Nezapomeň vše zapsat do deníku [J]: hmotnost i celkové podané krmivo v gramech.', "Don't forget to write everything into the logbook [J]: the weight and the total feed given in grams."),
+    el,
+  ).style.marginTop = '12px';
 }
 
 // ------------------------------------------------------------------ scale

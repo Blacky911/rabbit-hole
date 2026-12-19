@@ -44,6 +44,7 @@ export class Finale {
   mutantIdx = -1;
   boss: Boss | null = null;
   private tableObj: THREE.Group;
+  private tableSite: THREE.Group;
   tableBuilt = false;
   private parts: { obj: THREE.Object3D; taken: boolean; pt: (typeof TABLE_PARTS)[number] }[] = [];
   private mutT = -1;
@@ -63,6 +64,29 @@ export class Finale {
     this.tableObj.position.set(TABLE.x, 0, TABLE.z);
     this.tableObj.visible = false;
     g.scene.add(this.tableObj);
+    // building site: stakes, string and a translucent outline of the table (like the hutch site)
+    const ghostMat = new THREE.MeshBasicMaterial({ color: '#ffcf4a', transparent: true, opacity: 0.28, depthWrite: false });
+    const ghost = (w: number, hh: number, d: number, x: number, y: number, z: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), ghostMat);
+      m.position.set(x, y, z);
+      return m;
+    };
+    this.tableSite = group(
+      ...[-1, 1].flatMap((a) => [-1, 1].map((b) => box(0.06, 0.5, 0.06, '#c9a46b', { x: a * 1.05, y: 0.25, z: b * 0.6 }))),
+      box(2.1, 0.012, 0.012, '#ffffff', { y: 0.42, z: -0.6 }),
+      box(2.1, 0.012, 0.012, '#ffffff', { y: 0.42, z: 0.6 }),
+      box(0.012, 0.012, 1.2, '#ffffff', { y: 0.42, x: -1.05 }),
+      box(0.012, 0.012, 1.2, '#ffffff', { y: 0.42, x: 1.05 }),
+      ghost(1.6, 0.08, 0.8, 0, 0.86, 0),
+      ...[-1, 1].flatMap((a) => [-1, 1].map((b) => ghost(0.07, 0.86, 0.07, a * 0.7, 0.43, b * 0.32))),
+    );
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.4, 32), new THREE.MeshBasicMaterial({ color: '#ffcf4a', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    this.tableSite.add(ring);
+    this.tableSite.position.set(TABLE.x, 0, TABLE.z);
+    this.tableSite.visible = false;
+    g.scene.add(this.tableSite);
     // assembly: parts lying around the garden
     g.interactables.push({
       x: TABLE.x,
@@ -248,11 +272,10 @@ export class Finale {
       if (slot) slot.root.visible = false;
     }, 900);
     this.g.sfx('bone_crack', { volume: 0.4 });
-    const inv = this.g.state.inventory;
-    inv.add('skin', 1);
-    inv.add('meat', 2);
-    inv.add('paw', 4);
-    inv.add('bones', 1);
+    const gear = this.g.gear;
+    const dropped = gear.giveOrDrop('skin', 1) + gear.giveOrDrop('meat', 2) + gear.giveOrDrop('paw', 4) + gear.giveOrDrop('bones', 1);
+    if (dropped > 0)
+      events.emit('toast', { text: L('Inventář je plný – zbytek leží na zemi u stolu.', 'Inventory full – the rest is lying on the ground by the table.'), kind: 'info' });
     this.g.hud.openCustom('', (el) => {
       h('h2', '', `${L('Výsledek rozboru', 'Analysis result')}: ${r.name}`, el);
       const tb = h('table', '', undefined, el);
@@ -306,7 +329,7 @@ export class Finale {
   private cook(): void {
     const inv = this.g.state.inventory;
     if (!inv.remove('meat', 1)) return;
-    inv.add('goulash', 1);
+    this.g.gear.giveOrDrop('goulash', 1);
     this.g.sfx('pour_feed', { pitch: 0.6 });
     events.emit('toast', { text: L('Uvařen králičí guláš (+50 HP, klávesa H)', 'Cooked rabbit goulash (+50 HP, key H)'), kind: 'good' });
     this.g.combat.refreshHud();
@@ -519,6 +542,8 @@ export class Finale {
 
   // ------------------------------------------------------------------ per frame
   update(dt: number): void {
+    this.tableSite.visible = this.g.state.phase === 'slaughter' && !this.tableBuilt && !this.tableObj.visible;
+    if (this.tableSite.visible) (this.tableSite.children[this.tableSite.children.length - 1] as THREE.Mesh).scale.setScalar(1 + Math.sin(performance.now() / 300) * 0.04);
     if (this.flashlight) {
       const p = this.g.player;
       const f = new THREE.Vector3(Math.sin(p.yaw), 0, Math.cos(p.yaw));

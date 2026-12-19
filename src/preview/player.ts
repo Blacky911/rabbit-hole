@@ -3,7 +3,7 @@
 //        ?walk=0..1 (walk amount) ?t=<s> (pre-advance) ?weapon=pistol|axe|... ?pose=gun|melee ?rot=1 (turntable)
 import * as THREE from 'three';
 import { Player } from '../entities/player';
-import { weaponModel, WEAPONS, type WeaponId } from '../game/weapons';
+import { holdWeapon, swingStyle, weaponModel, WEAPONS, type WeaponId } from '../game/weapons';
 
 const q = new URLSearchParams(location.search);
 const num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d);
@@ -48,9 +48,9 @@ const wid = q.get('weapon') as WeaponId | null;
 if (wid && WEAPONS[wid]) {
   const m = weaponModel(wid);
   const def = WEAPONS[wid];
-  if (def.kind === 'gun') m.rotation.x = Math.PI / 2;
-  else if (def.kind === 'saw') m.rotation.set(Math.PI / 2, 0, 0);
-  else m.rotation.x = -1.1;
+  holdWeapon(m, wid);
+  player.swingStyle = swingStyle(wid);
+  if (q.has('swing')) player.swing = Number(q.get('swing'));
   player.rightHand.add(m);
   player.pose = def.kind === 'melee' ? 'melee' : 'gun';
 }

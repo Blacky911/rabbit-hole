@@ -293,6 +293,20 @@ function headPt(dx: number, dy: number, dz: number): THREE.Vector3 {
   return new THREE.Vector3(cx * W * HX, Y, cz * (cz > 0 ? Zf : Zb) * HZ);
 }
 
+export type SwingStyle = 'chop' | 'sweep' | 'stab';
+/** [armR.x, armR.z offset, elbowR.x, torso.y, torso.x] */
+type SwingPose = [number, number, number, number, number];
+const SWING_NEUTRAL: SwingPose = [0, 0, -0.2, 0, 0];
+const SWING_KEYS: Record<SwingStyle, { w: SwingPose; s: SwingPose }> = {
+  // overhead: raise high, strike down in front
+  chop: { w: [-2.7, 0, -0.7, -0.15, -0.05], s: [-0.55, 0, -0.1, 0.1, 0.22] },
+  // horizontal: arm out to the right, sweep across to the left with the torso
+  sweep: { w: [-0.4, -0.95, -0.25, -0.75, 0.05], s: [-0.55, 0.55, -0.1, 0.65, 0.12] },
+  // thrust: pull the hand back to the hip, then punch straight forward
+  stab: { w: [0.45, 0, -0.95, -0.3, -0.05], s: [-0.6, 0, -0.02, 0.25, 0.18] },
+};
+const ease = (t: number) => t * t * (3 - 2 * t);
+
 export class Player {
   readonly root = new THREE.Group();
   /** Rotating body (yaw); root holds position. */
@@ -320,6 +334,8 @@ export class Player {
   /** 0..1 attack swing progress, <0 when idle. */
   swing = -1;
   frozen = false;
+  /** how the current melee weapon is swung */
+  swingStyle: SwingStyle = 'chop';
   /** 'gun' raises the right arm to aim. */
   pose: 'none' | 'melee' | 'gun' = 'none';
   recoil = 0;
@@ -837,6 +853,8 @@ export class Player {
     this.kneeR.rotation.x = Math.max(0, c) * swingA * 1.1 * (1 - sm) + sm * m * (0.25 + Math.abs(s) * 0.25);
     this.armL.rotation.x = -s * swingA * 0.8 * (1 - sm * 0.8);
     this.elbowL.rotation.x = -0.2 - m * 0.6;
+    let swingTorsoY = 0;
+    let swingTorsoX = 0;
     if (this.pose === 'gun' && this.swing < 0) {
       this.armR.rotation.x = -Math.PI / 2 + 0.1 - this.recoil * 0.6;
       this.elbowR.rotation.x = 0;
@@ -847,12 +865,22 @@ export class Player {
       this.armR.rotation.x = s * swingA * 0.8 * (1 - sm * 0.8);
       this.elbowR.rotation.x = -0.2 - m * 0.6;
     } else {
-      // overhead swing: raise then strike
+      // attack: neutral -> wind-up -> strike -> recover; the pose set depends on the weapon
       const p = this.swing;
-      const raise = p < 0.35 ? p / 0.35 : 1 - (p - 0.35) / 0.65;
-      this.armR.rotation.x = -2.6 * raise + (p > 0.35 ? -0.4 * (1 - raise) : 0);
-      this.elbowR.rotation.x = -0.6 * raise;
+      const K = SWING_KEYS[this.swingStyle];
+      const N = SWING_NEUTRAL;
+      let a: SwingPose, b: SwingPose, k: number;
+      if (p < 0.3) [a, b, k] = [N, K.w, ease(p / 0.3)];
+      else if (p < 0.5) [a, b, k] = [K.w, K.s, ease((p - 0.3) / 0.2)];
+      else [a, b, k] = [K.s, N, ease((p - 0.5) / 0.5)];
+      const lerp = (i: number) => a[i] + (b[i] - a[i]) * k;
+      this.armR.rotation.x = lerp(0);
+      this.armR.rotation.z = -0.11 + lerp(1);
+      this.elbowR.rotation.x = lerp(2);
+      swingTorsoY = lerp(3);
+      swingTorsoX = lerp(4);
     }
+    if (this.swing < 0) this.armR.rotation.z = -0.11;
     const bob = Math.abs(s) * 0.05 * m;
     this.body.position.y = bob;
     if (this.dead) {
@@ -864,8 +892,8 @@ export class Player {
       // lean slightly into a side-step
       this.body.rotation.z = -sideDir * 0.07 * sm * Math.min(1, m * 2);
     }
-    this.torso.rotation.y = s * 0.12 * m * (1 - sm);
-    this.torso.rotation.x = m * 0.12 * (fwdSign > 0 ? 1 : -0.4) * (1 - sm * 0.6);
+    this.torso.rotation.y = s * 0.12 * m * (1 - sm) + swingTorsoY;
+    this.torso.rotation.x = m * 0.12 * (fwdSign > 0 ? 1 : -0.4) * (1 - sm * 0.6) + swingTorsoX;
     this.hairBack.rotation.x = 0.05 + m * 0.22 + Math.sin(this.phase * 2) * 0.04 * m;
   }
 }

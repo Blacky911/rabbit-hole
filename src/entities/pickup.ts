@@ -27,8 +27,8 @@ export class Pickup {
       new THREE.MeshBasicMaterial({ color: '#fff4b8' }),
     );
     this.root.add(this.sparkle);
-    this.root.position.set(def.x, 0, def.z);
-    this.model.rotation.y = (def.x * 13.7 + def.z) % (Math.PI * 2);
+    this.root.position.set(def.x, def.y ?? 0, def.z);
+    this.model.rotation.y = def.rot ?? (def.x * 13.7 + def.z) % (Math.PI * 2);
   }
 
   get x(): number {

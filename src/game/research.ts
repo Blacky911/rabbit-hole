@@ -147,6 +147,14 @@ export class Research {
 
   private spawnSessionFood(): void {
     this.g.gear.spawnScrap();
+    if (this.raising?.finished) {
+      // final weighing day: no more feeding – nothing grows back
+      for (const c of [...this.carrots, ...this.kales, ...this.dandelions]) {
+        c.avail = false;
+        c.obj.visible = false;
+      }
+      return;
+    }
     for (const c of [...this.carrots, ...this.kales]) {
       c.avail = true;
       c.obj.visible = true;
@@ -206,6 +214,8 @@ export class Research {
   private registerInteractables(): void {
     const I = (it: Interactable) => this.g.interactables.push(it);
     const raisingOn = () => this.g.state.phase === 'raise' && !this.busy;
+    /** feeding is over on the final weighing day */
+    const feedOn = () => raisingOn() && !this.raising?.finished;
     I({
       x: LAYOUT.hutch.x,
       z: LAYOUT.hutch.z + 1.6,
@@ -232,7 +242,7 @@ export class Research {
       z: SACK.z + 0.6,
       radius: 1.6,
       label: () => L('Nabrat granule (KKS)', 'Scoop pellets'),
-      enabled: raisingOn,
+      enabled: feedOn,
       act: () => this.take('pellets', 30, L('Plná odměrka granulí', 'Scoops of pellets')),
     });
     I({
@@ -240,7 +250,7 @@ export class Research {
       z: HAYRACK.z + 0.7,
       radius: 1.6,
       label: () => L('Vzít seno', 'Take hay'),
-      enabled: raisingOn,
+      enabled: feedOn,
       act: () => this.take('hay', 12, L('Seno', 'Hay')),
     });
     I({
@@ -248,7 +258,7 @@ export class Research {
       z: STRAW.z,
       radius: 1.5,
       label: () => L('Vzít slámu na podestýlku', 'Take straw for bedding'),
-      enabled: raisingOn,
+      enabled: feedOn,
       act: () => this.take('straw', 3, L('Sláma', 'Straw')),
     });
     I({
@@ -256,7 +266,7 @@ export class Research {
       z: TAP.z,
       radius: 1.6,
       label: () => L('Natočit vodu do kbelíku', 'Fill the water bucket'),
-      enabled: raisingOn,
+      enabled: feedOn,
       act: () => this.take('water', 3, L('Voda', 'Water')),
     });
     this.carrots.forEach((c) =>
@@ -265,7 +275,7 @@ export class Research {
         z: c.z,
         radius: 1.0,
         label: () => L('Vytrhnout mrkev', 'Pull carrots'),
-        enabled: () => raisingOn() && c.avail,
+        enabled: () => feedOn() && c.avail,
         act: () => {
           if (this.take('carrot', 2, L('Mrkev', 'Carrot')) > 0) {
             c.avail = false;
@@ -280,7 +290,7 @@ export class Research {
         z: c.z,
         radius: 1.0,
         label: () => L('Natrhat kapustu', 'Pick kale'),
-        enabled: () => raisingOn() && c.avail,
+        enabled: () => feedOn() && c.avail,
         act: () => {
           if (this.take('kale', 2, L('Kapusta', 'Kale')) > 0) {
             c.avail = false;
@@ -308,7 +318,7 @@ export class Research {
         },
         radius: 1.2,
         label: () => L('Natrhat pampelišky', 'Pick dandelions'),
-        enabled: () => raisingOn() && d.avail,
+        enabled: () => feedOn() && d.avail,
         act: () => {
           if (this.take('dandelion', 3, L('Pampelišky', 'Dandelions')) > 0) {
             d.avail = false;
@@ -322,7 +332,7 @@ export class Research {
       z: TURBO.z,
       radius: 1.6,
       label: () => `${L('Vzít', 'Take')} BunnyBoost™ (${this.turboLeft})`,
-      enabled: () => raisingOn() && !!this.turboObj && this.turboLeft > 0,
+      enabled: () => feedOn() && !!this.turboObj && this.turboLeft > 0,
       act: () => {
         const n = this.take('turbo', Math.min(10, this.turboLeft), 'BunnyBoost™');
         this.turboLeft -= n;
@@ -531,6 +541,10 @@ export class Research {
           this.g.refreshObjective();
         },
         weigh: () => this.weigh(i),
+        log: () => {
+          this.g.hud.closeWindow();
+          this.openLogbook();
+        },
         close: () => this.g.hud.closeWindow(),
       });
     this.g.hud.openCustom('', render);
@@ -750,8 +764,10 @@ export class Research {
     if (i >= 0 && this.slots[i]) this.slots[i].released = true;
   }
 
+  /** final day done: every rabbit weighed AND its weight written into the logbook */
   allWeighedFinal(): boolean {
-    return !!this.raising && this.raising.finished && this.raising.allWeighed();
+    const R = this.raising;
+    return !!R && R.finished && R.allWeighed() && R.rabbits.every((r) => R.currentRows(r).weightRow.weightEntered !== null);
   }
 
   markers(): MapMarker[] {

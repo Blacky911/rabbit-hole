@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { L } from '../core/L';
 import { box, cone, cyl, group } from '../world/lowpoly';
+import type { SwingStyle } from '../entities/player';
+import { LAYOUT } from '../world/garden';
 
 export type WoundType =
   | 'bruise'
@@ -63,6 +65,31 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
 
 export const WEAPON_ORDER: WeaponId[] = ['stick', 'nailbat', 'rake', 'hammer', 'shovel', 'pitchfork', 'knife', 'shears', 'axe', 'scythe', 'pistol', 'vz58', 'shotgun', 'chainsaw'];
 
+/** How each melee weapon is swung (player animation). */
+export function swingStyle(id: WeaponId): SwingStyle {
+  switch (id) {
+    case 'scythe':
+    case 'stick':
+    case 'nailbat':
+      return 'sweep';
+    case 'pitchfork':
+    case 'knife':
+    case 'shears':
+      return 'stab';
+    default:
+      return 'chop';
+  }
+}
+
+/** Attach a weapon model to the right hand with the right grip orientation. */
+export function holdWeapon(m: THREE.Object3D, id: WeaponId): void {
+  const kind = WEAPONS[id].kind;
+  if (kind === 'gun' || kind === 'saw') m.rotation.set(Math.PI / 2, 0, 0);
+  // scythe: blade turned to lead the right-to-left sweep
+  else if (id === 'scythe') m.rotation.set(-1.15, Math.PI / 2, 0);
+  else m.rotation.set(-1.1, 0, 0);
+}
+
 export function weaponName(id: WeaponId): string {
   return L(WEAPONS[id].cs, WEAPONS[id].en);
 }
@@ -90,7 +117,7 @@ export function weaponModel(id: WeaponId): THREE.Group {
     case 'hammer':
       return group(cyl(0.022, 0.022, 0.38, wood, 5, { y: -0.14 }), box(0.06, 0.06, 0.18, '#5d6166', { y: -0.33, z: 0.03 }));
     case 'shovel':
-      return group(cyl(0.02, 0.02, 1.2, wood, 5, { y: -0.5 }), box(0.24, 0.32, 0.03, '#6b6f73', { y: -1.25 }), box(0.12, 0.04, 0.04, wood, { y: 0.1 }));
+      return group(cyl(0.02, 0.02, 1.2, wood, 5, { y: -0.5 }), box(0.24, 0.32, 0.03, '#a3abb1', { y: -1.25 }), box(0.12, 0.04, 0.04, wood, { y: 0.1 }));
     case 'pitchfork':
       return group(
         cyl(0.02, 0.02, 1.4, wood, 5, { y: -0.55 }),
@@ -107,7 +134,8 @@ export function weaponModel(id: WeaponId): THREE.Group {
         box(0.025, 0.22, 0.01, steel, { x: 0.015, y: -0.33, rz: 0.06 }),
       );
     case 'axe':
-      return group(cyl(0.022, 0.026, 0.75, wood, 5, { y: -0.3 }), box(0.04, 0.16, 0.22, '#8f979c', { y: -0.62, z: 0.1 }), box(0.045, 0.18, 0.02, '#cfd6da', { y: -0.62, z: 0.21 }));
+      // the head (and its edge) faces -Z: the leading side in the player's overhead chop
+      return group(cyl(0.022, 0.026, 0.75, wood, 5, { y: -0.3 }), box(0.04, 0.16, 0.22, '#8f979c', { y: -0.62, z: -0.1 }), box(0.045, 0.18, 0.02, '#cfd6da', { y: -0.62, z: -0.21 }));
     case 'scythe':
       return group(cyl(0.02, 0.02, 1.6, wood, 5, { y: -0.7 }), box(0.03, 0.06, 0.75, '#b9c0c5', { y: -1.48, z: 0.35, rx: 0.15 }), box(0.12, 0.03, 0.03, wood, { y: -0.6, z: 0.05 }));
     case 'pistol':
@@ -141,29 +169,43 @@ export function weaponModel(id: WeaponId): THREE.Group {
   }
 }
 
+/** How a weapon is displayed in the world:
+ *  ground – lying flat; lean – standing against a wall (top tilted towards local +Z, i.e. `rot` faces the wall);
+ *  surface – lying on a bench/dresser at `y`; stuck – axe chopped into the block; crate – inside the ammo crate. */
+export type WeaponPlacement = 'ground' | 'lean' | 'surface' | 'stuck' | 'crate';
+
+const SHED = LAYOUT.shed;
+const BARN = LAYOUT.barn;
+/** workbench in the shed (west wall): top at y 0.9 */
+export const BENCH = { x: SHED.x - SHED.w / 2 + 0.6, z: SHED.z, y: 0.9 };
+/** rifle crate in the barn, against the east wall */
+export const CRATE = { x: BARN.x + BARN.w / 2 - 0.65, z: BARN.z + 0.4, w: 0.55, d: 1.2, h: 0.45 };
+
 /** Where each weapon lies in the garden. */
-export const WEAPON_SPOTS: { id: WeaponId; x: number; z: number; rot: number; y?: number; hidden?: 'drawer' | 'safe' | 'secret' }[] = [
+export const WEAPON_SPOTS: { id: WeaponId; x: number; z: number; rot: number; y?: number; place?: WeaponPlacement; hidden?: 'drawer' | 'safe' | 'secret' | 'crate' }[] = [
   { id: 'stick', x: 3.5, z: -3.5, rot: 0.4 },
   { id: 'rake', x: -13.5, z: 17.2, rot: 1.2 },
-  { id: 'shovel', x: -26, z: -21.8, rot: 0.2 },
+  // leaning on the outside of the shed's sunny south wall (seen from the garden)
+  { id: 'shovel', x: SHED.x - 0.8, z: SHED.z + SHED.d / 2 + 0.13, rot: Math.PI, place: 'lean' },
   { id: 'pitchfork', x: 29.5, z: 26.8, rot: 2.6 },
   { id: 'knife', x: -2.2, z: -34.3, rot: 0.8, y: 0.99 },
   { id: 'shears', x: -27.5, z: 10, rot: 1.9 },
-  { id: 'axe', x: 24.4, z: 7.2, rot: 0.3, y: 0.62 },
-  { id: 'scythe', x: 31, z: -19.2, rot: 1.5 },
-  { id: 'pistol', x: 6.2, z: -30.5, rot: 0, hidden: 'drawer' },
+  { id: 'axe', x: LAYOUT.woodpile.x + 2.4, z: LAYOUT.woodpile.z + 1.2, rot: 0.3, place: 'stuck' },
+  // leaning on the outside of the barn's south wall
+  { id: 'scythe', x: BARN.x - 1.5, z: BARN.z + BARN.d / 2 + 0.2, rot: Math.PI, place: 'lean' },
+  { id: 'pistol', x: 5.75, z: -30.5, rot: 0.3, y: 0.7, hidden: 'drawer' }, // in the pulled-out drawer
   { id: 'shotgun', x: 2.6, z: -26.2, rot: 0, hidden: 'safe' },
-  { id: 'chainsaw', x: -29.4, z: -19.2, rot: 0.6, hidden: 'secret' },
-  { id: 'vz58', x: 34.4, z: -21.6, rot: 1.6, y: 0.0 },
+  { id: 'chainsaw', x: BENCH.x, z: BENCH.z - 0.1, rot: 0, y: BENCH.y, place: 'surface', hidden: 'secret' },
+  { id: 'vz58', x: CRATE.x, z: CRATE.z - 0.15, rot: 0, y: 0.1, place: 'crate', hidden: 'crate' },
 ];
 
 export const AMMO_SPOTS: { item: 'ammo9' | 'shells' | 'ammo762'; count: number; x: number; z: number; y?: number }[] = [
   { item: 'shells', count: 4, x: -2.9, z: -26.4, y: 0.52 },
   { item: 'shells', count: 4, x: -5.6, z: -34.4, y: 0.99 },
   { item: 'shells', count: 4, x: 4.8, z: -26.4 },
-  { item: 'shells', count: 6, x: 33.5, z: -22.5 },
+  { item: 'shells', count: 6, x: 33.2, z: -22.3 },
   { item: 'ammo9', count: 16, x: 6.65, z: -30.55, y: 0.92 }, // on top of the living-room dresser
-  { item: 'ammo9', count: 8, x: -30.3, z: -18.9, y: 0.92 },
+  { item: 'ammo9', count: 8, x: BENCH.x, z: BENCH.z + 1.1, y: BENCH.y }, // on the workbench
   { item: 'ammo762', count: 30, x: 26.2, z: -19.2 },
   { item: 'ammo762', count: 30, x: -26.3, z: -21.9 },
 ];

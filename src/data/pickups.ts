@@ -6,6 +6,10 @@ export interface PickupDef {
   count: number;
   x: number;
   z: number;
+  /** height of the surface it lies on (workbench…) */
+  y?: number;
+  /** fixed yaw (otherwise pseudo-random) */
+  rot?: number;
 }
 
 export const PICKUPS: PickupDef[] = [
@@ -23,7 +27,7 @@ export const PICKUPS: PickupDef[] = [
   { key: 'nails1', item: 'nails', count: 1, x: -29.8, z: -21.2 },
   { key: 'nails2', item: 'nails', count: 1, x: 6, z: -24 },
   // hammer
-  { key: 'hammer', item: 'hammer', count: 1, x: -27, z: -21.5 },
+  { key: 'hammer', item: 'hammer', count: 1, x: -30.4, z: -21.0, y: 0.9, rot: 0 }, // on the shed workbench
   // corrugated sheets (need 2)
   { key: 'sheet1', item: 'sheet', count: 1, x: 30, z: -20.5 },
   { key: 'sheet2', item: 'sheet', count: 1, x: 36, z: 22 },

@@ -189,7 +189,7 @@ export class Gear {
     const id = s.id;
     inv.remove(id, 1);
     const old = this.equip[slot];
-    if (old) inv.add(old, 1);
+    if (old) this.giveOrDrop(old, 1);
     this.equip[slot] = id;
     this.sel = -1;
     this.apply();
@@ -427,11 +427,21 @@ export class Gear {
     this.g.sfx('ui_close');
   }
 
-  /** Put items on the ground in front of the player as a pickup. */
-  dropItem(id: string, count: number): void {
+  /** Add to the inventory; whatever does not fit is dropped on the ground next to the player.
+   *  Returns how many ended up on the ground. */
+  giveOrDrop(id: string, count: number): number {
+    const left = count - this.g.state.inventory.add(id, count);
+    if (left > 0) this.dropItem(id, left, true);
+    return left;
+  }
+
+  /** Put items on the ground in front of the player as a pickup (`scatter` = random spot around her). */
+  dropItem(id: string, count: number, scatter = false): void {
     const p = this.g.player;
-    const x = p.pos.x + Math.sin(p.yaw) * 0.9;
-    const z = p.pos.z + Math.cos(p.yaw) * 0.9;
+    const a = scatter ? p.yaw + (this.rand() - 0.5) * 2.4 : p.yaw;
+    const r = scatter ? 0.8 + this.rand() * 0.6 : 0.9;
+    const x = p.pos.x + Math.sin(a) * r;
+    const z = p.pos.z + Math.cos(a) * r;
     const obj = itemModel(id);
     obj.rotation.y = this.rand() * Math.PI * 2;
     obj.position.set(x, 0, z);

@@ -27,6 +27,16 @@ easter egg s autem a lovem lukem, házení hračky Maxovi.
 - [x] Upuštěné věci leží na zemi jako skutečné modely.
 - [x] Test → commit → nasazení.
 
+## Mezikolo – připomínky po fázi 2 (19. 12.)
+- [x] Lopata opřená o venkovní stěnu kůlny, kosa o stěnu stodoly; kladivo a motorová pila na ponku.
+- [x] Sekera zaseknutá ostřím dolů (a správně natočená i v ruce).
+- [x] SA vz. 58 v otevírací vojenské bedně ve stodole.
+- [x] Ikony nábojů: 9 mm = krabička s krátkými náboji, 7,62 = plechovka s dlouhými.
+- [x] Poslední den: jen vážení + deník (tlačítko Deník v boxu), bez napájení/podestýlky, krmivo se nesbírá; vedoucí volá až po zápisu.
+- [x] Vyznačené staveniště porážkového stolu.
+- [x] Materiál z porážky (a další odměny) se při plném inventáři vysype na zem.
+- [x] Různé pohyby útoku: shora (sekera, kladivo, lopata, hrábě), vodorovně (kosa, klacky), bodnutí (vidle, nůž, nůžky).
+
 ## Fáze 3 – zahrada a králíkárna (21.–22. 12.)
 - [ ] Budovy blíž k sobě (~60 % vzdáleností), zahrada stejně velká, okraje dosázet; upravit mapu, rozmístění věcí/zbraní, trasu tutoriálu. *(pozn. 3)*
 - [ ] Králíkárna 6 boxů: 3 starší králíci od začátku → porážka ve 2. iteraci (stůl se staví dřív) → brzké materiály; 3 noví = výkrm, deník, mutant. Úprava uložení hry a dialogů vedoucího. *(dotaz 1)*
