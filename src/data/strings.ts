@@ -12,7 +12,7 @@ const cs = {
   'menu.controls': 'Ovládání',
   'menu.nameMissing': 'Zadej prosím jméno.',
   'menu.controlsText':
-    '⌨ WASD – pohyb · Shift – běh · Myš – kamera a míření (klikni do hry) · Levé tlačítko – útok · Kolečko / 1–0 – zbraně · R – přebít · E – interakce · Mezerník – úskok · H – léčení · I – inventář · M – mapa · J – deník · Šipky – kamera bez myši · Esc – pauza',
+    '⌨ WASD – pohyb (A/D úkrok, W+A / W+D zatáčí i bez myši) · Shift – běh (jen vpřed) · Myš – kamera a míření (klikni do hry) · Levé tlačítko – útok · Kolečko / 1–0 – zbraně · R – přebít · E – interakce · Mezerník – úskok · H – léčení · I – inventář · M – mapa · J – deník · Šipky – kamera bez myši · Esc – pauza',
   'menu.padText':
     '🎮 Ovladač: levá páčka – pohyb (naplno = běh) · pravá páčka – kamera a míření · RT – útok · A – interakce · B/LT – úskok · X – přebít · Y – léčení · LB/RB – zbraně · ↑ inventář · ↓ deník · View – mapa · Menu – pauza',
 
@@ -113,7 +113,7 @@ const cs = {
   'tut.skip': 'Přeskočit tutoriál',
   'tut.1': 'Dobrý den, {name}! Tady Ušák, váš vedoucí práce. Tak co, jste už na té zahradě?',
   'tut.2': 'Pro bakalářku o jatečné výtěžnosti potřebujeme vlastní data. Postavíte králíkárnu, vykrmíte králíky a budete je poctivě vážit. Žádné vymýšlení čísel!',
-  'tut.3': 'Nejdřív se trochu projděte. Pohyb je na W, A, S, D, se Shiftem běháte. Kamerou se rozhlížíte myší (klikněte do hry), nebo šipkami.',
+  'tut.3': 'Nejdřív se trochu projděte. Pohyb je na W, A, S, D – A a D jsou úkroky, W+A a W+D zatáčí. Se Shiftem běháte vpřed. Kamerou se rozhlížíte myší (klikněte do hry), nebo šipkami.',
   'tut.4': 'Výborně. Vpravo nahoře máte mapku – žluté body ukazují materiál na králíkárnu. Klávesou M otevřete velkou mapu.',
   'tut.5': 'Teď dojděte k nejbližšímu materiálu a seberte ho klávesou E.',
   'tut.6': 'Sebrané věci najdete v inventáři – klávesa I nebo Tab.',
@@ -141,7 +141,7 @@ const en: Record<StringKey, string> = {
   'menu.controls': 'Controls',
   'menu.nameMissing': 'Please enter a name.',
   'menu.controlsText':
-    '⌨ WASD – move · Shift – run · Mouse – camera & aim (click into the game) · Left click – attack · Wheel / 1–0 – weapons · R – reload · E – interact · Space – dodge · H – heal · I – inventory · M – map · J – logbook · Arrows – camera without mouse · Esc – pause',
+    '⌨ WASD – move (A/D strafe, W+A / W+D turn even without a mouse) · Shift – run (forward only) · Mouse – camera & aim (click into the game) · Left click – attack · Wheel / 1–0 – weapons · R – reload · E – interact · Space – dodge · H – heal · I – inventory · M – map · J – logbook · Arrows – camera without mouse · Esc – pause',
   'menu.padText':
     '🎮 Controller: left stick – move (full tilt = run) · right stick – camera & aim · RT – attack · A – interact · B/LT – dodge · X – reload · Y – heal · LB/RB – weapons · ↑ inventory · ↓ logbook · View – map · Menu – pause',
 
@@ -242,7 +242,7 @@ const en: Record<StringKey, string> = {
   'tut.skip': 'Skip tutorial',
   'tut.1': 'Hello, {name}! This is Ušák, your thesis supervisor. So, are you at the garden yet?',
   'tut.2': 'For a thesis on slaughter yield we need our own data. You will build a hutch, fatten the rabbits and weigh them honestly. No making numbers up!',
-  'tut.3': 'First, take a little walk. Move with W, A, S, D, hold Shift to run. Look around with the mouse (click into the game) or the arrow keys.',
+  'tut.3': 'First, take a little walk. Move with W, A, S, D – A and D strafe, W+A and W+D turn. Hold Shift to run forward. Look around with the mouse (click into the game) or the arrow keys.',
   'tut.4': 'Excellent. The minimap is in the top right – yellow dots show hutch materials. Press M to open the full map.',
   'tut.5': 'Now walk to the nearest material and pick it up with E.',
   'tut.6': 'Everything you pick up goes into your inventory – press I or Tab.',

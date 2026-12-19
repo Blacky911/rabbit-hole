@@ -742,28 +742,35 @@ export class Player {
     this.root.add(ring);
   }
 
-  /** Move with WASD relative to the camera yaw; face the aim point. */
+  /** Keyboard turn hint for the camera: -1/1 while W+A / W+D is held (arc steering without a mouse). */
+  turnHint = 0;
+
+  /** Move with WASD relative to the camera yaw; face the aim point (shooter style). */
   update(dt: number, input: Input, camYaw: number, aim: THREE.Vector3 | null, col: Colliders): void {
     let fx = 0;
     let fz = 0;
     if (!this.frozen) {
-      if (input.isDown('KeyW') || input.isDown('ArrowUp')) fz -= 1;
-      if (input.isDown('KeyS') || input.isDown('ArrowDown')) fz += 1;
-      if (input.isDown('KeyA') || input.isDown('ArrowLeft')) fx -= 1;
-      if (input.isDown('KeyD') || input.isDown('ArrowRight')) fx += 1;
+      if (input.isDown('KeyW')) fz -= 1;
+      if (input.isDown('KeyS')) fz += 1;
+      if (input.isDown('KeyA')) fx -= 1;
+      if (input.isDown('KeyD')) fx += 1;
     }
+    this.turnHint = fz < 0 && fx !== 0 ? fx : 0;
     let analog = 1;
     if (!this.frozen && input.enabled && (input.moveX || input.moveY)) {
       fx = input.moveX;
       fz = input.moveY;
       analog = Math.min(1, Math.hypot(fx, fz));
+      this.turnHint = 0;
     }
     const len = Math.hypot(fx, fz);
     let running = input.isDown('ShiftLeft') || input.isDown('ShiftRight') || (input.enabled && input.analogRun);
-    // no sprinting backwards: moving against the facing direction is a slower back-pedal
-    const back = aim !== null && fz > 0.3 && Math.abs(fx) < fz;
-    if (back) running = false;
-    const speed = (running ? this.runSpeed : this.walkSpeed) * (running ? 1 : Math.max(0.35, analog)) * (back ? 0.6 : 1);
+    // sprint only forwards (W, W+A, W+D): forward component must dominate or equal the side one
+    const fwd = len > 0 ? -fz / len : 0;
+    if (fwd < 0.6) running = false;
+    // strafing is a bit slower, back-pedalling much slower
+    const dirMul = fwd >= 0.6 ? 1 : fwd > -0.3 ? 0.85 : 0.6;
+    const speed = (running ? this.runSpeed : this.walkSpeed) * (running ? 1 : Math.max(0.35, analog)) * dirMul;
     let mx = 0;
     let mz = 0;
     if (len > 0) {
@@ -797,8 +804,16 @@ export class Player {
     this.yaw += d * Math.min(1, dt * 14);
     this.body.rotation.y = this.yaw;
 
+    // movement in body space (for strafe / back-pedal animation)
+    const cy = Math.cos(this.yaw);
+    const sy = Math.sin(this.yaw);
+    this.localFwd = this.vel.x * sy + this.vel.z * cy;
+    this.localSide = this.vel.x * cy - this.vel.z * sy;
     this.animate(dt, this.vel.length() / this.runSpeed);
   }
+  private localFwd = 0;
+  private localSide = 0;
+  private sideMix = 0;
 
   private animate(dt: number, amt: number): void {
     this.moveAmt += (amt - this.moveAmt) * Math.min(1, dt * 10);
@@ -807,11 +822,25 @@ export class Player {
     const s = Math.sin(this.phase);
     const c = Math.cos(this.phase);
     const swingA = m * 1.1;
-    this.legL.rotation.x = s * swingA;
-    this.legR.rotation.x = -s * swingA;
-    this.kneeL.rotation.x = Math.max(0, -c) * swingA * 1.1;
-    this.kneeR.rotation.x = Math.max(0, c) * swingA * 1.1;
-    this.armL.rotation.x = -s * swingA * 0.8;
+    // gait blend: forward/back walk vs. side-step shuffle
+    const v = Math.hypot(this.localFwd, this.localSide);
+    const ratio = v > 0.3 ? Math.abs(this.localSide) / v : 0;
+    const sideT = THREE.MathUtils.clamp((ratio - 0.75) / 0.2, 0, 1);
+    this.sideMix += (sideT - this.sideMix) * Math.min(1, dt * 8);
+    const sm = this.sideMix;
+    const fwdSign = v > 0.3 && this.localFwd < -0.3 * v ? -1 : 1;
+    const sideDir = this.localSide >= 0 ? 1 : -1; // +1 = towards her left (+X)
+    const fw = (1 - sm) * fwdSign;
+    // side-step: legs open and close (never cross much), lead leg in the direction of travel
+    const open = Math.max(-0.12, s) * 0.42 * sm * Math.min(1, m * 2.2);
+    const lead = Math.max(0, c) * 0.1 * sm * Math.min(1, m * 2.2);
+    this.legL.rotation.z = -0.035 + open + (sideDir > 0 ? lead : 0);
+    this.legR.rotation.z = 0.035 - open - (sideDir < 0 ? lead : 0);
+    this.legL.rotation.x = s * swingA * fw;
+    this.legR.rotation.x = -s * swingA * fw;
+    this.kneeL.rotation.x = Math.max(0, -c) * swingA * 1.1 * (1 - sm) + sm * m * (0.25 + Math.abs(s) * 0.25);
+    this.kneeR.rotation.x = Math.max(0, c) * swingA * 1.1 * (1 - sm) + sm * m * (0.25 + Math.abs(s) * 0.25);
+    this.armL.rotation.x = -s * swingA * 0.8 * (1 - sm * 0.8);
     this.elbowL.rotation.x = -0.2 - m * 0.6;
     if (this.pose === 'gun' && this.swing < 0) {
       this.armR.rotation.x = -Math.PI / 2 + 0.1 - this.recoil * 0.6;
@@ -820,7 +849,7 @@ export class Player {
       this.elbowL.rotation.x = -0.6;
       this.recoil = Math.max(0, this.recoil - dt * 6);
     } else if (this.swing < 0) {
-      this.armR.rotation.x = s * swingA * 0.8;
+      this.armR.rotation.x = s * swingA * 0.8 * (1 - sm * 0.8);
       this.elbowR.rotation.x = -0.2 - m * 0.6;
     } else {
       // overhead swing: raise then strike
@@ -834,9 +863,14 @@ export class Player {
     if (this.dead) {
       this.body.rotation.x = Math.min(Math.PI / 2, this.body.rotation.x + dt * 4);
       this.body.position.y = 0.15;
-    } else this.body.rotation.x = 0;
-    this.torso.rotation.y = s * 0.12 * m;
-    this.torso.rotation.x = m * 0.12;
+      this.body.rotation.z = 0;
+    } else {
+      this.body.rotation.x = 0;
+      // lean slightly into a side-step
+      this.body.rotation.z = -sideDir * 0.07 * sm * Math.min(1, m * 2);
+    }
+    this.torso.rotation.y = s * 0.12 * m * (1 - sm);
+    this.torso.rotation.x = m * 0.12 * (fwdSign > 0 ? 1 : -0.4) * (1 - sm * 0.6);
     this.hairBack.rotation.x = 0.05 + m * 0.22 + Math.sin(this.phase * 2) * 0.04 * m;
   }
 }

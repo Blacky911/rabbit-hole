@@ -1,0 +1,30 @@
+# Roadmap – 4. kolo připomínek (od 19. 12. 2026)
+
+Odloženo na později (po 23. 12.): herní režimy (příběh / přežití / volné hraní), tvorba postavy,
+easter egg s autem a lovem lukem.
+
+## Fáze 1 – ovládání a pohyb (20. 12.)
+- [x] Myš se po zavření okna automaticky znovu zachytí; jednoduché akce (zatloukání) ji vůbec neuvolní; hra se nepauzuje při otevřeném okně. *(pozn. 2)*
+- [x] Ovládání jako ve střílečce: postava se vždy dívá ve směru kamery, A/D = úkrok bokem s vlastní animací, S = couvání, sprint jen W / W+A / W+D (i na ovladači). *(pozn. 7, 8)*
+- [x] W+A / W+D zatáčí kameru i bez myši (oblouk); návod k vypnutí blokace touchpadu ve Windows. *(pozn. 1)*
+- [x] Mrkev roste v záhonech, ne mezi nimi.
+- [x] Telefon (hovor vedoucího) má pevnou výšku, text se v něm posouvá.
+- [x] Ruční uložení hry v menu pauzy.
+- [x] Verze hry na hlavní obrazovce (a v pauze).
+- [x] Test → commit → nasazení.
+
+## Fáze 2 – inventář (20.–21. 12.)
+- [ ] Okamžité překreslení inventáře po oblečení / použití / zahození. *(pozn. 4)*
+- [ ] Obrázkové ikony vykreslené z 3D modelů věcí. *(pozn. 5)*
+- [ ] Kreslená silueta postavy se sloty vedle těla (hlava, tělo, ruce, záda, amulet).
+- [ ] Drag & drop: slot ↔ slot, na siluetu = obléct, zpět do batohu, ven z okna = zahodit. Ovladač: A vybrat → A položit. *(pozn. 6)*
+- [ ] Test → commit → nasazení.
+
+## Fáze 3 – zahrada a králíkárna (21.–22. 12.)
+- [ ] Budovy blíž k sobě (~60 % vzdáleností), zahrada stejně velká, okraje dosázet; upravit mapu, rozmístění věcí/zbraní, trasu tutoriálu. *(pozn. 3)*
+- [ ] Králíkárna 6 boxů: 3 starší králíci od začátku → porážka ve 2. iteraci (stůl se staví dřív) → brzké materiály; 3 noví = výkrm, deník, mutant. Úprava uložení hry a dialogů vedoucího. *(dotaz 1)*
+- [ ] Víc hadrů: šuplík v domě, šňůra s prádlem, hadry z porážky. *(pozn. 9)*
+- [ ] Celý průchod hrou → commit → nasazení.
+
+## Fáze 4 – rezerva (22.–23. 12.)
+- [ ] Opravy z dalšího hraní, balanc, kontrola ovladače.

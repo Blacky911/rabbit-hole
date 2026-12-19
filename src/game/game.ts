@@ -106,6 +106,7 @@ export class Game {
     this.hud = new Hud(uiRoot, () => this.state.inventory, this.garden.features);
     this.padNav = new PadNav(uiRoot);
     this.hud.onResume = () => (this.paused = false);
+    this.hud.onSave = () => !this.dialog.open && !this.combat.active && this.save();
     this.dialog = new Dialog(uiRoot);
     this.fadeEl = document.createElement('div');
     this.fadeEl.className = 'fade';
@@ -121,6 +122,8 @@ export class Game {
     });
     events.on('langChanged', () => this.refreshObjective());
 
+    // no capture while a call offers a clickable "skip" button
+    this.input.shouldLock = () => (this.hud.window === 'none' || this.hud.keepLock) && !this.paused && !this.dialog.hasSkip;
     window.addEventListener('resize', () => this.onResize());
     document.addEventListener('pointerlockchange', () => {
       if (!this.input.locked && this.input.wantLock && this.hud.window === 'none' && !this.dialog.open) {
@@ -142,9 +145,9 @@ export class Game {
     localStorage.removeItem(Game.SAVE_KEY);
   }
 
-  save(): void {
+  save(): boolean {
     const ph = this.state.phase;
-    if (ph === 'boss' || ph === 'results' || ph === 'build' || ph === 'choose') return;
+    if (ph === 'boss' || ph === 'results' || ph === 'build' || ph === 'choose') return false;
     const d = {
       v: 1,
       name: this.state.playerName,
@@ -161,8 +164,10 @@ export class Game {
     };
     try {
       localStorage.setItem(Game.SAVE_KEY, JSON.stringify(d));
+      return true;
     } catch {
-      /* storage full or disabled – ignore */
+      /* storage full or disabled */
+      return false;
     }
   }
 
@@ -425,8 +430,9 @@ export class Game {
 
   /** Point the character should face: along the camera when armed, otherwise follow movement. */
   private aimPoint(): THREE.Vector3 | null {
-    if (this.combat.current || this.combat.active) return this.player.pos.clone().addScaledVector(this.rig.forward(), 10);
-    return null;
+    // shooter-style: she always faces where the camera looks (strafe with A/D, back-pedal with S)
+    if (this.camFocus || this.player.dead) return null;
+    return this.player.pos.clone().addScaledVector(this.rig.forward(), 10);
   }
 
   private nearestInteractable(): Interactable | null {
@@ -497,12 +503,14 @@ export class Game {
     this.handleKeys();
     const uiBlocking = this.dialog.open || this.hud.window !== 'none' || this.paused;
     this.input.enabled = !uiBlocking;
-    // pointer lock only while actually playing
-    const wantLock = this.hud.window === 'none' && !this.paused && !this.camFocus;
+    // pointer lock while playing (also during cutscenes and keyboard-only windows like hammering)
+    const wantLock = this.input.shouldLock();
     this.input.wantLock = wantLock;
+    this.input.padActive = pad.active(this.input.lastKbm);
     if (!wantLock && this.input.locked) document.exitPointerLock();
+    else if (wantLock && !this.input.locked) this.input.tryRelock(pad.active(this.input.lastKbm));
     this.hud.setCrosshair(!uiBlocking && !this.camFocus, !this.input.locked && !pad.active(this.input.lastKbm));
-    this.rig.look(dt, this.input, pad, !uiBlocking || this.dialog.open);
+    this.rig.look(dt, this.input, pad, !uiBlocking || this.dialog.open, uiBlocking || this.camFocus ? 0 : this.player.turnHint);
 
     if (!this.paused) {
       const aim = uiBlocking ? null : this.aimPoint();

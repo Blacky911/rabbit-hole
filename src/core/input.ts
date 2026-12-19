@@ -71,7 +71,43 @@ export class Input {
       if (e.button === 0) this.mouseDown = false;
     });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
+    // a click / key that closed a window: re-capture the mouse inside the same user gesture
+    const relock = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.code === 'Escape') return;
+      if (!this.locked && !this.padActive && this.shouldLock()) {
+        try {
+          const r = el.requestPointerLock?.() as unknown as Promise<void> | undefined;
+          r?.catch?.(() => {});
+        } catch {
+          /* denied – the click hint stays */
+        }
+      }
+    };
+    window.addEventListener('click', relock);
+    window.addEventListener('keyup', relock);
     el.addEventListener('wheel', (e) => (this.wheel += Math.sign(e.deltaY)), { passive: true });
+  }
+
+  /** live "should the mouse be captured now" check (set by the game) */
+  shouldLock: () => boolean = () => false;
+  /** true while a gamepad is the active device (no pointer lock then) */
+  padActive = false;
+  private relockAt = 0;
+  /** Re-acquire pointer lock after a window closed. Browsers only allow it right after a user
+   *  gesture (click / key), so we try while the page still has transient user activation. */
+  tryRelock(padActive: boolean): void {
+    if (padActive || !document.hasFocus()) return;
+    const now = performance.now();
+    if (now < this.relockAt) return;
+    const ua = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+    if (ua && !ua.isActive) return;
+    this.relockAt = now + 400;
+    try {
+      const r = this.el.requestPointerLock?.() as unknown as Promise<void> | undefined;
+      r?.catch?.(() => {});
+    } catch {
+      /* not allowed now – the click hint stays */
+    }
   }
 
   /** Inject a one-frame key press (used by the gamepad mapping). */

@@ -39,11 +39,16 @@ export class CameraRig {
   }
 
   /** Feed look input (mouse delta when pointer-locked, arrows, right stick). */
-  look(dt: number, input: Input, pad: Pad, enabled: boolean): void {
+  private lastMouseLook = 0;
+  look(dt: number, input: Input, pad: Pad, enabled: boolean, turnHint = 0): void {
     if (!enabled) {
       input.lookDX = input.lookDY = 0;
       return;
     }
+    const now = performance.now();
+    if (input.lookDX !== 0) this.lastMouseLook = now;
+    // W+A / W+D without the mouse: steer in an arc (camera slowly turns that way)
+    if (turnHint && now - this.lastMouseLook > 700) this.yaw -= turnHint * 1.5 * dt;
     this.yaw -= input.lookDX * this.sensitivity;
     this.pitch += input.lookDY * this.sensitivity * (this.invertY ? -1 : 1);
     input.lookDX = input.lookDY = 0;

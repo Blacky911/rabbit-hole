@@ -52,6 +52,7 @@ export function nailGame(hud: Hud, o: NailGameOpts): void {
       if (done >= o.nails) {
         alive = false;
         window.removeEventListener('keydown', onKey);
+        window.removeEventListener('mousedown', onMouse, true);
         setTimeout(() => {
           hud.closeWindow();
           o.onDone();
@@ -70,7 +71,12 @@ export function nailGame(hud: Hud, o: NailGameOpts): void {
       hit();
     }
   };
+  // with the mouse still captured, a left click anywhere strikes
+  const onMouse = (e: MouseEvent) => {
+    if (document.pointerLockElement && e.button === 0) hit();
+  };
   window.addEventListener('keydown', onKey);
+  window.addEventListener('mousedown', onMouse, true);
 
   const render = (el: HTMLDivElement) => {
     el.classList.add('nailgame');
@@ -88,6 +94,7 @@ export function nailGame(hud: Hud, o: NailGameOpts): void {
     b.onclick = hit;
   };
   hud.openCustom('', render, false);
+  hud.keepLock = true;
   let last = performance.now();
   const tick = (now: number) => {
     if (!alive) return;

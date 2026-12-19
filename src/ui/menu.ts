@@ -26,6 +26,7 @@ export function showMainMenu(root: HTMLElement, hasSave = false): Promise<{ name
     if (hasSave) start.style.marginTop = '8px';
     const controls = h('div', 'controls', '', card);
     const padc = h('div', 'controls', '', card);
+    h('div', 'menu-version', __APP_VERSION__, wrap);
 
     const render = () => {
       title.textContent = t('menu.title');

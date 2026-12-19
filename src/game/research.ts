@@ -103,7 +103,7 @@ export class Research {
     for (const row of [0, 2])
       for (let k = 0; k < 6; k++) {
         const x = beds.x - beds.w / 2 + 2 + k * ((beds.w - 4) / 5);
-        const z = beds.z - beds.d / 2 + 1 + row * 2.1 + 0.9;
+        const z = beds.z - beds.d / 2 + 1 + row * 2.1 + 0.35; // inside the bed (1.3 deep), beside the centre plant row
         const o = group(
           cone(0.06, 0.2, '#f07c1f', 5, { y: 0.27, rx: Math.PI }),
           cone(0.05, 0.3, '#3f9a35', 4, { y: 0.45, x: 0.03 }),

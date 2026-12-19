@@ -100,13 +100,17 @@ export class Dialog {
   open = false;
   skipLabel = '';
   onSkip: (() => void) | null = null;
+  /** a clickable skip button is shown (the mouse must stay free) */
+  get hasSkip(): boolean {
+    return this.open && !!this.onSkip && !!this.skipLabel;
+  }
 
   constructor(root: HTMLElement) {
     this.el = h('div', 'panel dialog', undefined, root);
     this.el.style.display = 'none';
     this.canvas = h('canvas', '', undefined, this.el);
     this.canvas.width = this.canvas.height = 96;
-    const col = h('div', '', undefined, this.el);
+    const col = h('div', 'col', undefined, this.el);
     col.style.flex = '1';
     this.who = h('div', 'who', '', col);
     this.txt = h('div', 'txt', '', col);
@@ -144,6 +148,7 @@ export class Dialog {
     if (n !== this.shown.length) {
       this.shown = this.full.slice(0, n);
       this.txt.textContent = this.shown;
+      this.txt.scrollTop = this.txt.scrollHeight;
     }
   }
 

@@ -1,4 +1,5 @@
 // In-game HUD: objective, minimap, interaction prompt, toasts, inventory window, full map, pause.
+import { L } from '../core/L';
 import { events } from '../core/events';
 import { getLang, t } from '../core/i18n';
 import type { Inventory } from '../core/state';
@@ -150,6 +151,10 @@ export class Hud {
     render(this.winEl);
   }
   customClosable = true;
+  /** manual save from the pause menu; returns false when saving is not possible now */
+  onSave: (() => boolean) | null = null;
+  /** the open window is keyboard-driven: keep the mouse captured (no click needed afterwards) */
+  keepLock = false;
   refresh(): void {
     if (this.window === 'custom' && this.winEl && this.customRender) {
       const st = this.winEl.scrollTop;
@@ -161,6 +166,7 @@ export class Hud {
 
   closeWindow(): void {
     this.customRender = null;
+    this.keepLock = false;
     this.window = 'none';
     this.windowWrap.style.display = 'none';
     this.winEl?.remove();
@@ -229,7 +235,13 @@ export class Hud {
       this.closeWindow();
       this.onResume?.();
     };
+    const sv = h('button', '', L('💾 Uložit hru', '💾 Save game'), btns);
+    sv.onclick = () => {
+      const ok = this.onSave?.() ?? false;
+      this.toast(ok ? L('Hra uložena.', 'Game saved.') : L('Teď uložit nejde (stavba, výběr plemene nebo souboj). Hra se uloží sama hned potom.', 'Cannot save right now (building, breed choice or fight). It autosaves right after.'), ok ? 'good' : 'bad');
+    };
     for (const k of ['menu.controlsText', 'menu.padText'] as const)
       h('div', 'controls', t(k), this.winEl!).style.cssText = 'margin-top:14px;font-size:12px;color:var(--ink-dim);max-width:340px;line-height:1.5';
+    h('div', 'version', __APP_VERSION__, this.winEl!);
   }
 }
