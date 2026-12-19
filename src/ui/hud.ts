@@ -5,6 +5,7 @@ import { getLang, t } from '../core/i18n';
 import type { Inventory } from '../core/state';
 import { ITEMS } from '../data/items';
 import type { MapFeature } from '../world/garden';
+import { iconEl } from './icons';
 import { h } from './dom';
 import { drawMap, type MapMarker } from './map';
 
@@ -202,8 +203,7 @@ export class Hud {
       const slot = h('div', 'slot interactive', undefined, grid);
       if (!s) return;
       const d = ITEMS[s.id];
-      const ic = h('div', 'ic', d.glyph, slot);
-      ic.style.background = d.color;
+      iconEl(s.id, slot);
       if (s.count > 1) h('div', 'n', String(s.count), slot);
       slot.addEventListener('mouseenter', () => {
         grid.querySelectorAll('.sel').forEach((e) => e.classList.remove('sel'));

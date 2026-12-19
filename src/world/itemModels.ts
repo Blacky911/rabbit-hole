@@ -1,6 +1,16 @@
 // Low-poly world models for items lying on the ground / held in hand.
 import * as THREE from 'three';
-import { box, cyl, group } from './lowpoly';
+import { ball, box, cone, cyl, group, mat } from './lowpoly';
+
+const torus = (r: number, t: number, color: string, o: { x?: number; y?: number; z?: number; rx?: number; ry?: number } = {}) => {
+  const m = new THREE.Mesh(new THREE.TorusGeometry(r, t, 6, 14), mat(color));
+  m.position.set(o.x ?? 0, o.y ?? 0, o.z ?? 0);
+  m.rotation.set(o.rx ?? 0, o.ry ?? 0, 0);
+  return m;
+};
+/** a single cartridge lying along X */
+const round = (x: number, z: number, len: number, r: number, brass: string, tip: string, y = 0) =>
+  group(cyl(r, r, len, brass, 8, { x, y: y + r, z, rz: Math.PI / 2 }), cone(r * 0.95, len * 0.45, tip, 8, { x: x + len / 2 + len * 0.2, y: y + r, z, rz: -Math.PI / 2 }));
 
 export function itemModel(id: string): THREE.Object3D {
   switch (id) {
@@ -41,6 +51,165 @@ export function itemModel(id: string): THREE.Object3D {
         box(0.12, 0.02, 0.2, '#55595e', { y: 0.02, x: -0.07 }),
         box(0.12, 0.02, 0.2, '#55595e', { y: 0.02, x: 0.07 }),
         cyl(0.02, 0.02, 0.2, '#3d4045', 6, { y: 0.03, rx: Math.PI / 2 }),
+      );
+    case 'pellets':
+      return group(
+        box(0.42, 0.55, 0.22, '#d8c49a', { y: 0.28 }),
+        box(0.43, 0.16, 0.23, '#2f7a3a', { y: 0.3 }),
+        box(0.36, 0.05, 0.16, '#bfa77a', { y: 0.58 }),
+        ...Array.from({ length: 6 }, (_, i) => cyl(0.025, 0.025, 0.05, '#8a6a3a', 5, { x: -0.25 + (i % 3) * 0.05, y: 0.025, z: 0.2 + Math.floor(i / 3) * 0.06, rz: Math.PI / 2 })),
+      );
+    case 'hay':
+      return group(
+        box(0.6, 0.34, 0.4, '#d9c065', { y: 0.17 }),
+        box(0.62, 0.02, 0.42, '#8a6a2a', { y: 0.17, x: 0.15 }),
+        box(0.62, 0.02, 0.42, '#8a6a2a', { y: 0.17, x: -0.15 }),
+        ...Array.from({ length: 5 }, (_, i) => box(0.02, 0.12, 0.02, '#e8d48a', { x: -0.25 + i * 0.12, y: 0.38, z: (i % 2) * 0.1 - 0.05, rz: (i - 2) * 0.3 })),
+      );
+    case 'carrot':
+      return group(
+        cone(0.08, 0.45, '#f07c1f', 6, { y: 0.08, rz: Math.PI / 2 }),
+        cone(0.035, 0.2, '#3f9a35', 4, { x: 0.3, y: 0.12, rz: -1.2 }),
+        cone(0.035, 0.22, '#4fae3f', 4, { x: 0.3, y: 0.06, rz: -1.9 }),
+        cone(0.035, 0.18, '#3f9a35', 4, { x: 0.29, y: 0.09, z: 0.04, rz: -1.5 }),
+      );
+    case 'dandelion':
+      return group(
+        ...Array.from({ length: 6 }, (_, k) => {
+          const a = (k / 6) * Math.PI * 2;
+          return cone(0.05, 0.28, '#3f8a3a', 3, { x: Math.cos(a) * 0.12, y: 0.03, z: Math.sin(a) * 0.12, rx: Math.PI / 2.2, ry: -a });
+        }),
+        cyl(0.012, 0.012, 0.2, '#5aa04a', 4, { y: 0.1 }),
+        ball(0.08, '#f2d23b', 1, { y: 0.22 }),
+      );
+    case 'kale':
+      return group(
+        ...Array.from({ length: 7 }, (_, j) => {
+          const a = (j / 7) * Math.PI * 2;
+          return cone(0.1, 0.38, j % 2 ? '#2f7a3a' : '#3d8f45', 4, { x: Math.cos(a) * 0.12, y: 0.16, z: Math.sin(a) * 0.12, rx: Math.sin(a) * 0.6, rz: -Math.cos(a) * 0.6 });
+        }),
+        ball(0.12, '#2a6b33', 0, { y: 0.1 }),
+      );
+    case 'turbo':
+      return group(
+        cyl(0.13, 0.13, 0.4, '#8de04a', 10, { y: 0.2 }),
+        cyl(0.135, 0.135, 0.16, '#1d1d1d', 10, { y: 0.2 }),
+        cyl(0.06, 0.1, 0.08, '#8de04a', 10, { y: 0.44 }),
+        cyl(0.065, 0.065, 0.06, '#d23b2a', 10, { y: 0.5 }),
+      );
+    case 'water':
+      return group(
+        cyl(0.2, 0.15, 0.34, '#3a7fc0', 10, { y: 0.17 }),
+        cyl(0.18, 0.18, 0.02, '#7fc4f0', 10, { y: 0.3 }),
+        torus(0.2, 0.012, '#6b6f74', { y: 0.36, rx: 0.3 }),
+      );
+    case 'ammo9':
+      return group(
+        box(0.4, 0.12, 0.28, '#3d5a3a', { y: 0.06 }),
+        ...[-0.1, 0, 0.1].map((z) => round(-0.02, z + 0.02, 0.1, 0.022, '#d9a62c', '#b87333', 0.12)),
+      );
+    case 'shells':
+      return group(...[-0.12, 0, 0.12].map((z) => group(cyl(0.045, 0.045, 0.22, '#c23b2f', 8, { x: 0.02, y: 0.045, z, rz: Math.PI / 2 }), cyl(0.047, 0.047, 0.06, '#d9a62c', 8, { x: -0.12, y: 0.045, z, rz: Math.PI / 2 }))));
+    case 'ammo762': {
+      const m = group(
+        box(0.09, 0.32, 0.05, '#3b3d3a', { y: 0.16, rz: -0.15 }),
+        box(0.09, 0.2, 0.05, '#3b3d3a', { x: 0.07, y: -0.06, rz: -0.45 }),
+        round(-0.035, 0, 0.09, 0.014, '#d9a62c', '#b87333', 0.31),
+      );
+      m.rotation.x = -Math.PI / 2;
+      m.position.y = 0.03;
+      return group(m);
+    }
+    case 'skin':
+      return group(
+        box(0.5, 0.03, 0.36, '#d9cfc0', { y: 0.015 }),
+        box(0.1, 0.03, 0.1, '#d9cfc0', { x: -0.29, y: 0.015, z: -0.18, ry: 0.5 }),
+        box(0.1, 0.03, 0.1, '#d9cfc0', { x: -0.29, y: 0.015, z: 0.18, ry: -0.5 }),
+        box(0.1, 0.03, 0.1, '#d9cfc0', { x: 0.29, y: 0.015, z: -0.18, ry: -0.5 }),
+        box(0.1, 0.03, 0.1, '#d9cfc0', { x: 0.29, y: 0.015, z: 0.18, ry: 0.5 }),
+        box(0.3, 0.035, 0.2, '#b9ab98', { y: 0.02 }),
+      );
+    case 'meat':
+      return group(
+        cyl(0.2, 0.22, 0.09, '#c9434c', 9, { y: 0.045 }),
+        cyl(0.17, 0.17, 0.092, '#e27a80', 9, { x: 0.03, y: 0.046 }),
+        cyl(0.04, 0.04, 0.095, '#f2e7d5', 6, { x: -0.08, y: 0.047 }),
+      );
+    case 'paw':
+      return group(
+        cyl(0.05, 0.07, 0.28, '#efe6d6', 7, { y: 0.06, rz: Math.PI / 2 }),
+        ball(0.07, '#efe6d6', 0, { x: 0.15, y: 0.06 }),
+        ...[-0.035, 0, 0.035].map((z) => ball(0.025, '#c9a99a', 0, { x: 0.21, y: 0.05, z })),
+        cyl(0.052, 0.052, 0.03, '#d23b2a', 7, { x: -0.15, y: 0.06, rz: Math.PI / 2 }),
+      );
+    case 'bones':
+      return group(
+        cyl(0.03, 0.03, 0.4, '#e8e0cf', 6, { y: 0.04, rz: Math.PI / 2, ry: 0.3 }),
+        ...[-1, 1].flatMap((sd) => [ball(0.045, '#e8e0cf', 0, { x: sd * 0.2, y: 0.04, z: -sd * 0.06 + 0.03 }), ball(0.045, '#e8e0cf', 0, { x: sd * 0.2, y: 0.04, z: -sd * 0.06 - 0.05 })]),
+        cyl(0.025, 0.025, 0.3, '#ddd3bf', 6, { y: 0.1, z: 0.1, rz: Math.PI / 2, ry: -0.4 }),
+      );
+    case 'goulash':
+      return group(
+        cyl(0.2, 0.13, 0.14, '#f2ece0', 12, { y: 0.07 }),
+        cyl(0.18, 0.18, 0.01, '#8a3b1f', 12, { y: 0.13 }),
+        ball(0.03, '#5a2410', 0, { x: 0.05, y: 0.14 }),
+        ball(0.03, '#e8c547', 0, { x: -0.06, y: 0.14, z: 0.04 }),
+        box(0.03, 0.01, 0.3, '#9aa3a9', { x: 0.1, y: 0.2, rx: 0.5 }),
+      );
+    case 'tabletop':
+      return group(box(1.0, 0.06, 0.6, '#9b7653', { y: 0.03 }), box(1.0, 0.005, 0.02, '#7d5c3e', { y: 0.062, z: 0.1 }), box(1.0, 0.005, 0.02, '#7d5c3e', { y: 0.062, z: -0.12 }));
+    case 'tableleg':
+      return group(box(0.08, 0.08, 0.8, '#6e4628', { y: 0.04 }));
+    case 'bandage':
+      return group(cyl(0.1, 0.1, 0.12, '#f2f2f2', 12, { y: 0.1, rx: Math.PI / 2 }), cyl(0.03, 0.03, 0.125, '#d8d0c4', 8, { y: 0.1, rx: Math.PI / 2 }), box(0.2, 0.005, 0.12, '#f2f2f2', { x: 0.14, y: 0.003 }), box(0.06, 0.02, 0.12, '#d23b2a', { x: 0.14, y: 0.01 }));
+    case 'scrap':
+      return group(
+        cyl(0.13, 0.13, 0.05, '#7d828a', 8, { y: 0.03 }),
+        ...Array.from({ length: 8 }, (_, k) => box(0.05, 0.05, 0.05, '#7d828a', { x: Math.cos((k / 8) * Math.PI * 2) * 0.15, y: 0.03, z: Math.sin((k / 8) * Math.PI * 2) * 0.15 })),
+        cyl(0.04, 0.04, 0.06, '#3d4045', 6, { y: 0.035 }),
+        box(0.3, 0.02, 0.06, '#9a6a4a', { x: 0.12, y: 0.07, z: 0.12, ry: 0.6 }),
+      );
+    case 'cloth':
+      return group(box(0.4, 0.05, 0.3, '#b9a27a', { y: 0.025 }), box(0.38, 0.05, 0.28, '#c9b48a', { y: 0.07, ry: 0.15 }), box(0.36, 0.04, 0.12, '#a9926a', { y: 0.11, z: 0.05, ry: 0.15 }));
+    case 'rope':
+      return group(torus(0.16, 0.035, '#c9a46b', { y: 0.035, rx: Math.PI / 2 }), torus(0.11, 0.035, '#b8925a', { y: 0.07, rx: Math.PI / 2 }), box(0.2, 0.04, 0.04, '#c9a46b', { x: 0.2, y: 0.03, ry: 0.4 }));
+    case 'pot':
+      return group(cyl(0.17, 0.15, 0.18, '#9aa3a9', 12, { y: 0.09 }), torus(0.17, 0.012, '#7d858c', { y: 0.18, rx: Math.PI / 2 }), box(0.46, 0.025, 0.04, '#2a2a2a', { y: 0.15 }));
+    case 'gloves':
+      return group(
+        ...[-1, 1].map((sd) => {
+          const c = '#d39a48';
+          const parts = [
+            box(0.17, 0.06, 0.18, c, { y: 0.03 }), // palm
+            ...[-0.06, -0.02, 0.02, 0.06].map((fx, k) => box(0.035, 0.05, 0.11 + (k === 1 || k === 2 ? 0.02 : 0), c, { x: fx, y: 0.03, z: 0.14 + (k === 1 || k === 2 ? 0.01 : 0) })),
+            box(0.04, 0.05, 0.1, c, { x: sd * 0.1, y: 0.03, z: 0.05, ry: sd * 0.7 }), // thumb
+            box(0.19, 0.07, 0.08, '#8a5a25', { y: 0.035, z: -0.12 }), // cuff
+          ];
+          const gl = group(...parts);
+          gl.position.x = sd * 0.13;
+          gl.rotation.y = sd * 0.25;
+          return gl;
+        }),
+      );
+    case 'sack':
+      return group(cyl(0.16, 0.22, 0.42, '#a68b5b', 8, { y: 0.21 }), cone(0.16, 0.14, '#a68b5b', 8, { y: 0.48 }), torus(0.07, 0.015, '#c9a46b', { y: 0.45, rx: Math.PI / 2 }), box(0.04, 0.4, 0.02, '#c9a46b', { x: 0.1, y: 0.22, z: 0.2 }));
+    case 'bag':
+      return group(box(0.42, 0.3, 0.16, '#8a5a35', { y: 0.15 }), box(0.43, 0.16, 0.17, '#6e4628', { y: 0.24, z: 0.005 }), box(0.06, 0.06, 0.02, '#d9a62c', { y: 0.2, z: 0.09 }), torus(0.18, 0.012, '#6e4628', { y: 0.32 }));
+    case 'vest':
+      return group(
+        box(0.18, 0.5, 0.08, '#7a4a2a', { x: -0.13, y: 0.25 }),
+        box(0.18, 0.5, 0.08, '#7a4a2a', { x: 0.13, y: 0.25 }),
+        box(0.08, 0.14, 0.08, '#7a4a2a', { x: -0.17, y: 0.56 }),
+        box(0.08, 0.14, 0.08, '#7a4a2a', { x: 0.17, y: 0.56 }),
+        ...[0.15, 0.27, 0.39].map((y) => box(0.03, 0.03, 0.02, '#d9cfc0', { x: -0.035, y, z: 0.045 })),
+        box(0.42, 0.04, 0.085, '#5a3420', { y: 0.06 }),
+      );
+    case 'luckypaw':
+      return group(
+        cyl(0.04, 0.055, 0.2, '#efe6d6', 7, { y: 0.12 }),
+        ball(0.06, '#efe6d6', 0, { y: 0.03 }),
+        cyl(0.045, 0.045, 0.03, '#e8c547', 7, { y: 0.23 }),
+        torus(0.1, 0.008, '#d23b2a', { y: 0.33, rx: 0.2 }),
       );
     default:
       return box(0.3, 0.3, 0.3, '#ff00ff', { y: 0.15 });

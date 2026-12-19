@@ -3,8 +3,8 @@ import { L, num } from '../core/L';
 import { getLang } from '../core/i18n';
 import type { Inventory } from '../core/state';
 import { BREED_ORDER, BREEDS, endAge, refWeight, startAge, type BreedData, type BreedId } from '../data/breeds';
-import { ITEMS } from '../data/items';
 import { CYCLES, FEEDS, type FeedId, type Raising, type RabbitSim } from '../game/raising';
+import { iconEl } from './icons';
 import { h } from './dom';
 
 const css = `
@@ -28,7 +28,7 @@ const css = `
 .boxp .stat b { text-align:right; }
 .feedrow { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 12px; }
 .feedbtn { display:flex; gap:8px; align-items:center; padding:7px 10px; }
-.feedbtn .ic { width:24px; height:24px; border-radius:6px; display:flex; align-items:center; justify-content:center; font-weight:900; }
+.feedbtn .ic { width:30px; height:30px; border-radius:6px; background-size:120%; background-position:center; background-repeat:no-repeat; display:flex; align-items:center; justify-content:center; font-weight:900; }
 .acts { display:flex; gap:8px; flex-wrap:wrap; }
 .ok { color:var(--good); font-weight:700; } .warn { color:#ffb86b; font-weight:700; } .bad { color:var(--bad); font-weight:700; }
 .bar { height:10px; border-radius:5px; background:rgba(255,255,255,0.1); overflow:hidden; margin:4px 0 2px; }
@@ -179,8 +179,7 @@ export function renderBoxPanel(el: HTMLDivElement, i: number, raising: Raising, 
       const n = inv.count(id);
       if (n === 0) continue;
       const b = h('button', 'feedbtn', undefined, fr);
-      const ic = h('span', 'ic', ITEMS[id].glyph, b);
-      ic.style.background = ITEMS[id].color;
+      iconEl(id, b, 'span');
       b.append(`${feedName(id)} +${FEEDS[id].grams} g (${n}×)`);
       b.onclick = () => a.feed(id);
     }

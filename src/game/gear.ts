@@ -5,8 +5,10 @@ import { L } from '../core/L';
 import { t } from '../core/i18n';
 import { ITEMS } from '../data/items';
 import { h } from '../ui/dom';
+import { iconEl } from '../ui/icons';
 import { GARDEN_HALF, LAYOUT } from '../world/garden';
 import { box, cyl, group, rng } from '../world/lowpoly';
+import { itemModel } from '../world/itemModels';
 import type { Game } from './game';
 import { FEEDS } from './raising';
 
@@ -38,6 +40,36 @@ const SLOT_NAME: Record<EquipSlot, [string, string]> = {
   back: ['Záda', 'Back'],
   charm: ['Talisman', 'Charm'],
 };
+
+const SLOT_GLYPH: Record<EquipSlot, string> = { head: '⛑️', body: '👕', hands: '🧤', back: '🎒', charm: '🍀' };
+
+/** slot box positions inside the 330×380 doll panel (next to the matching body part) */
+const DOLL_POS: Record<EquipSlot, { x: number; y: number }> = {
+  head: { x: 8, y: 14 },
+  charm: { x: 250, y: 14 },
+  body: { x: 8, y: 130 },
+  back: { x: 250, y: 130 },
+  hands: { x: 8, y: 250 },
+};
+
+/** simple drawn silhouette (Pajonado: long hair, T-shirt, jeans, boots) + leader lines to the slots */
+const DOLL_SVG = `<svg viewBox="0 0 330 380" width="330" height="380" aria-hidden="true">
+  <g stroke="rgba(255,207,74,.45)" stroke-width="1.5" stroke-dasharray="4 3" fill="none">
+    <path d="M78 46 H140"/><path d="M252 46 H190 L172 92"/><path d="M78 162 H140"/><path d="M252 162 H196"/><path d="M78 282 H104 L112 236"/>
+  </g>
+  <g fill="#3c4556" stroke="#5c6880" stroke-width="2" stroke-linejoin="round">
+    <path d="M140 60 C132 30 150 16 165 16 C180 16 198 30 190 60 C196 92 200 126 196 150 L134 150 C130 126 134 92 140 60 Z" fill="#2a1d16" stroke="#4a3426"/>
+    <ellipse cx="165" cy="50" rx="21" ry="26" fill="#c99a78" stroke="#a87c5c"/>
+    <path d="M157 74 h16 v16 h-16 Z" fill="#c99a78" stroke="#a87c5c"/>
+    <path d="M128 92 Q165 82 202 92 L210 130 L198 134 L200 196 L130 196 L132 134 L120 130 Z" fill="#1d1f24" stroke="#4a4f5a"/>
+    <path d="M120 98 L104 170 L112 236 L122 234 L118 172 L132 118 Z" fill="#c99a78" stroke="#a87c5c"/>
+    <path d="M210 98 L226 170 L218 236 L208 234 L212 172 L198 118 Z" fill="#c99a78" stroke="#a87c5c"/>
+    <path d="M130 196 L200 196 L198 300 L184 300 L168 214 L162 214 L146 300 L132 300 Z" fill="#2b4a7a" stroke="#3d5f93"/>
+    <path d="M130 300 L148 300 L148 352 L124 352 Z" fill="#111" stroke="#333"/>
+    <path d="M182 300 L200 300 L206 352 L182 352 Z" fill="#111" stroke="#333"/>
+  </g>
+  <g fill="#3fb6d8" opacity=".9"><path d="M152 118 h26 l-4 5 h-18 Z M155 126 h20 l-4 5 h-12 Z M159 134 h12 l-3 5 h-6 Z M162 142 h6 l-3 6 Z"/></g>
+</svg>`;
 
 export interface Recipe {
   id: string;
@@ -150,16 +182,25 @@ export class Gear {
     if (!s || !GEAR[s.id]) return;
     const slot = GEAR[s.id].slot;
     const prev = this.equip[slot];
-    inv.remove(s.id, 1);
-    if (prev) inv.add(prev, 1);
-    this.equip[slot] = s.id;
+    if (prev && GEAR[prev].slots) {
+      // swapping backpacks: the old one's extra slots must be empty
+      if (!this.unequip(slot)) return;
+    }
+    const id = s.id;
+    inv.remove(id, 1);
+    const old = this.equip[slot];
+    if (old) inv.add(old, 1);
+    this.equip[slot] = id;
+    this.sel = -1;
     this.apply();
     this.g.sfx('ui_click');
+    events.emit('inventoryChanged');
   }
 
-  private unequip(slot: EquipSlot): void {
+  /** Take off a worn item (into slot `to` if given and empty). Returns false if not possible. */
+  private unequip(slot: EquipSlot, to = -1): boolean {
     const id = this.equip[slot];
-    if (!id) return;
+    if (!id) return false;
     const inv = this.g.state.inventory;
     const d = GEAR[id];
     if (d.slots) {
@@ -167,62 +208,179 @@ export class Gear {
       const tail = inv.slots.slice(inv.size - d.slots);
       if (tail.some((x) => x)) {
         events.emit('toast', { text: L('Nejdřív vyndej věci z batohu.', 'Empty the backpack first.'), kind: 'bad' });
-        return;
+        return false;
       }
       inv.slots.splice(inv.size - d.slots, d.slots);
     }
     this.equip[slot] = null;
-    if (inv.add(id, 1) === 0) this.dropItem(id, 1);
+    if (to >= 0 && to < inv.size && !inv.slots[to]) inv.slots[to] = { id, count: 1 };
+    else if (inv.add(id, 1) === 0) this.dropItem(id, 1);
     this.apply();
+    this.g.sfx('ui_click');
     events.emit('inventoryChanged');
+    return true;
+  }
+
+  /** Move / merge / swap two inventory slots. */
+  private moveSlot(a: number, b: number): void {
+    const inv = this.g.state.inventory;
+    if (a === b) return;
+    const A = inv.slots[a];
+    const B = inv.slots[b];
+    if (!A) return;
+    if (B && B.id === A.id) {
+      const k = Math.min(ITEMS[A.id].maxStack - B.count, A.count);
+      B.count += k;
+      A.count -= k;
+      if (A.count <= 0) inv.slots[a] = null;
+    } else {
+      inv.slots[a] = B;
+      inv.slots[b] = A;
+    }
+    this.sel = -1;
+    this.g.sfx('ui_click');
+    events.emit('inventoryChanged');
+  }
+
+  private canDrop(id: string): boolean {
+    return id !== 'hammer' || this.g.state.phase !== 'collect';
+  }
+
+  // ------------------------------------------------------------------ drag & drop
+  private drag: { from: { inv: number } | { eq: EquipSlot }; id: string; x0: number; y0: number; ghost: HTMLElement | null } | null = null;
+  private swallowClick = false;
+
+  private startDrag(e: PointerEvent, from: { inv: number } | { eq: EquipSlot }, id: string): void {
+    if (e.button !== 0) return;
+    this.drag = { from, id, x0: e.clientX, y0: e.clientY, ghost: null };
+    const move = (ev: PointerEvent) => {
+      const d = this.drag;
+      if (!d) return;
+      if (!d.ghost && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) > 6) {
+        d.ghost = document.createElement('div');
+        d.ghost.className = 'slot drag-ghost';
+        iconEl(d.id, d.ghost);
+        document.body.appendChild(d.ghost);
+        document.body.classList.add('dragging');
+      }
+      if (d.ghost) {
+        d.ghost.style.left = `${ev.clientX - 32}px`;
+        d.ghost.style.top = `${ev.clientY - 32}px`;
+        document.querySelectorAll('.drop-ok').forEach((x) => x.classList.remove('drop-ok'));
+        this.dropTarget(ev.clientX, ev.clientY)?.el.classList.add('drop-ok');
+      }
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      const d = this.drag;
+      this.drag = null;
+      if (!d || !d.ghost) return; // a plain click – handled by onclick
+      d.ghost.remove();
+      document.body.classList.remove('dragging');
+      this.swallowClick = true;
+      setTimeout(() => (this.swallowClick = false), 0);
+      this.finishDrag(d.from, d.id, ev.clientX, ev.clientY);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  private dropTarget(x: number, y: number): { el: HTMLElement; inv?: number; eq?: EquipSlot; out?: boolean } | null {
+    const el = document.elementFromPoint(x, y) as HTMLElement | null;
+    const t = el?.closest<HTMLElement>('[data-inv],[data-eq]');
+    if (t) return { el: t, inv: t.dataset.inv !== undefined ? +t.dataset.inv : undefined, eq: t.dataset.eq as EquipSlot | undefined };
+    if (!el?.closest('.window')) return { el: document.body, out: true };
+    return null;
+  }
+
+  private finishDrag(from: { inv: number } | { eq: EquipSlot }, id: string, x: number, y: number): void {
+    const tg = this.dropTarget(x, y);
+    document.querySelectorAll('.drop-ok').forEach((e) => e.classList.remove('drop-ok'));
+    if (!tg) return;
+    const inv = this.g.state.inventory;
+    if ('inv' in from) {
+      if (tg.inv !== undefined) this.moveSlot(from.inv, tg.inv);
+      else if (tg.eq) {
+        if (GEAR[id]?.slot === tg.eq) this.equipFromSlot(from.inv);
+        else events.emit('toast', { text: L('Tohle sem nepatří.', 'That does not go there.'), kind: 'bad' });
+      } else if (tg.out) {
+        if (this.canDrop(id)) this.drop(from.inv, inv.slots[from.inv]?.count ?? 1);
+        else events.emit('toast', { text: L('Kladivo budeš ještě potřebovat.', 'You will still need the hammer.'), kind: 'bad' });
+      }
+    } else {
+      if (tg.inv !== undefined) this.unequip(from.eq, tg.inv);
+      else if (tg.out && this.unequip(from.eq) && inv.remove(id, 1)) {
+        this.dropItem(id, 1);
+        events.emit('inventoryChanged');
+      }
+    }
   }
 
   // ------------------------------------------------------------------ inventory window
   private renderInventory(el: HTMLDivElement): void {
     const inv = this.g.state.inventory;
     el.innerHTML = '';
+    el.classList.add('invwin');
     const h2 = h('h2', '', undefined, el);
     h('span', '', t('hud.inventory'), h2);
     h('small', '', `[I] ${t('hud.close')}`, h2);
-    const wrap = h('div', '', undefined, el);
-    wrap.style.cssText = 'display:flex;gap:16px;align-items:flex-start';
-    // equipment column
-    const eq = h('div', '', undefined, wrap);
-    eq.style.cssText = 'display:flex;flex-direction:column;gap:6px';
+    const wrap = h('div', 'inv-wrap', undefined, el);
+    // ---- paper doll: silhouette with equipment slots beside the body parts
+    const doll = h('div', 'doll', undefined, wrap);
+    doll.innerHTML = DOLL_SVG;
+    const selId = this.sel >= 0 ? inv.slots[this.sel]?.id : undefined;
     for (const s of SLOTS) {
       const id = this.equip[s];
-      const slot = h('div', 'slot interactive', undefined, eq);
-      slot.style.cssText = 'width:150px;height:50px;justify-content:flex-start;gap:8px;padding:0 8px';
-      const ic = h('div', 'ic', id ? ITEMS[id].glyph : '·', slot);
-      ic.style.cssText = `width:34px;height:34px;font-size:16px;background:${id ? ITEMS[id].color : 'rgba(255,255,255,.06)'}`;
-      const tx = h('div', '', undefined, slot);
-      h('div', 'small', L(...SLOT_NAME[s]), tx).style.cssText = 'font-size:10px;color:var(--ink-dim);text-transform:uppercase';
-      h('div', '', id ? t(ITEMS[id].name) : '—', tx).style.fontSize = '13px';
-      if (id) slot.onclick = () => this.unequip(s);
-      slot.title = id ? L('Kliknutím sundat', 'Click to unequip') : '';
+      const pos = DOLL_POS[s];
+      const box = h('div', 'doll-slot', undefined, doll);
+      box.style.left = `${pos.x}px`;
+      box.style.top = `${pos.y}px`;
+      const slot = h('div', `slot interactive${id ? '' : ' empty'}${selId && GEAR[selId]?.slot === s ? ' drop-hint' : ''}`, undefined, box);
+      slot.dataset.eq = s;
+      if (id) iconEl(id, slot);
+      else h('div', 'ph', SLOT_GLYPH[s], slot);
+      h('div', 'lbl', L(...SLOT_NAME[s]), box);
+      slot.title = id ? `${t(ITEMS[id].name)} – ${L('klik = sundat, nebo přetáhni', 'click = take off, or drag')}` : L(...SLOT_NAME[s]);
+      if (id) slot.addEventListener('pointerdown', (e) => this.startDrag(e, { eq: s }, id));
+      slot.onclick = () => {
+        if (this.swallowClick) return;
+        if (selId && GEAR[selId]?.slot === s) this.equipFromSlot(this.sel);
+        else if (id) this.unequip(s);
+      };
+      slot.addEventListener('mouseenter', () => {
+        if (!id) return;
+        desc.innerHTML = '';
+        h('b', '', t(ITEMS[id].name), desc);
+        desc.append(' — ' + t(ITEMS[id].desc));
+      });
     }
-    // grid
-    const right = h('div', '', undefined, wrap);
+    // ---- grid
+    const right = h('div', 'inv-right', undefined, wrap);
     const grid = h('div', 'inv-grid', undefined, right);
     const desc = h('div', 'inv-desc', '', right);
     const acts = h('div', 'acts', undefined, right);
     acts.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:8px';
     inv.slots.forEach((s, i) => {
       const slot = h('div', `slot interactive ${i === this.sel ? 'sel' : ''}`, undefined, grid);
+      slot.dataset.inv = String(i);
+      slot.onclick = (e) => {
+        if (this.swallowClick) return;
+        // gamepad / keyboard "click" (detail 0) with an item picked up: put it here
+        if (e.detail === 0 && this.sel >= 0 && this.sel !== i) return this.moveSlot(this.sel, i);
+        this.sel = this.sel === i || !s ? -1 : i;
+        this.g.hud.refresh();
+      };
       if (!s) return;
       const d = ITEMS[s.id];
-      const ic = h('div', 'ic', d.glyph, slot);
-      ic.style.background = d.color;
+      iconEl(s.id, slot);
       if (s.count > 1) h('div', 'n', String(s.count), slot);
+      slot.addEventListener('pointerdown', (e) => this.startDrag(e, { inv: i }, s.id));
       slot.addEventListener('mouseenter', () => {
         desc.innerHTML = '';
         h('b', '', t(d.name), desc);
         desc.append(' — ' + t(d.desc));
       });
-      slot.onclick = () => {
-        this.sel = i;
-        this.g.hud.refresh();
-      };
     });
     const s = this.sel >= 0 ? inv.slots[this.sel] : null;
     if (s) {
@@ -231,12 +389,26 @@ export class Gear {
       h('b', '', t(d.name), desc);
       desc.append(' — ' + t(d.desc));
       if (GEAR[s.id]) h('button', 'primary', L('Obléct / nasadit', 'Equip'), acts).onclick = () => this.equipFromSlot(this.sel);
-      if (s.id === 'goulash' || s.id === 'bandage') h('button', 'primary', L('Použít', 'Use'), acts).onclick = () => this.g.combat.heal();
-      if (s.id !== 'hammer' || this.g.state.phase !== 'collect') {
+      if (s.id === 'goulash' || s.id === 'bandage')
+        h('button', 'primary', L('Použít', 'Use'), acts).onclick = () => {
+          this.g.combat.heal();
+          events.emit('inventoryChanged');
+        };
+      if (this.canDrop(s.id)) {
         h('button', '', L('Zahodit 1', 'Drop 1'), acts).onclick = () => this.drop(this.sel, 1);
         if (s.count > 1) h('button', '', L('Zahodit vše', 'Drop all'), acts).onclick = () => this.drop(this.sel, s.count);
       }
-    } else h('div', 'small', L('Klikni na předmět pro akce (obléct, použít, zahodit).', 'Click an item for actions (equip, use, drop).'), acts);
+      h('div', 'small hint', L('Ovladač: vyber jiné políčko (A) = přesunout sem.', 'Gamepad: pick another slot (A) = move here.'), acts);
+    } else
+      h(
+        'div',
+        'small hint',
+        L(
+          'Přetáhni myší: na postavu = obléct, mezi políčky = přesunout, mimo okno = zahodit. Kliknutím vybereš předmět pro další akce.',
+          'Drag with the mouse: onto the figure = equip, between slots = move, outside the window = drop. Click an item for more actions.',
+        ),
+        acts,
+      );
   }
 
   private drop(i: number, n: number): void {
@@ -260,7 +432,8 @@ export class Gear {
     const p = this.g.player;
     const x = p.pos.x + Math.sin(p.yaw) * 0.9;
     const z = p.pos.z + Math.cos(p.yaw) * 0.9;
-    const obj = group(box(0.3, 0.2, 0.3, ITEMS[id].color, { y: 0.1 }), box(0.32, 0.03, 0.32, '#ffffff', { y: 0.2 }));
+    const obj = itemModel(id);
+    obj.rotation.y = this.rand() * Math.PI * 2;
     obj.position.set(x, 0, z);
     this.g.scene.add(obj);
     const d: Drop = { obj, id, count, x, z };

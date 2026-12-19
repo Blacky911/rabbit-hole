@@ -20,11 +20,12 @@ easter egg s autem a lovem lukem, házení hračky Maxovi.
 - [x] Test → commit → nasazení.
 
 ## Fáze 2 – inventář (20.–21. 12.)
-- [ ] Okamžité překreslení inventáře po oblečení / použití / zahození. *(pozn. 4)*
-- [ ] Obrázkové ikony vykreslené z 3D modelů věcí. *(pozn. 5)*
-- [ ] Kreslená silueta postavy se sloty vedle těla (hlava, tělo, ruce, záda, amulet).
-- [ ] Drag & drop: slot ↔ slot, na siluetu = obléct, zpět do batohu, ven z okna = zahodit. Ovladač: A vybrat → A položit. *(pozn. 6)*
-- [ ] Test → commit → nasazení.
+- [x] Okamžité překreslení inventáře po oblečení / použití / zahození. *(pozn. 4)*
+- [x] Obrázkové ikony vykreslené z 3D modelů věcí. *(pozn. 5)*
+- [x] Kreslená silueta postavy se sloty vedle těla (hlava, tělo, ruce, záda, amulet).
+- [x] Drag & drop: slot ↔ slot, na siluetu = obléct, zpět do batohu, ven z okna = zahodit. Ovladač: A vybrat → A položit. *(pozn. 6)*
+- [x] Upuštěné věci leží na zemi jako skutečné modely.
+- [x] Test → commit → nasazení.
 
 ## Fáze 3 – zahrada a králíkárna (21.–22. 12.)
 - [ ] Budovy blíž k sobě (~60 % vzdáleností), zahrada stejně velká, okraje dosázet; upravit mapu, rozmístění věcí/zbraní, trasu tutoriálu. *(pozn. 3)*
