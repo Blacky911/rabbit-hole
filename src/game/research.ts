@@ -17,8 +17,8 @@ import {
   renderScale,
   renderSleep,
 } from '../ui/raisingPanels';
-import { GARDEN_HALF, LAYOUT } from '../world/garden';
-import { HUTCH, HutchModel } from '../world/hutch';
+import { GARDEN_HALF, HOUSE_SPOTS, LAYOUT } from '../world/garden';
+import { HUTCH, HutchModel, hutchPoint } from '../world/hutch';
 import { nailGame } from '../ui/nailgame';
 import { h } from '../ui/dom';
 import { ball, box, cone, cyl, group, rng } from '../world/lowpoly';
@@ -49,7 +49,8 @@ interface Spot {
   avail: boolean;
 }
 
-const SOFA = { x: LAYOUT.house.x + 3.6, z: LAYOUT.house.z - 3.0 };
+/** the bed in the bedroom (you sleep there, not on the sofa) */
+const SOFA = HOUSE_SPOTS.sleep;
 const SACK = { x: LAYOUT.barn.x - 3.1, z: LAYOUT.barn.z - 3.0 };
 const HAYRACK = { x: LAYOUT.barn.x - 0.4, z: LAYOUT.barn.z - 3.2 };
 const STRAW = { x: LAYOUT.barn.x + 2.4, z: LAYOUT.barn.z - 1.5 };
@@ -72,6 +73,7 @@ export class Research {
   private logTab = { i: 0 };
   private breedState: { sel: BreedId | null; names: string[] } = { sel: null, names: [] };
   private rand = rng(99);
+  private tmpV = new THREE.Vector3();
   /** true while a scripted sequence runs (no new interactions) */
   busy = false;
   onFinished: (() => void) | null = null;
@@ -175,11 +177,11 @@ export class Research {
         c.kind === 'circle' ? Math.hypot(x - c.x, z - c.z) < c.r + 1.2 : Math.abs(x - c.x) < c.hw + 1.2 && Math.abs(z - c.z) < c.hd + 1.2,
       );
     for (const d of this.dandelions) {
-      for (let tries = 0; tries < 50; tries++) {
+      for (let tries = 0; tries < 300; tries++) {
         const x = (this.rand() * 2 - 1) * (GARDEN_HALF - 4);
         const z = (this.rand() * 2 - 1) * (GARDEN_HALF - 4);
-        if (occupied(x, z) || Math.abs(x) < 2.5 || this.g.garden.isInsideHouse(x, z)) continue;
-        if (x > LAYOUT.beds.x - 13 && x < LAYOUT.beds.x + 13 && z > LAYOUT.beds.z - 5 && z < LAYOUT.beds.z + 5) continue;
+        // only on open lawn: never inside buildings (barn, shed, greenhouse…), beds or next to props
+        if (occupied(x, z) || Math.abs(x) < 2.5 || !this.g.garden.isFree(x, z)) continue;
         d.x = x;
         d.z = z;
         break;
@@ -227,19 +229,21 @@ export class Research {
     const raisingOn = () => this.g.state.phase === 'raise' && !this.busy;
     /** feeding is over on the final weighing day */
     const feedOn = () => raisingOn() && !this.raising?.finished;
+    const site = hutchPoint(0, HUTCH.depth / 2 + 1.2);
     I({
-      x: LAYOUT.hutch.x,
-      z: LAYOUT.hutch.z + 1.6,
-      radius: 3.4,
+      x: site.x,
+      z: site.z,
+      radius: 3.0,
       label: () => L('Postavit králíkárnu', 'Build the rabbit hutch'),
       enabled: () => this.g.state.phase === 'collect' && this.g.tutorialDone() && this.building < 0,
       act: () => this.tryBuild(),
     });
     for (let i = 0; i < 3; i++) {
+      const bp = hutchPoint((i - 1) * HUTCH.boxW, HUTCH.depth / 2 + 0.6);
       I({
-        x: HUTCH.x - HUTCH.boxW + i * HUTCH.boxW,
-        z: HUTCH.z + HUTCH.depth / 2 + 0.6,
-        radius: 1.15,
+        x: bp.x,
+        z: bp.z,
+        radius: 0.95,
         label: () => {
           const r = this.raising?.rabbits[i];
           return `${L('Box', 'Box')} ${i + 1}: ${r?.name ?? ''}`;
@@ -288,7 +292,7 @@ export class Research {
         label: () => L('Vytrhnout mrkev', 'Pull carrots'),
         enabled: () => feedOn() && c.avail,
         act: () => {
-          if (this.take('carrot', 2, L('Mrkev', 'Carrot')) > 0) {
+          if (this.take('carrot', this.g.nature.fertilized ? 3 : 2, this.g.nature.fertilized ? L('Mrkev (pohnojený záhon)', 'Carrot (fertilised bed)') : L('Mrkev', 'Carrot')) > 0) {
             c.avail = false;
             c.obj.visible = false;
           }
@@ -354,7 +358,7 @@ export class Research {
       x: SOFA.x,
       z: SOFA.z,
       radius: 1.8,
-      label: () => L('Jít spát (ukončit den)', 'Go to sleep (end the day)'),
+      label: () => L('Jít spát do postele (ukončit den)', 'Go to bed (end the day)'),
       enabled: () => raisingOn() && !!this.raising && !this.raising.finished,
       act: () => this.openSleep(),
     });
@@ -390,8 +394,9 @@ export class Research {
     this.g.garden.hutchSite.visible = false;
     this.hutch.addColliders(this.g.garden.colliders);
     // stand in front of the hutch facing it
-    this.g.player.pos.set(HUTCH.x + 1.0, 0, HUTCH.z + 2.2);
-    this.g.player.yaw = Math.PI;
+    const stand = hutchPoint(0.5, HUTCH.depth / 2 + 1.3);
+    this.g.player.pos.set(stand.x, 0, stand.z);
+    this.g.player.yaw = HUTCH.faceYaw;
     this.g.refreshObjective();
     this.hutch.setBuildProgress(0.05);
     nailGame(this.g.hud, {
@@ -451,8 +456,9 @@ export class Research {
       this.spawnRabbits(id);
       this.spawnElders();
       this.spawnSessionFood();
-      this.g.player.pos.set(HUTCH.x, 0, HUTCH.z + 3);
-      this.g.player.yaw = Math.PI;
+      const stand = hutchPoint(0, HUTCH.depth / 2 + 1.9);
+      this.g.player.pos.set(stand.x, 0, stand.z);
+      this.g.player.yaw = HUTCH.faceYaw;
     });
     const b = BREEDS[id];
     await this.g.say([
@@ -484,8 +490,8 @@ export class Research {
       ),
       this.sup(
         L(
-          'Nezapomeňte na vodu (kohoutek na boku domu) a čistou podestýlku. Večer jděte spát na gauč v domě. A pište přesně – chyby v deníku vás budou stát body u obhajoby!',
-          "Don't forget water (tap on the side of the house) and clean bedding. In the evening go to sleep on the sofa in the house. And be precise – logbook errors will cost you at the defence!",
+          'Nezapomeňte na vodu (kohoutek na boku domu) a čistou podestýlku. Večer jděte spát – postel máte v ložnici. A pište přesně – chyby v deníku vás budou stát body u obhajoby!',
+          "Don't forget water (tap on the side of the house) and clean bedding. In the evening go to bed – it is in the bedroom. And be precise – logbook errors will cost you at the defence!",
         ),
       ),
     ]);
@@ -602,8 +608,16 @@ export class Research {
     );
   }
 
-  private syncVisuals(): void {
+  /** the automatic drinker (workbench) keeps every rabbit watered and shows its bottles */
+  syncAutoWater(): void {
+    const on = !!this.g.gear.flags.autowater;
+    this.hutch.setAutoWater(on);
+    if (on && this.raising) for (const r of this.raising.rabbits) r.watered = true;
+  }
+
+  syncVisuals(): void {
     const R = this.raising;
+    this.syncAutoWater();
     if (!R) return;
     const b = R.breed;
     const w0 = refWeight(b, startAge(b));
@@ -649,6 +663,9 @@ export class Research {
             return;
           }
           r.dirty = 0;
+          // the old bedding goes on the compost
+          this.g.gear.giveOrDrop('muck', 1);
+          events.emit('toast', { text: L('+1× hnůj s podestýlkou – vysyp ho na kompost', '+1× dirty bedding – dump it on the compost'), kind: 'info' });
           this.syncVisuals();
           this.g.hud.refresh();
           this.g.refreshObjective();
@@ -753,10 +770,11 @@ export class Research {
     await this.g.fade(() => {
       reports = R.sleep();
       this.g.gear.refillLine();
+      this.g.nature.newDay();
       this.spawnSessionFood();
       if (R.session === 1) this.spawnTurbo();
       this.syncVisuals();
-      this.g.player.pos.set(SOFA.x, 0, SOFA.z + 1.2);
+      this.g.player.pos.set(SOFA.x, 0, SOFA.z + 0.6);
       this.g.nextMorning(R.session);
     }, 1400);
     const after = R.accuracy();
@@ -815,11 +833,10 @@ export class Research {
     if (!R) return;
     this.elderSlots.forEach((s, i) => {
       if (s.released) return;
-      const a = this.hutch.boxAnchors[3 + i];
       s.wait -= dt;
       if (s.wait <= 0) {
         s.wait = 2 + this.rand() * 4;
-        s.target.set(a.x + (this.rand() - 0.5) * 1.1, a.y, a.z + (this.rand() - 0.5) * 0.7);
+        this.hutch.boxPoint(3 + i, (this.rand() - 0.5) * 0.6, (this.rand() - 0.5) * 0.4, s.target);
       }
       const dx = s.target.x - s.pos.x;
       const dz = s.target.z - s.pos.z;
@@ -843,12 +860,12 @@ export class Research {
         s?.vis.update(dt, { speed: 0 });
         return;
       }
-      const a = this.hutch.boxAnchors[i];
       s.wait -= dt;
       if (s.wait <= 0) {
         s.wait = 1.5 + this.rand() * 3;
         const eat = R.fedGrams(r) > 0 && this.rand() < 0.4;
-        s.target.set(eat ? a.x + 0.55 : a.x + (this.rand() - 0.5) * 1.1, a.y, eat ? a.z + 0.4 : a.z + (this.rand() - 0.5) * 0.7);
+        if (eat) this.hutch.boxPoint(i, 0.38, 0.2, s.target);
+        else this.hutch.boxPoint(i, (this.rand() - 0.5) * 0.6, (this.rand() - 0.5) * 0.4, s.target);
       }
       const dx = s.target.x - s.pos.x;
       const dz = s.target.z - s.pos.z;
@@ -863,7 +880,7 @@ export class Research {
       }
       s.vis.root.position.copy(s.pos);
       s.vis.root.rotation.y = s.yaw;
-      const eating = d <= 0.05 && Math.abs(s.pos.x - (a.x + 0.55)) < 0.1 && R.fedGrams(r) > 0;
+      const eating = d <= 0.05 && this.hutch.boxPoint(i, 0.38, 0.2, this.tmpV).distanceTo(s.pos) < 0.1 && R.fedGrams(r) > 0;
       s.vis.update(dt, { speed, eating });
     });
   }
@@ -962,7 +979,7 @@ export class Research {
     }
     list.push({ text: `${L('Zapsat do deníku [J]', 'Log it [J]')} ${logged}/${logTotal}`, done: logged === logTotal });
     if (this.eldersDue()) list.push(...this.g.finale.elderTasks());
-    if (!R.finished) list.push({ text: L('Jít spát (gauč v domě)', 'Sleep (sofa in the house)'), done: false });
+    if (!R.finished) list.push({ text: L('Jít spát (postel v ložnici)', 'Sleep (bed in the bedroom)'), done: false });
     const text = R.finished
       ? L(`Poslední vážení – ${Math.round(R.age)}. den věku`, `Final weighing – age ${Math.round(R.age)} days`)
       : L(`Období ${R.session + 1}/${CYCLES} · věk ${Math.round(R.age)} dní`, `Period ${R.session + 1}/${CYCLES} · age ${Math.round(R.age)} days`);

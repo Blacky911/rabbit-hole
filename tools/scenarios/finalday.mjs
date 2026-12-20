@@ -5,7 +5,7 @@ export default async function (page, out) {
   await page.click('.dialog .skip').catch(() => {});
   await g(() => { const gm = window.__game; const inv = gm.state.inventory;
     for (const [id, n] of Object.entries({ plank: 8, mesh: 3, nails: 2, hammer: 1, sheet: 2, straw: 3, hinge: 3 })) inv.add(id, n);
-    gm.player.pos.set(6, 0, -4.5); });
+    gm.player.pos.set(3.25, 0, -7); });
   await page.waitForTimeout(300);
   await g(() => { window.__autoNail = true; });
   await page.keyboard.press('KeyE');
@@ -46,7 +46,7 @@ export default async function (page, out) {
   const before = await g(() => ({ dlg: window.__game.dialog.open, ph: window.__game.state.phase, fin: window.__game.research.raising.finished }));
   console.log('final day, not logged:', JSON.stringify(before));
   // box panel on the final day
-  await g(() => { const gm = window.__game; gm.player.pos.set(6 - 2.2, 0, -7 + 1.9); gm.research['openBox'](0); });
+  await g(() => { const gm = window.__game; gm.player.pos.set(3.85, 0, -8.3); gm.research['openBox'](0); });
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${out}/n1-finalbox.png` });
   const btns = await page.$$eval('.acts button', (bs) => bs.map((b) => b.textContent));

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { L } from '../core/L';
 import { box, cone, cyl, group } from '../world/lowpoly';
 import type { SwingStyle } from '../entities/player';
-import { LAYOUT } from '../world/garden';
+import { HOUSE_SPOTS, LAYOUT } from '../world/garden';
 
 export type WoundType =
   | 'bruise'
@@ -189,23 +189,23 @@ export const WEAPON_SPOTS: { id: WeaponId; x: number; z: number; rot: number; y?
   // leaning on the outside of the shed's sunny south wall (seen from the garden)
   { id: 'shovel', x: SHED.x - 0.8, z: SHED.z + SHED.d / 2 + 0.13, rot: Math.PI, place: 'lean' },
   { id: 'pitchfork', x: LAYOUT.compost.x - 2.5, z: LAYOUT.compost.z + 1.8, rot: 2.6 },
-  { id: 'knife', x: HOUSE.x - 2.2, z: HOUSE.z - 4.3, rot: 0.8, y: 0.99 },
-  { id: 'shears', x: LAYOUT.greenhouse.x - LAYOUT.greenhouse.w / 2 - 1.5, z: LAYOUT.greenhouse.z, rot: 1.9 },
+  { id: 'knife', x: HOUSE.x - 2.6, z: HOUSE.z - 4.35, rot: 0.8, y: 1.0 }, // on the kitchen worktop
+  { id: 'shears', x: LAYOUT.greenhouse.x - LAYOUT.greenhouse.w / 2 + 1.0, z: LAYOUT.greenhouse.z + 0.1, rot: 1.9 }, // inside the greenhouse, in the aisle
   { id: 'axe', x: LAYOUT.woodpile.x + 2.4, z: LAYOUT.woodpile.z + 1.2, rot: 0.3, place: 'stuck' },
   // leaning on the outside of the barn's south wall
   { id: 'scythe', x: BARN.x - 1.5, z: BARN.z + BARN.d / 2 + 0.2, rot: Math.PI, place: 'lean' },
-  { id: 'pistol', x: HOUSE.x + 5.75, z: HOUSE.z - 0.5, rot: 0.3, y: 0.7, hidden: 'drawer' }, // in the pulled-out drawer
-  { id: 'shotgun', x: HOUSE.x + 2.6, z: HOUSE.z + 3.8, rot: 0, hidden: 'safe' },
+  { id: 'pistol', x: HOUSE_SPOTS.nightstand.x, z: HOUSE_SPOTS.nightstand.z + 0.34, rot: 1.3, y: 0.36, hidden: 'drawer' }, // in the pulled-out nightstand drawer
+  { id: 'shotgun', x: HOUSE_SPOTS.safe.x, z: HOUSE_SPOTS.safe.z, rot: -Math.PI / 2, hidden: 'safe' },
   { id: 'chainsaw', x: BENCH.x, z: BENCH.z - 0.1, rot: 0, y: BENCH.y, place: 'surface', hidden: 'secret' },
   { id: 'vz58', x: CRATE.x, z: CRATE.z - 0.15, rot: 0, y: 0.1, place: 'crate', hidden: 'crate' },
 ];
 
 export const AMMO_SPOTS: { item: 'ammo9' | 'shells' | 'ammo762'; count: number; x: number; z: number; y?: number }[] = [
   { item: 'shells', count: 4, x: HOUSE.x - 2.9, z: HOUSE.z + 3.6, y: 0.52 },
-  { item: 'shells', count: 4, x: HOUSE.x - 5.6, z: HOUSE.z - 4.4, y: 0.99 },
+  { item: 'shells', count: 4, x: HOUSE.x - 6.3, z: HOUSE.z - 4.4, y: 1.0 },
   { item: 'shells', count: 4, x: HOUSE.x + 4.8, z: HOUSE.z + 3.6 },
   { item: 'shells', count: 6, x: BARN.x + 3.2, z: BARN.z - 0.3 },
-  { item: 'ammo9', count: 16, x: HOUSE.x + 6.65, z: HOUSE.z - 0.55, y: 0.92 }, // on top of the living-room dresser
+  { item: 'ammo9', count: 16, x: HOUSE_SPOTS.dresser.x + 0.3, z: HOUSE_SPOTS.dresser.z, y: 0.86 }, // on top of the bedroom dresser
   { item: 'ammo9', count: 8, x: BENCH.x, z: BENCH.z + 1.1, y: BENCH.y }, // on the workbench
   { item: 'ammo762', count: 30, x: BARN.x - 3.8, z: BARN.z + 2.8 },
   { item: 'ammo762', count: 30, x: SHED.x + 1.7, z: SHED.z - 1.9 },

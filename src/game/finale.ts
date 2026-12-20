@@ -7,12 +7,13 @@ import { h } from '../ui/dom';
 import type { Line } from '../ui/dialog';
 import type { MapMarker } from '../ui/map';
 import { breedName } from '../ui/raisingPanels';
-import { LAYOUT } from '../world/garden';
-import { HUTCH } from '../world/hutch';
+import { HOUSE_SPOTS, LAYOUT, PROP_ZONES } from '../world/garden';
+import { HUTCH, hutchPoint } from '../world/hutch';
 import { box, cyl, group } from '../world/lowpoly';
 import { nailGame } from '../ui/nailgame';
 import { Boss, TIER_HP, TIER_SCALE, type BossHooks, type Tier } from './boss';
 import { makeRabbit } from '../entities/rabbits';
+import { Pickup } from '../entities/pickup';
 import type { Game } from './game';
 
 function Game_save_clear(): void {
@@ -28,7 +29,8 @@ export interface SlaughterResult {
   skin: number;
 }
 
-const TABLE = { x: HUTCH.x + 6.5, z: HUTCH.z + 5.5 };
+/** slaughter table: south-east of the hutch, on the lawn */
+const TABLE = PROP_ZONES.table;
 const TABLE_PARTS = [
   { id: 'tabletop', x: LAYOUT.house.x + 5, z: LAYOUT.house.z + 8.5 },
   { id: 'tableleg', x: LAYOUT.woodpile.x - 0.5, z: LAYOUT.woodpile.z + 3.2 },
@@ -37,7 +39,8 @@ const TABLE_PARTS = [
   { id: 'tableleg', x: LAYOUT.greenhouse.x + 6, z: LAYOUT.greenhouse.z + 7 },
 ];
 const BENCH = { x: LAYOUT.shed.x - 1.6, z: LAYOUT.shed.z };
-const KITCHEN = { x: LAYOUT.house.x - 3.5, z: LAYOUT.house.z - 3.6 };
+const KITCHEN = { x: HOUSE_SPOTS.stove.x, z: HOUSE_SPOTS.stove.z - 0.1 };
+const BED = HOUSE_SPOTS.sleep;
 
 export class Finale {
   results: SlaughterResult[] = [];
@@ -46,7 +49,9 @@ export class Finale {
   private tableObj: THREE.Group;
   private tableSite: THREE.Group;
   tableBuilt = false;
-  private parts: { obj: THREE.Object3D; taken: boolean; pt: (typeof TABLE_PARTS)[number] }[] = [];
+  /** hammering the table together right now */
+  private building = false;
+  private parts: { obj: THREE.Object3D; pick: Pickup; taken: boolean; pt: (typeof TABLE_PARTS)[number] }[] = [];
   private mutT = -1;
   bossKilledAt = 0;
   bossStartAt = 0;
@@ -92,17 +97,17 @@ export class Finale {
       x: TABLE.x,
       z: TABLE.z + 0.9,
       radius: 1.8,
-      label: () => L('Sestavit porážkový stůl', 'Assemble the slaughter table'),
-      enabled: () => this.tableWanted(),
+      label: () => L('Postavit porážkový stůl', 'Build the slaughter table'),
+      enabled: () => this.tableWanted() && !this.building,
       act: () => this.assembleTable(),
     });
-    for (const pt of TABLE_PARTS) {
-      const obj = pt.id === 'tabletop' ? group(box(1.6, 0.08, 0.8, '#9b7653', { y: 0.04 })) : group(box(0.07, 0.07, 0.86, '#6e4628', { y: 0.04 }));
-      obj.position.set(pt.x, 0, pt.z);
-      obj.rotation.y = pt.x * 0.7;
+    TABLE_PARTS.forEach((pt, i) => {
+      // highlighted exactly like the hutch materials (glowing ring + sparkle)
+      const pick = new Pickup({ key: `tablepart${i}`, item: pt.id, count: 1, x: pt.x, z: pt.z, rot: pt.x * 0.7 });
+      const obj = pick.root;
       obj.visible = false;
       g.scene.add(obj);
-      const st = { obj, taken: false, pt };
+      const st = { obj, pick, taken: false, pt };
       this.parts.push(st);
       g.interactables.push({
         x: pt.x,
@@ -115,10 +120,12 @@ export class Finale {
             st.taken = true;
             obj.visible = false;
             g.sfx('pickup');
-          }
+            events.emit('toast', { text: `+1× ${pt.id === 'tabletop' ? L('deska stolu', 'table top') : L('noha stolu', 'table leg')}`, kind: 'good' });
+            g.refreshObjective();
+          } else events.emit('toast', { text: L('Inventář je plný.', 'Inventory full.'), kind: 'bad' });
         },
       });
-    }
+    });
     const phase = () => this.g.state.phase;
     g.interactables.push({
       x: TABLE.x,
@@ -137,16 +144,8 @@ export class Finale {
       act: () => this.g.research.openElderTable(),
     });
     g.interactables.push({
-      x: KITCHEN.x,
-      z: KITCHEN.z + 1.2,
-      radius: 1.5,
-      label: () => L('Kuchyň – uvařit guláš', 'Kitchen – cook goulash'),
-      enabled: () => (phase() === 'slaughter' || phase() === 'evening' || phase() === 'boss') && g.state.inventory.count('meat') > 0,
-      act: () => this.cook(),
-    });
-    g.interactables.push({
-      x: LAYOUT.house.x + 3.6,
-      z: LAYOUT.house.z - 3.0,
+      x: BED.x,
+      z: BED.z,
       radius: 1.8,
       label: () => L('Jít spát', 'Go to sleep'),
       enabled: () => phase() === 'evening',
@@ -161,14 +160,22 @@ export class Finale {
     return ph === 'slaughter' || (ph === 'raise' && this.g.research.eldersDue());
   }
 
+  /** Collect-and-build lines for the table, same style as the hutch materials list. */
+  private tableTasks(): { text: string; done: boolean }[] {
+    const top = this.parts[0].taken ? 1 : 0;
+    const legs = this.parts.slice(1).filter((p) => p.taken).length;
+    return [
+      { text: `${L('Deska stolu', 'Table top')} ${top}/1`, done: top === 1 },
+      { text: `${L('Nohy stolu', 'Table legs')} ${legs}/4`, done: legs === 4 },
+      { text: this.building ? L('Stavíš stůl…', 'Building the table…') : L('Postavit stůl (vyznačené místo u králíkárny)', 'Build the table (marked spot by the hutch)'), done: false },
+    ];
+  }
+
   /** Objective lines for the older-rabbit slaughter during the research. */
   elderTasks(): { text: string; done: boolean }[] {
     const left = this.g.research.elders.filter((e) => e.alive).length;
     const list: { text: string; done: boolean }[] = [];
-    if (!this.tableBuilt) {
-      list.push({ text: `${L('Díly stolu', 'Table parts')} ${this.parts.filter((p) => p.taken).length}/5`, done: this.parts.every((p) => p.taken) });
-      list.push({ text: L('Sestavit stůl u králíkárny', 'Assemble the table by the hutch'), done: false });
-    }
+    if (!this.tableBuilt) list.push(...this.tableTasks());
     list.push({ text: `${L('Zpracovat starší králíky', 'Process the older rabbits')} ${3 - left}/3`, done: left === 0 });
     return list;
   }
@@ -240,26 +247,45 @@ export class Finale {
     }
     inv.remove('tabletop', 1);
     inv.remove('tableleg', 4);
+    // same routine as the hutch: stand at the site, hammer it together piece by piece
     const pieces = this.tableObj.children;
     this.tableObj.visible = true;
     pieces.forEach((c) => (c.visible = false));
+    const p = this.g.player;
+    p.frozen = true;
+    p.pos.set(TABLE.x, 0, TABLE.z + 1.3);
+    p.yaw = Math.PI;
+    this.building = true;
+    this.g.refreshObjective();
+    const reveal = (k: number) =>
+      pieces.forEach((c, i) => {
+        c.visible = i < Math.ceil(k * pieces.length);
+        const last = i === Math.ceil(k * pieces.length) - 1 && k < 1;
+        c.scale.setScalar(last ? 0.6 + 0.4 * ((k * pieces.length) % 1 || 1) : 1);
+      });
+    reveal(0.05);
     nailGame(this.g.hud, {
-      title: L('Sestavení porážkového stolu', 'Assembling the slaughter table'),
-      nails: 6,
+      title: L('Stavba porážkového stolu', 'Building the slaughter table'),
+      nails: 8,
       onHit: (d, n) => {
-        const k = Math.ceil((d / n) * pieces.length);
-        pieces.forEach((c, i) => (c.visible = i < k));
+        reveal(Math.max(0.05, d / n));
         this.g.sfx('hammer');
+        p.swing = 0.5;
+        setTimeout(() => (p.swing = -1), 150);
       },
       onMiss: () => {
         this.g.sfx('player_hurt', { volume: 0.4, pitch: 1.4 });
         this.g.shake(0.15);
       },
       onDone: () => {
-        pieces.forEach((c) => (c.visible = true));
+        reveal(1);
+        p.frozen = false;
+        p.swing = -1;
+        this.building = false;
         this.tableBuilt = true;
         this.g.garden.colliders.addBox(TABLE.x, TABLE.z, 1.8, 0.95);
-        events.emit('toast', { text: L('Stůl je připraven.', 'The table is ready.'), kind: 'good' });
+        this.g.sfx('build_done');
+        events.emit('toast', { text: L('Porážkový stůl postaven!', 'Slaughter table built!'), kind: 'good' });
         this.g.refreshObjective();
         this.g.save();
       },
@@ -356,22 +382,12 @@ export class Finale {
     this.g.save();
   }
 
-  private cook(): void {
-    const inv = this.g.state.inventory;
-    if (!inv.remove('meat', 1)) return;
-    this.g.gear.giveOrDrop('goulash', 1);
-    this.g.sfx('pour_feed', { pitch: 0.6 });
-    events.emit('toast', { text: L('Uvařen králičí guláš (+50 HP, klávesa H)', 'Cooked rabbit goulash (+50 HP, key H)'), kind: 'good' });
-    this.g.combat.refreshHud();
-  }
-
-  // ------------------------------------------------------------------ night & boss
   private async night(): Promise<void> {
     const R = this.g.research.raising!;
     const m = R.rabbits[this.mutantIdx];
     await this.g.fade(() => {
       this.g.setTimeOfDay('night');
-      this.g.player.pos.set(LAYOUT.house.x + 3.6, 0, LAYOUT.house.z - 2.0);
+      this.g.player.pos.set(BED.x, 0, BED.z + 0.6);
       this.g.music('tension');
       if (!this.flashlight) {
         this.flashlight = new THREE.SpotLight('#fff4d6', 30, 22, 0.55, 0.5, 1.4);
@@ -390,7 +406,8 @@ export class Finale {
     const vis = slot;
     vis.root.visible = true;
     this.g.research.releaseSlot(m);
-    const start = new THREE.Vector3(HUTCH.x + (this.mutantIdx - 1) * HUTCH.boxW, 0, HUTCH.z + 2.4);
+    const sp = hutchPoint((this.mutantIdx - 1) * HUTCH.boxW, HUTCH.depth / 2 + 1.8);
+    const start = new THREE.Vector3(sp.x, 0, sp.z);
     vis.root.position.copy(start);
     // a real beast: taller than the player
     vis.root.scale.setScalar(TIER_SCALE[0] * (breed.id === 'bo' ? 0.85 : breed.id === 'mb' ? 0.92 : 1));
@@ -518,12 +535,13 @@ export class Finale {
           this.g.hud.closeWindow();
           this.g.fade(() => {
             this.g.combat.resetForRetry();
-            this.g.player.pos.set(LAYOUT.house.x + 3.6, 0, LAYOUT.house.z - 2.0);
+            this.g.player.pos.set(BED.x, 0, BED.z + 0.6);
             if (this.boss) {
               this.spawnTimers = [];
               this.boss.revive();
               this.boss.vis.root.visible = true;
-              this.boss.pos.set(HUTCH.x, 0, HUTCH.z + 3);
+              const bp = hutchPoint(0, HUTCH.depth / 2 + 2.4);
+              this.boss.pos.set(bp.x, 0, bp.z);
               this.resetBrood();
             }
             this.g.music('boss');
@@ -573,7 +591,10 @@ export class Finale {
   // ------------------------------------------------------------------ per frame
   update(dt: number): void {
     const want = this.tableWanted();
-    for (const p of this.parts) p.obj.visible = want && !p.taken;
+    for (const p of this.parts) {
+      p.obj.visible = want && !p.taken;
+      if (p.obj.visible) p.pick.update(dt);
+    }
     this.tableSite.visible = want && !this.tableObj.visible;
     if (this.tableSite.visible) (this.tableSite.children[this.tableSite.children.length - 1] as THREE.Mesh).scale.setScalar(1 + Math.sin(performance.now() / 300) * 0.04);
     if (this.flashlight) {
@@ -636,11 +657,11 @@ export class Finale {
     if (ph === 'evening') {
       m.push({ x: BENCH.x, z: BENCH.z, color: '#ffcf4a' });
       if (this.g.state.inventory.count('meat')) m.push({ x: KITCHEN.x, z: KITCHEN.z, color: '#d9545c' });
-      m.push({ x: LAYOUT.house.x + 3.6, z: LAYOUT.house.z - 3.0, color: '#ffffff', big: true });
+      m.push({ x: BED.x, z: BED.z, color: '#ffffff', big: true });
     }
     if (ph === 'boss') {
       for (const e of this.g.combat.alive) m.push({ x: e.pos.x, z: e.pos.z, color: '#ff3b30', big: e.tier === 0 });
-      if (!this.g.combat.safeOpen) m.push({ x: LAYOUT.house.x + 2.6, z: this.g.garden.houseRegion.z2 - 1.05, color: '#ffcf4a' });
+      if (!this.g.combat.safeOpen) m.push({ x: HOUSE_SPOTS.safe.x, z: HOUSE_SPOTS.safe.z, color: '#ffcf4a' });
     }
     return m;
   }
@@ -651,11 +672,7 @@ export class Finale {
       return {
         title: L('Jatečný rozbor', 'Carcass analysis'),
         text: L('Sestav porážkový stůl', 'Assemble the slaughter table'),
-        list: [
-          { text: `${L('Deska', 'Top')} ${this.g.state.inventory.count('tabletop') + (this.tableBuilt ? 1 : 0)}/1`, done: this.parts[0].taken },
-          { text: `${L('Nohy', 'Legs')} ${this.parts.slice(1).filter((p) => p.taken).length}/4`, done: this.parts.slice(1).every((p) => p.taken) },
-          { text: L('Sestavit u králíkárny', 'Assemble by the hutch'), done: false },
-        ],
+        list: this.tableTasks(),
       };
     if (ph === 'slaughter')
       return {
@@ -668,9 +685,9 @@ export class Finale {
         title: L('Večer', 'Evening'),
         text: L('Vyrob si vybavení a jdi spát', 'Craft some gear and go to sleep'),
         list: [
-          { text: L('Dílna v kůlně (kůže, kosti, tlapky)', 'Workbench in the shed (skin, bones, paws)'), done: !!(this.g.gear.crafted.bag || this.g.gear.crafted.vest || this.g.gear.crafted.luckypaw) },
+          { text: L('Dílna v kůlně (kůže, kosti, tlapky)', 'Workbench in the shed (skin, bones, paws)'), done: ['bag', 'vest', 'cap', 'luckypaw', 'wreath'].some((k) => this.g.gear.crafted[k]) },
           { text: L('Guláš v kuchyni', 'Goulash in the kitchen'), done: this.g.state.inventory.count('goulash') > 0 },
-          { text: L('Jít spát (gauč)', 'Sleep (sofa)'), done: false },
+          { text: L('Jít spát (postel)', 'Sleep (bed)'), done: false },
         ],
       };
     if (ph === 'boss')

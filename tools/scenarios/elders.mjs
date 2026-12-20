@@ -5,7 +5,7 @@ export default async function (page, out) {
   await page.click('.dialog .skip').catch(() => {});
   await g(() => { const gm = window.__game; const inv = gm.state.inventory;
     for (const [id, n] of Object.entries({ plank: 8, mesh: 3, nails: 2, hammer: 1, sheet: 2, straw: 3, hinge: 3 })) inv.add(id, n);
-    gm.player.pos.set(6, 0, -4.5); });
+    gm.player.pos.set(3.25, 0, -7); });
   await page.waitForTimeout(300);
   await g(() => { window.__autoNail = true; });
   await page.keyboard.press('KeyE');
@@ -52,10 +52,10 @@ export default async function (page, out) {
     await page.waitForTimeout(250);
   }
   console.log('parts taken', JSON.stringify(await g(() => window.__game.finale['parts'].map((p) => p.taken))));
-  await g(() => { const gm = window.__game; gm.player.pos.set(12.5, 0, 1.5); gm.rig.yaw = gm.rig.targetYaw = 0; gm.rig.pitch = 0.5; });
+  await g(() => { const gm = window.__game; gm.player.pos.set(8.5, 0, 0.5); gm.rig.yaw = gm.rig.targetYaw = 0; gm.rig.pitch = 0.5; });
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${out}/e2-tablesite.png` });
-  await g(() => { window.__autoNail = true; window.__game.player.pos.set(12.5, 0, -0.6); });
+  await g(() => { window.__autoNail = true; window.__game.player.pos.set(8.5, 0, -1.6); });
   await page.waitForTimeout(300);
   await page.keyboard.press('KeyE');
   for (let i = 0; i < 10; i++) { await page.keyboard.press('Space'); await page.waitForTimeout(300); }
@@ -64,7 +64,7 @@ export default async function (page, out) {
   // fill the inventory so the loot must drop
   await g(() => { const inv = window.__game.state.inventory; for (let i = 0; i < inv.slots.length; i++) if (!inv.slots[i]) inv.slots[i] = { id: 'plank', count: 20 }; });
   for (let i = 0; i < 3; i++) {
-    await g(() => window.__game.player.pos.set(12.5, 0, -0.6));
+    await g(() => window.__game.player.pos.set(8.5, 0, -1.6));
     await page.waitForTimeout(300);
     await page.keyboard.press('KeyE');
     await page.waitForTimeout(400);

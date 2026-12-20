@@ -36,33 +36,68 @@ export function createDog(): DogRig {
   };
   const ico = (r: number, d = 1) => new THREE.IcosahedronGeometry(r, d);
 
+  /** vertex-painted coat: faces whose centre passes `tan` get the rust markings (no stuck-on blobs) */
+  const mCoat = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.75, flatShading: true });
+  const cB = new THREE.Color(BLACK);
+  const cT = new THREE.Color(TAN);
+  const coat = (geo: THREE.BufferGeometry, tan: (x: number, y: number, z: number) => boolean) => {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    const p = g.attributes.position;
+    const cols: number[] = [];
+    for (let i = 0; i < p.count; i += 3) {
+      const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3;
+      const cy = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3;
+      const cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+      const c = tan(cx, cy, cz) ? cT : cB;
+      for (let k = 0; k < 3; k++) cols.push(c.r, c.g, c.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    g.computeVertexNormals();
+    const o = new THREE.Mesh(g, mCoat);
+    o.castShadow = true;
+    o.receiveShadow = true;
+    return o;
+  };
+  /** ellipsoid geometry already scaled/placed in the parent's space (so paint tests use parent coords) */
+  const ell = (r: number, sx: number, sy: number, sz: number, x: number, y: number, z: number, d = 2) =>
+    new THREE.IcosahedronGeometry(r, d).scale(sx, sy, sz).translate(x, y, z);
+
   // body: barrel chest, strong back
   const body = new THREE.Group();
   body.position.set(0, 0.5, 0);
-  body.add(mesh(ico(0.24), mB, 0, 0, 0, 0.85, 0.8, 1.55));
-  body.add(mesh(ico(0.2), mB, 0, 0.02, 0.2, 1.0, 0.95, 0.9)); // chest
-  body.add(mesh(ico(0.12), mT, 0, -0.05, 0.36, 0.9, 0.9, 0.5)); // tan chest patch
-  body.add(mesh(ico(0.16), mB, 0, 0.0, -0.24, 0.95, 0.9, 0.9)); // rump
-  // collar + tag
-  const collar = mesh(new THREE.TorusGeometry(0.11, 0.018, 6, 14), m('#b3261e'), 0, 0.14, 0.36);
-  collar.rotation.x = 1.2;
-  body.add(collar);
-  body.add(mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.006, 10), m('#e8c547'), 0, 0.06, 0.45));
+  body.add(coat(ell(0.24, 0.85, 0.8, 1.55, 0, 0, 0), () => false));
+  // chest with the tan "bib" painted on (two rust triangles either side of the breastbone)
+  body.add(coat(ell(0.2, 1.0, 0.95, 0.9, 0, 0.02, 0.2), (x, y, z) => z > 0.3 && y > -0.13 && y < 0.07 && Math.abs(x) > 0.015 && Math.abs(x) < 0.12 - (y + 0.13) * 0.25));
+  body.add(coat(ell(0.16, 0.95, 0.9, 0.9, 0, 0, -0.24), () => false)); // rump
+  // neck: a thick tapered trunk joining chest and head; the collar sits around it
+  const neck = new THREE.Group();
+  neck.position.set(0, 0.12, 0.33);
+  neck.rotation.x = 0.66;
+  neck.add(coat(new THREE.CylinderGeometry(0.1, 0.135, 0.26, 9, 2), () => false));
+  const collar = mesh(new THREE.TorusGeometry(0.118, 0.02, 6, 16), m('#b3261e'), 0, 0.02, 0);
+  collar.rotation.x = Math.PI / 2; // ring around the neck axis
+  neck.add(collar);
+  neck.add(mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.008, 10), m('#e8c547'), 0, -0.01, 0.135).rotateX(Math.PI / 2)); // tag
+  body.add(neck);
   inner.add(body);
 
   // head
   const head = new THREE.Group();
   head.position.set(0, 0.72, 0.42);
-  head.add(mesh(ico(0.13), mB, 0, 0, 0, 1.05, 0.9, 1.0));
+  // skull with painted tan cheeks and eyebrow dots (classic rottweiler markings)
+  head.add(
+    coat(ell(0.13, 1.05, 0.9, 1.0, 0, 0, 0), (x, y, z) => {
+      const ax = Math.abs(x);
+      const brow = z > 0.07 && y > 0.03 && y < 0.075 && ax > 0.03 && ax < 0.075;
+      const cheek = z > 0.02 && y < -0.02 && ax > 0.045;
+      return brow || cheek;
+    }),
+  );
   const muzzle = mesh(new THREE.BoxGeometry(0.13, 0.09, 0.14), mT, 0, -0.04, 0.12);
   head.add(muzzle);
+  head.add(mesh(new THREE.BoxGeometry(0.13, 0.025, 0.12), mB, 0, 0.012, 0.115)); // black bridge of the nose
   head.add(mesh(new THREE.BoxGeometry(0.08, 0.045, 0.04), m('#0c0c0c'), 0, -0.005, 0.19)); // nose
-  // tan cheeks + eyebrow dots (classic rottweiler markings)
-  for (const sd of [-1, 1]) {
-    head.add(mesh(ico(0.035, 0), mT, sd * 0.075, -0.04, 0.06));
-    head.add(mesh(ico(0.018, 0), mT, sd * 0.05, 0.06, 0.1));
-    head.add(mesh(ico(0.016, 0), m('#2a1608'), sd * 0.05, 0.03, 0.115)); // eye
-  }
+  for (const sd of [-1, 1]) head.add(mesh(ico(0.016, 0), m('#2a1608'), sd * 0.05, 0.03, 0.118)); // eye
   // lower jaw (opens when barking)
   const jaw = new THREE.Group();
   jaw.position.set(0, -0.08, 0.06);
@@ -137,6 +172,7 @@ export function createDog(): DogRig {
       body.rotation.x = -sitAmt * 0.55;
       body.position.y = 0.5 - sitAmt * 0.146;
       body.position.z = sitAmt * 0.041;
+      neck.rotation.x = 0.66 + sitAmt * 0.67; // the neck keeps pointing at the head while the body pitches up
       head.position.y = 0.72 + sitAmt * 0.05;
       head.position.z = 0.42 - sitAmt * 0.02;
       // breathing / panting

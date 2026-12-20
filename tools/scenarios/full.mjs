@@ -5,7 +5,7 @@ export default async function (page, out) {
   await page.click('.dialog .skip').catch(() => {});
   await g(() => { const gm = window.__game; const inv = gm.state.inventory;
     for (const [id, n] of Object.entries({ plank: 8, mesh: 3, nails: 2, hammer: 1, sheet: 2, straw: 3, hinge: 3 })) inv.add(id, n);
-    gm.player.pos.set(6, 0, -4.5); });
+    gm.player.pos.set(3.25, 0, -7); });
   await page.waitForTimeout(300);
   await g(() => { window.__autoNail = true; });
   await page.keyboard.press('KeyE');
@@ -46,14 +46,15 @@ export default async function (page, out) {
   await page.waitForFunction(() => window.__game.dialog.open, null, { timeout: 20000 });
   await space(6);
   // assemble the table
-  await g(() => { const gm = window.__game; gm.state.inventory.add('tabletop', 1); gm.state.inventory.add('tableleg', 4); gm.player.pos.set(12.5, 0, -0.6); });
+  await g(() => { const gm = window.__game; gm.state.inventory.add('tabletop', 1); gm.state.inventory.add('tableleg', 4); gm.player.pos.set(8.5, 0, -1.6); });
   await page.waitForTimeout(300);
   await page.keyboard.press('KeyE');
-  for (let i = 0; i < 8; i++) { await page.keyboard.press('Space'); await page.waitForTimeout(300); }
+  for (let i = 0; i < 12; i++) { await page.keyboard.press('Space'); await page.waitForTimeout(300); }
   await page.waitForTimeout(800);
+  console.log("before slaughter", await g(() => { const gm = window.__game; return JSON.stringify({ ph: gm.state.phase, tb: gm.finale.tableBuilt, win: gm.hud.window, dlg: gm.dialog.open, inv: gm.state.inventory.count("tableleg") }); }));
   // slaughter two
   for (let i = 0; i < 2; i++) {
-    await g(() => window.__game.player.pos.set(12.5, 0, -0.6));
+    await g(() => window.__game.player.pos.set(8.5, 0, -1.6));
     await page.waitForTimeout(300);
     await page.keyboard.press('KeyE');
     await page.waitForTimeout(300);
@@ -74,7 +75,7 @@ export default async function (page, out) {
   await page.screenshot({ path: `${out}/f04-craft.png` });
   for (let i = 0; i < 3; i++) await page.click('.window button.primary', { timeout: 2000 }).catch(() => {});
   await page.keyboard.press('Escape');
-  await g(() => window.__game.player.pos.set(3.6, 0, -23));
+  await g(() => window.__game.player.pos.set(4.8, 0, -22.05));
   await page.waitForTimeout(300);
   await page.keyboard.press('KeyE');
   await page.waitForFunction(() => window.__game.dialog.open, null, { timeout: 30000 });

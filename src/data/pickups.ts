@@ -37,7 +37,7 @@ export const PICKUPS: PickupDef[] = [
   { key: 'sheet2', item: 'sheet', count: 1, x: C.x + 4, z: C.z - 3 },
   // straw (need 3)
   { key: 'straw1', item: 'straw', count: 2, x: B.x - 2.5, z: B.z + 0.5 },
-  { key: 'straw2', item: 'straw', count: 1, x: BD.x + 12, z: BD.z + 8 },
+  { key: 'straw2', item: 'straw', count: 1, x: BD.x - 4, z: BD.z + BD.d / 2 + 2.5 },
   // hinges (need 3)
   { key: 'hinge1', item: 'hinge', count: 2, x: G.x + 2.5, z: G.z },
   { key: 'hinge2', item: 'hinge', count: 1, x: H.x - 15, z: H.z - 8 },

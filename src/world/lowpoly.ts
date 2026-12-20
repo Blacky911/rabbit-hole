@@ -101,3 +101,17 @@ export function rng(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** A real drawer (front, bottom, sides, back – open at the top). Origin = centre of the front panel's
+ *  inner face; the drawer body extends towards −Z, so pulling it out means moving it along +Z. */
+export function drawerModel(w: number, h: number, d: number, color: THREE.ColorRepresentation, inner: THREE.ColorRepresentation = '#c9b08a'): THREE.Group {
+  const t = 0.02;
+  return group(
+    box(w, h, 0.03, color, { z: 0.015 }),
+    box(Math.min(0.22, w * 0.4), 0.03, 0.03, '#6e7479', { z: 0.045 }),
+    box(w - 0.06, t, d, inner, { y: -h / 2 + 0.03, z: -d / 2 }),
+    box(t, h * 0.75, d, inner, { x: -w / 2 + 0.04, y: -h * 0.1, z: -d / 2 }),
+    box(t, h * 0.75, d, inner, { x: w / 2 - 0.04, y: -h * 0.1, z: -d / 2 }),
+    box(w - 0.06, h * 0.75, t, inner, { y: -h * 0.1, z: -d + t / 2 }),
+  );
+}

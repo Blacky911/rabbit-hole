@@ -215,6 +215,58 @@ export function itemModel(id: string): THREE.Object3D {
         cyl(0.045, 0.045, 0.03, '#e8c547', 7, { y: 0.23 }),
         torus(0.1, 0.008, '#d23b2a', { y: 0.33, rx: 0.2 }),
       );
+    case 'herbs':
+      // a small bunch of flowers tied with string
+      return group(
+        ...Array.from({ length: 7 }, (_, k) => cyl(0.008, 0.008, 0.32, '#4f8a3a', 3, { x: -0.02 + k * 0.006, y: 0.03, z: (k - 3) * 0.012, rz: Math.PI / 2 - 0.12 + k * 0.04 })),
+        ...['#ffffff', '#ff7b39', '#9b6fe0', '#ffffff', '#f2d23b', '#ff7b39', '#9b6fe0'].map((c, k) => ball(0.04, c, 0, { x: 0.17 + (k % 3) * 0.02, y: 0.04 + (k % 2) * 0.03, z: (k - 3) * 0.035 })),
+        cyl(0.025, 0.025, 0.03, '#c9a46b', 6, { x: -0.04, y: 0.03, rz: Math.PI / 2 }),
+      );
+    case 'berries':
+      return group(
+        cyl(0.13, 0.1, 0.07, '#c9b48a', 10, { y: 0.035 }),
+        ...Array.from({ length: 9 }, (_, k) => ball(0.035, k % 3 === 0 ? '#7a2a6a' : '#c8302a', 0, { x: Math.cos(k * 2.4) * 0.07 * (k % 2 ? 1 : 0.5), y: 0.08 + (k % 2) * 0.02, z: Math.sin(k * 2.4) * 0.07 * (k % 2 ? 1 : 0.5) })),
+      );
+    case 'honey':
+      return group(
+        cyl(0.09, 0.09, 0.16, '#e0a526', 10, { y: 0.08 }),
+        cyl(0.095, 0.095, 0.04, '#e8e0cf', 10, { y: 0.17 }),
+        box(0.12, 0.06, 0.005, '#f7f0dc', { y: 0.09, z: 0.09 }),
+      );
+    case 'worm':
+      return group(
+        cyl(0.12, 0.1, 0.1, '#7a6a5a', 10, { y: 0.05 }),
+        cyl(0.11, 0.11, 0.01, '#4b3a26', 10, { y: 0.1 }),
+        ...[0, 1, 2].map((k) => torus(0.03, 0.012, '#c97a6a', { x: -0.04 + k * 0.04, y: 0.11, z: (k - 1) * 0.03, rx: Math.PI / 2 })),
+      );
+    case 'fish':
+    case 'friedfish': {
+      const c = id === 'fish' ? '#8a9a7a' : '#c98a3a';
+      const fish = group(
+        ball(0.09, c, 1, { y: 0.06 }),
+        cone(0.07, 0.12, c, 4, { x: -0.16, y: 0.06, rz: -Math.PI / 2 }),
+        ball(0.015, '#111', 0, { x: 0.1, y: 0.08, z: 0.04 }),
+      );
+      fish.children[0].scale.set(1.9, 0.8, 0.55);
+      if (id === 'fish') return fish;
+      return group(cyl(0.24, 0.2, 0.03, '#f2ece0', 14, { y: 0.015 }), fish.translateY(0.02), ball(0.03, '#e8d24a', 0, { x: 0.15, y: 0.05, z: 0.1 }));
+    }
+    case 'muck':
+      return group(cyl(0.18, 0.2, 0.14, '#6d5a2a', 9, { y: 0.07 }), ...Array.from({ length: 5 }, (_, k) => box(0.18, 0.015, 0.02, '#c9b25a', { y: 0.14, ry: k * 0.7, x: (k - 2) * 0.03 })));
+    case 'pie':
+      return group(cyl(0.18, 0.15, 0.07, '#c98a4a', 12, { y: 0.035 }), cyl(0.165, 0.165, 0.01, '#8a1f2a', 12, { y: 0.07 }), ...Array.from({ length: 4 }, (_, k) => box(0.33, 0.012, 0.025, '#d9a55a', { y: 0.078, ry: (k * Math.PI) / 4 })));
+    case 'salve':
+      return group(cyl(0.08, 0.08, 0.06, '#f2c84a', 12, { y: 0.03 }), cyl(0.085, 0.085, 0.025, '#d6dbe0', 12, { y: 0.07 }), box(0.1, 0.005, 0.03, '#ff7b39', { y: 0.083 }));
+    case 'wreath':
+      return group(
+        torus(0.15, 0.025, '#4f8a3a', { y: 0.03, rx: Math.PI / 2 }),
+        ...Array.from({ length: 10 }, (_, k) => ball(0.035, ['#ffffff', '#f2d23b', '#e45d8c', '#9b6fe0', '#ff7b39'][k % 5], 0, { x: Math.cos((k / 10) * Math.PI * 2) * 0.15, y: 0.05, z: Math.sin((k / 10) * Math.PI * 2) * 0.15 })),
+      );
+    case 'cap': {
+      const dome = ball(0.15, '#8a5a35', 1, { y: 0.04 });
+      dome.scale.set(1, 0.75, 1);
+      return group(dome, cyl(0.16, 0.16, 0.04, '#6e4628', 12, { y: 0.03 }), box(0.18, 0.02, 0.1, '#6e4628', { y: 0.03, z: 0.17 }));
+    }
     default:
       return box(0.3, 0.3, 0.3, '#ff00ff', { y: 0.15 });
   }

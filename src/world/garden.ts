@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import type { StringKey } from '../data/strings';
 import { PICKUPS } from '../data/pickups';
-import { GARDEN_HALF, LAYOUT } from './layout';
-export { GARDEN_HALF, LAYOUT };
+import { GARDEN_HALF, HOUSE_SPOTS, LAYOUT, PROP_ZONES } from './layout';
+export { GARDEN_HALF, HOUSE_SPOTS, LAYOUT, PROP_ZONES };
 import { Colliders } from './colliders';
 import { ball, blob, box, cone, cyl, group, mat, rng } from './lowpoly';
 
@@ -29,6 +29,15 @@ export interface Region {
 
 
 
+/** flower colours on the lawn and the herb each one is (all give medicinal herbs) */
+export const FLOWER_KINDS: { color: string; cs: string; en: string }[] = [
+  { color: '#f2d23b', cs: 'třezalku', en: "St John's wort" },
+  { color: '#e45d8c', cs: 'sléz', en: 'mallow' },
+  { color: '#ffffff', cs: 'heřmánek', en: 'chamomile' },
+  { color: '#9b6fe0', cs: 'levanduli', en: 'lavender' },
+  { color: '#ff7b39', cs: 'měsíček', en: 'marigold' },
+];
+
 export class Garden {
   readonly root = new THREE.Group();
   readonly colliders = new Colliders();
@@ -47,6 +56,12 @@ export class Garden {
   private time = 0;
   /** Trees that fade out when they block the view of the player. */
   private fadeables: { x: number; z: number; mats: THREE.MeshStandardMaterial[]; o: number }[] = [];
+  /** pickable flower clusters (herbs) – kind indexes FLOWER_KINDS */
+  readonly flowers: { x: number; z: number; obj: THREE.Group; kind: number }[] = [];
+  /** bushes carrying berries (currants / raspberries) */
+  readonly berryBushes: { x: number; z: number; berries: THREE.Group }[] = [];
+  /** beehives in the orchard */
+  readonly hives: { x: number; z: number }[] = [];
 
   constructor() {
     this.buildGround();
@@ -62,6 +77,7 @@ export class Garden {
     this.buildHutchSite();
     this.buildPond();
     this.buildOrchard();
+    for (const z of Object.values(PROP_ZONES)) this.exclude(z.x, z.z, z.w, z.d, 1.2);
     this.buildVegetation();
   }
 
@@ -108,7 +124,8 @@ export class Garden {
   private exclude(x: number, z: number, w: number, d: number, margin = 2): void {
     this.exclusions.push({ x1: x - w / 2 - margin, z1: z - d / 2 - margin, x2: x + w / 2 + margin, z2: z + d / 2 + margin });
   }
-  private isFree(x: number, z: number): boolean {
+  /** true on open lawn: away from buildings, beds, the pond, trees, bushes, rocks and placed props */
+  isFree(x: number, z: number): boolean {
     return !this.exclusions.some((r) => x > r.x1 && x < r.x2 && z > r.z1 && z < r.z2);
   }
 
@@ -238,7 +255,7 @@ export class Garden {
     };
     path(0, GARDEN_HALF + 2, 0, LAYOUT.house.z + LAYOUT.house.d / 2 + 0.5);
     const porch = LAYOUT.house.z + LAYOUT.house.d / 2 + 1.6;
-    path(0, LAYOUT.hutch.z + 2.5, LAYOUT.hutch.x - 2, LAYOUT.hutch.z + 2);
+    path(0, LAYOUT.hutch.z, LAYOUT.hutch.x - LAYOUT.hutch.depth / 2 - 1.3, LAYOUT.hutch.z);
     path(0, LAYOUT.woodpile.z, LAYOUT.woodpile.x - 2, LAYOUT.woodpile.z);
     path(0, porch, LAYOUT.barn.x - LAYOUT.barn.w / 2 - 1, LAYOUT.barn.z);
     path(0, porch, LAYOUT.shed.x + LAYOUT.shed.w / 2 + 1, LAYOUT.shed.z);
@@ -322,64 +339,110 @@ export class Garden {
     const lintel = box(door, 0.6, 0.3, wallC, { x: 0, y: h - 0.3, z: hd });
     g.add(lintel);
     this.houseHide.push(s1, s2, lintel);
-    // interior partition: vestibule (south 3.2 m) with doorway
+    // interior: vestibule (south 3.2 m) with a pantry (west) and a utility room (east);
+    // north part = kitchen + living room (west) and the bedroom (east, behind a wall with a doorway)
     const pz = hd - 3.2;
-    W(-hw, pz, -1.2, pz, h, '#e4d7bf', 0.2);
-    W(1.2, pz, hw, pz, h, '#e4d7bf', 0.2);
-    // vestibule side walls (closet + boot room)
-    W(-3.5, pz, -3.5, hd, h, '#e4d7bf', 0.2);
-    W(3.5, pz, 3.5, hd, h, '#e4d7bf', 0.2);
-    // windows
+    const IW = '#e4d7bf';
+    W(-hw, pz, -1.2, pz, h, IW, 0.2);
+    W(1.2, pz, hw, pz, h, IW, 0.2);
+    W(-3.5, pz, -3.5, pz + 0.5, h, IW, 0.2);
+    W(-3.5, pz + 1.5, -3.5, hd, h, IW, 0.2);
+    W(3.5, pz, 3.5, pz + 0.5, h, IW, 0.2);
+    W(3.5, pz + 1.5, 3.5, hd, h, IW, 0.2);
+    const bx = HOUSE_SPOTS.bedroomWallX - x;
+    W(bx, -hd, bx, pz - 1.7, h, IW, 0.2);
+    W(bx, pz - 0.5, bx, pz, h, IW, 0.2);
+    g.add(box(0.2, 0.6, 1.2, IW, { x: bx, y: h - 0.3, z: pz - 1.1 })); // lintel over the bedroom door
+    // windows: glass + a white sill on the inside (the one above the counter sits on the worktop)
+    const sill = (wx: number, wz: number, alongX: boolean) =>
+      g.add(box(alongX ? 1.6 : 0.5, 0.06, alongX ? 0.5 : 1.6, '#ffffff', { x: wx, y: 1.08, z: wz, shadow: false }));
     for (const wx of [-5, 5]) {
       g.add(box(1.4, 1.0, 0.34, '#9fd0e6', { x: wx, y: 1.6, z: -hd, shadow: false }));
-      const fr = box(1.6, 0.12, 0.4, '#ffffff', { x: wx, y: 1.04, z: -hd, shadow: false });
-      g.add(fr);
+      sill(wx, -hd + 0.1, true);
       const sw = box(1.4, 1.0, 0.34, '#9fd0e6', { x: wx, y: 1.6, z: hd, shadow: false });
       g.add(sw);
       this.houseHide.push(sw);
     }
-    for (const sx of [-1, 1]) g.add(box(0.34, 1.0, 1.4, '#9fd0e6', { x: sx * hw, y: 1.6, z: -1, shadow: false }));
+    for (const sx of [-1, 1]) {
+      g.add(box(0.34, 1.0, 1.4, '#9fd0e6', { x: sx * hw, y: 1.6, z: -1, shadow: false }));
+      sill(sx * (hw - 0.1), -1, false);
+    }
     // roof + chimney
     const roof = this.gableRoof(w, d, 2.4, h, '#a2432f');
-    const chimney = box(0.8, 2.2, 0.8, '#8a4b3a', { x: 3.5, y: h + 2.2, z: -1.5 });
+    const chimney = box(0.8, 2.2, 0.8, '#8a4b3a', { x: -3.2, y: h + 2.2, z: -1.5 });
     roof.add(chimney);
     g.add(roof);
     this.houseHide.push(roof);
     // porch step + door frame
     g.add(box(2.6, 0.15, 1.2, '#8c8c86', { y: 0.075, z: hd + 0.6 }));
-    // furniture: living room (north part)
-    const F = (m: THREE.Mesh, cw?: number, cd?: number) => {
+    const F = (m: THREE.Object3D, cw?: number, cd?: number) => {
       g.add(m);
       if (cw) this.colliders.addBox(x + m.position.x, z + m.position.z, cw, cd!);
+      return m;
     };
-    // kitchen counter along north wall
-    F(box(5, 0.95, 0.7, '#ddd6c8', { x: -3.5, y: 0.47, z: -hd + 0.5 }), 5, 0.7);
-    F(box(5, 0.06, 0.75, '#5b5b5b', { x: -3.5, y: 0.97, z: -hd + 0.5 }));
-    // table + chairs
-    F(box(1.8, 0.08, 1.0, '#8a5a35', { x: -3, y: 0.78, z: -1.2 }), 1.8, 1.0);
-    for (const [cx, cz] of [
-      [-3.6, -0.3],
-      [-2.4, -0.3],
-      [-3.6, -2.1],
-      [-2.4, -2.1],
-    ])
-      F(box(0.45, 0.45, 0.45, '#6e4628', { x: cx, y: 0.25, z: cz }));
-    for (const [lx, lz] of [
-      [-3.8, -1.6],
-      [-2.2, -1.6],
-      [-3.8, -0.8],
-      [-2.2, -0.8],
-    ])
-      F(box(0.07, 0.74, 0.07, '#6e4628', { x: lx, y: 0.37, z: lz }));
-    // sofa + rug
-    F(box(2.6, 0.5, 0.9, '#5a7d8c', { x: 3.6, y: 0.25, z: -3.6 }), 2.6, 0.9);
-    F(box(2.6, 0.6, 0.25, '#4d6c79', { x: 3.6, y: 0.7, z: -4.0 }));
-    F(box(3.2, 0.02, 2.2, '#b5524a', { x: 3.6, y: 0.13, z: -1.8, shadow: false }));
-    // dresser (pistol drawer lives here later)
-    F(box(1.4, 0.9, 0.5, '#7b5232', { x: 6.3, y: 0.45, z: -0.5 }), 0.5, 1.4);
-    // vestibule: shoe rack + coat hanger
+    const L = (p: { x: number; z: number }) => ({ x: p.x - x, z: p.z - z });
+    // ---- kitchen: counter along the north wall with sink, cooktop, drawers, upper cabinets, fridge
+    const cz = -hd + 0.5;
+    F(box(4.4, 0.95, 0.7, '#ddd6c8', { x: -4.4, y: 0.47, z: cz }), 4.4, 0.7);
+    F(box(4.5, 0.05, 0.75, '#6b6b6b', { x: -4.4, y: 0.975, z: cz }));
+    for (const dx of [-6.2, -5.4, -3.2, -2.5]) F(box(0.5, 0.02, 0.02, '#6e7479', { x: dx, y: 0.78, z: cz + 0.36 })); // cabinet handles
+    const sk = L(HOUSE_SPOTS.sink);
+    F(box(0.6, 0.04, 0.42, '#b9c0c5', { x: sk.x, y: 0.985, z: sk.z }));
+    F(box(0.5, 0.03, 0.32, '#7d868c', { x: sk.x, y: 0.99, z: sk.z }));
+    F(cyl(0.02, 0.02, 0.3, '#b9c0c5', 6, { x: sk.x, y: 1.14, z: sk.z - 0.24 }));
+    F(box(0.04, 0.03, 0.18, '#b9c0c5', { x: sk.x, y: 1.28, z: sk.z - 0.16 }));
+    const st = L(HOUSE_SPOTS.stove);
+    F(box(0.62, 0.025, 0.5, '#1d1f22', { x: st.x, y: 1.0, z: st.z }));
+    for (const [ox, oz] of [[-0.15, -0.12], [0.15, -0.12], [-0.15, 0.12], [0.15, 0.12]])
+      F(cyl(0.09, 0.09, 0.006, '#4a4d52', 14, { x: st.x + ox, y: 1.015, z: st.z + oz, shadow: false }));
+    F(box(0.7, 0.35, 0.45, '#c9c9c9', { x: st.x, y: 2.15, z: -hd + 0.38 })); // cooker hood
+    for (const [ux, uw] of [[-6.3, 0.9], [-2.45, 0.7]]) F(box(uw, 0.7, 0.35, '#cfc6b4', { x: ux, y: 2.15, z: -hd + 0.33 }));
+    F(box(0.7, 1.85, 0.65, '#e9eef0', { x: -1.75, y: 0.93, z: cz + 0.02 }), 0.7, 0.65); // fridge
+    F(box(0.03, 0.5, 0.03, '#9aa3a9', { x: -1.52, y: 1.2, z: cz + 0.36 }));
+    // dining table + chairs
+    F(box(1.8, 0.08, 1.0, '#8a5a35', { x: -4.6, y: 0.78, z: -1.4 }), 1.8, 1.0);
+    for (const [lx, lz] of [[-5.4, -1.8], [-3.8, -1.8], [-5.4, -1.0], [-3.8, -1.0]]) F(box(0.07, 0.74, 0.07, '#6e4628', { x: lx, y: 0.37, z: lz }));
+    for (const [cx2, cz2] of [[-5.2, -0.5], [-4.0, -0.5], [-5.2, -2.3], [-4.0, -2.3]]) {
+      F(box(0.45, 0.06, 0.45, '#6e4628', { x: cx2, y: 0.46, z: cz2 }));
+      F(box(0.45, 0.5, 0.05, '#6e4628', { x: cx2, y: 0.72, z: cz2 + (cz2 > -1.4 ? 0.2 : -0.2) }));
+      for (const [a, b2] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) F(box(0.04, 0.44, 0.04, '#5a391f', { x: cx2 + a, y: 0.22, z: cz2 + b2 }));
+    }
+    // ---- living corner: sofa facing the TV on the bedroom wall, rug, coffee table
+    const so = L(HOUSE_SPOTS.sofa);
+    F(box(0.9, 0.45, 2.3, '#5a7d8c', { x: so.x, y: 0.23, z: so.z }), 0.9, 2.3);
+    F(box(0.25, 0.55, 2.3, '#4d6c79', { x: so.x - 0.38, y: 0.65, z: so.z }));
+    for (const s2 of [-1, 1]) F(box(0.9, 0.3, 0.2, '#4d6c79', { x: so.x, y: 0.55, z: so.z + s2 * 1.1 }));
+    F(box(2.4, 0.02, 2.0, '#b5524a', { x: so.x + 1.4, y: 0.13, z: so.z, shadow: false }));
+    F(box(0.5, 0.4, 0.9, '#7b5232', { x: so.x + 1.45, y: 0.2, z: so.z }));
+    const tv = L(HOUSE_SPOTS.tv);
+    F(box(0.4, 0.5, 1.6, '#3b2a1e', { x: tv.x - 0.05, y: 0.25, z: tv.z }), 0.4, 1.6);
+    F(box(0.06, 0.62, 1.1, '#111316', { x: tv.x - 0.05, y: 0.86, z: tv.z }));
+    F(box(0.01, 0.54, 1.02, '#26323c', { x: tv.x - 0.085, y: 0.86, z: tv.z }));
+    F(box(0.12, 0.04, 0.3, '#111316', { x: tv.x - 0.05, y: 0.52, z: tv.z }));
+    // ---- bedroom: double bed, nightstand, wardrobe, dresser, rug (the safe is added by the game)
+    const bd = L(HOUSE_SPOTS.bed);
+    F(box(1.7, 0.35, 2.15, '#7b5232', { x: bd.x, y: 0.2, z: bd.z }), 1.7, 2.15);
+    F(box(1.6, 0.18, 2.05, '#f3efe6', { x: bd.x, y: 0.45, z: bd.z }));
+    F(box(1.66, 0.1, 1.4, '#6d8fb3', { x: bd.x, y: 0.56, z: bd.z + 0.35 })); // duvet
+    for (const px of [-0.4, 0.4]) F(box(0.6, 0.14, 0.38, '#ffffff', { x: bd.x + px, y: 0.6, z: bd.z - 0.78 }));
+    F(box(1.8, 1.0, 0.08, '#6a4528', { x: bd.x, y: 0.5, z: bd.z - 1.06 })); // headboard
+    const ns = L(HOUSE_SPOTS.nightstand);
+    F(box(0.55, 0.55, 0.45, '#7b5232', { x: ns.x, y: 0.275, z: ns.z }), 0.55, 0.45);
+    F(cyl(0.08, 0.1, 0.05, '#d8c79a', 8, { x: ns.x - 0.1, y: 0.58, z: ns.z - 0.05 }));
+    F(cone(0.12, 0.16, '#f2e4b8', 8, { x: ns.x - 0.1, y: 0.78, z: ns.z - 0.05 }));
+    F(cyl(0.012, 0.012, 0.2, '#555', 4, { x: ns.x - 0.1, y: 0.68, z: ns.z - 0.05 }));
+    F(box(1.6, 2.1, 0.6, '#8a6038', { x: hw - 0.35, y: 1.05, z: 0.75, ry: Math.PI / 2 }), 0.6, 1.6); // wardrobe
+    F(box(0.02, 1.9, 0.02, '#3b2a1e', { x: hw - 0.66, y: 1.05, z: 0.75 }));
+    const dr = L(HOUSE_SPOTS.dresser);
+    F(box(1.2, 0.85, 0.45, '#7b5232', { x: dr.x, y: 0.43, z: dr.z }), 1.2, 0.45);
+    for (const dy of [0.25, 0.5, 0.75]) F(box(0.2, 0.025, 0.02, '#c9a46b', { x: dr.x, y: dy, z: dr.z - 0.23 }));
+    F(box(2.0, 0.02, 1.4, '#c9b28a', { x: bd.x, y: 0.13, z: bd.z + 1.8, shadow: false }));
+    // vestibule: shoe rack, coat hooks; pantry shelves (west), washing machine (east)
     F(box(0.4, 0.5, 1.2, '#7b5232', { x: -2.9, y: 0.25, z: hd - 1.2 }), 0.4, 1.2);
-    // gun safe pedestal sits at (2.6, hd-1.0) – the safe mesh itself is added by the game.
+    F(box(0.06, 0.06, 1.0, '#6e4628', { x: 3.3, y: 1.7, z: hd - 1.4 }));
+    for (const ky of [0.6, 1.2, 1.8]) F(box(0.4, 0.05, 1.6, '#a88a62', { x: -hw + 0.4, y: ky, z: 3.4 }));
+    F(box(0.6, 0.85, 0.6, '#f2f2f2', { x: 6.4, y: 0.43, z: hd - 0.5 }), 0.6, 0.6);
+    F(cyl(0.2, 0.2, 0.02, '#7d868c', 12, { x: 6.4, y: 0.55, z: hd - 0.19, rx: Math.PI / 2 }));
     this.root.add(g);
     this.houseRegion = { x1: x - hw, z1: z - hd, x2: x + hw, z2: z + hd + 0.2 };
     this.occluders.push(g);
@@ -478,10 +541,10 @@ export class Garden {
       for (const pz of [-d / 2, d / 2]) g.add(box(0.08, h, 0.08, frame, { x: x + px, y: h / 2, z: z + pz }));
     const roofA = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d / 2 + 0.3), glass);
     roofA.position.set(x, h + 0.6, z - d / 4);
-    roofA.rotation.x = 0.45;
+    roofA.rotation.x = -0.45; // ridge in the middle (north pane rises towards the centre)
     const roofB = roofA.clone();
     roofB.position.z = z + d / 4;
-    roofB.rotation.x = -0.45;
+    roofB.rotation.x = 0.45;
     g.add(roofA, roofB);
     this.roofZones.push({ r: { x1: x - w / 2, z1: z - d / 2, x2: x + w / 2 + 0.4, z2: z + d / 2 }, objs: [roofA, roofB] });
     // tomato plants
@@ -558,33 +621,40 @@ export class Garden {
   }
 
   private buildHutchSite(): void {
-    const { x, z } = LAYOUT.hutch;
+    const { x, z, len, depth, rot } = LAYOUT.hutch;
+    // stakes + string outline of the (rotated) hutch footprint, sign in front
     const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = rot;
+    const hl = len / 2 + 0.15;
+    const hd2 = depth / 2 + 0.15;
     for (const [sx, sz] of [
-      [-2.5, -1.2],
-      [2.5, -1.2],
-      [-2.5, 1.2],
-      [2.5, 1.2],
+      [-hl, -hd2],
+      [hl, -hd2],
+      [-hl, hd2],
+      [hl, hd2],
     ])
-      g.add(box(0.08, 0.6, 0.08, '#c9a46b', { x: x + sx, y: 0.3, z: z + sz }));
-    // string
+      g.add(box(0.08, 0.6, 0.08, '#c9a46b', { x: sx, y: 0.3, z: sz }));
     const s = mat('#ffffff');
     const line = (x1: number, z1: number, x2: number, z2: number) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(x2 - x1) || 0.015, 0.015, Math.abs(z2 - z1) || 0.015), s);
-      m.position.set(x + (x1 + x2) / 2, 0.5, z + (z1 + z2) / 2);
+      m.position.set((x1 + x2) / 2, 0.5, (z1 + z2) / 2);
       g.add(m);
     };
-    line(-2.5, -1.2, 2.5, -1.2);
-    line(-2.5, 1.2, 2.5, 1.2);
-    line(-2.5, -1.2, -2.5, 1.2);
-    line(2.5, -1.2, 2.5, 1.2);
+    line(-hl, -hd2, hl, -hd2);
+    line(-hl, hd2, hl, hd2);
+    line(-hl, -hd2, -hl, hd2);
+    line(hl, -hd2, hl, hd2);
     // sign
-    g.add(box(0.08, 1.1, 0.08, '#7a5634', { x: x + 3.2, y: 0.55, z: z + 1.6 }));
-    g.add(box(0.9, 0.5, 0.06, '#e8d9b5', { x: x + 3.2, y: 1.1, z: z + 1.6 }));
+    g.add(box(0.08, 1.1, 0.08, '#7a5634', { x: hl + 0.6, y: 0.55, z: hd2 + 0.3 }));
+    g.add(box(0.9, 0.5, 0.06, '#e8d9b5', { x: hl + 0.6, y: 1.1, z: hd2 + 0.33 }));
     this.root.add(g);
     this.hutchSite = g;
-    this.exclude(x, z, 6, 3, 2);
-    this.features.push({ kind: 'rect', x, z, w: 5, d: 2.4, color: '#e8d9b5', label: 'place.hutch' });
+    const alongX = Math.abs(Math.cos(rot)) > 0.5;
+    const fw = alongX ? len : depth;
+    const fd = alongX ? depth : len;
+    this.exclude(x, z, fw + 2, fd + 2, 1.5);
+    this.features.push({ kind: 'rect', x, z, w: fw, d: fd, color: '#e8d9b5', label: 'place.hutch' });
   }
 
   /** Fills the garden edges: an apple orchard with beehives (SE), a hay meadow (SW), berry bushes along the north fence. */
@@ -612,6 +682,7 @@ export class Garden {
         ).translateX(bx).translateZ(bz),
       );
       this.colliders.addBox(bx, bz, 0.9, 0.9);
+      this.hives.push({ x: bx, z: bz });
     }
     this.exclude(x, z, w, d + 2, 1);
     // hay meadow with round bales (SW corner)
@@ -643,8 +714,11 @@ export class Garden {
       if (Math.abs(bx - LAYOUT.house.x) < 9) continue;
       const bz = -GARDEN_HALF + 2 + r() * 1.2;
       this.root.add(blob(0.7 + r() * 0.3, r() < 0.5 ? '#3f7d36' : '#4a8c3a', r, 0.5, { x: bx, y: 0.5, z: bz }));
-      for (let k = 0; k < 5; k++)
-        this.root.add(ball(0.07, i % 2 ? '#c8302a' : '#7a2a6a', 0, { x: bx + (r() - 0.5) * 1.1, y: 0.4 + r() * 0.5, z: bz + 0.4 + r() * 0.3, shadow: false }));
+      const berries = new THREE.Group();
+      for (let k = 0; k < 7; k++)
+        berries.add(ball(0.07, i % 2 ? '#c8302a' : '#7a2a6a', 0, { x: bx + (r() - 0.5) * 1.1, y: 0.4 + r() * 0.5, z: bz + 0.4 + r() * 0.3, shadow: false }));
+      this.root.add(berries);
+      this.berryBushes.push({ x: bx, z: bz + 0.9, berries });
       this.colliders.addCircle(bx, bz, 0.6);
       this.exclude(bx, bz, 1.4, 1.4, 0.5);
     }
@@ -666,7 +740,9 @@ export class Garden {
     const rr = rng(13);
     for (let i = 0; i < 22; i++) {
       const a = (i / 22) * Math.PI * 2;
-      this.root.add(blob(0.35 + rr() * 0.3, '#8c8c84', rr, 0.5, { x: x + Math.cos(a) * (r + 0.2), y: 0.1, z: z + Math.sin(a) * (r + 0.2) }));
+      const sr = 0.35 + rr() * 0.3;
+      this.root.add(blob(sr, '#8c8c84', rr, 0.5, { x: x + Math.cos(a) * (r + 0.2), y: 0.1, z: z + Math.sin(a) * (r + 0.2) }));
+      this.colliders.addCircle(x + Math.cos(a) * (r + 0.2), z + Math.sin(a) * (r + 0.2), sr * 0.8);
     }
     for (let i = 0; i < 6; i++) {
       const a = rr() * Math.PI * 2;
@@ -744,15 +820,33 @@ export class Garden {
       const z = (r() * 2 - 1) * (GARDEN_HALF - 1.5);
       if (!this.isFree(x, z) || Math.abs(x) < 2) continue;
       if (r() < 0.45) {
-        this.root.add(blob(0.5 + r() * 0.4, r() < 0.5 ? '#3f7d36' : '#4a8c3a', r, 0.5, { x, y: 0.35, z }));
-      } else {
-        const fc = ['#f2d23b', '#e45d8c', '#ffffff', '#9b6fe0', '#ff7b39'][Math.floor(r() * 5)];
-        for (let k = 0; k < 5; k++) {
-          const fx = x + (r() - 0.5) * 1.2;
-          const fz = z + (r() - 0.5) * 1.2;
-          this.root.add(cyl(0.015, 0.015, 0.35, '#4f8a3a', 3, { x: fx, y: 0.17, z: fz, shadow: false }));
-          this.root.add(ball(0.08, fc, 0, { x: fx, y: 0.37, z: fz, shadow: false }));
+        const bs = 0.5 + r() * 0.4;
+        this.root.add(blob(bs, r() < 0.5 ? '#3f7d36' : '#4a8c3a', r, 0.5, { x, y: 0.35, z }));
+        this.exclude(x, z, bs * 2, bs * 2, 0.4);
+        if (r() < 0.4) {
+          // raspberry bush
+          const berries = new THREE.Group();
+          for (let k = 0; k < 6; k++) {
+            const a = r() * Math.PI * 2;
+            berries.add(ball(0.06, '#c8302a', 0, { x: x + Math.cos(a) * bs * 0.85, y: 0.3 + r() * bs * 0.5, z: z + Math.sin(a) * bs * 0.85, shadow: false }));
+          }
+          this.root.add(berries);
+          this.berryBushes.push({ x, z, berries });
         }
+      } else {
+        const kind = Math.floor(r() * FLOWER_KINDS.length);
+        const fc = FLOWER_KINDS[kind].color;
+        const cluster = new THREE.Group();
+        cluster.position.set(x, 0, z);
+        for (let k = 0; k < 5; k++) {
+          const fx = (r() - 0.5) * 1.2;
+          const fz = (r() - 0.5) * 1.2;
+          cluster.add(cyl(0.015, 0.015, 0.35, '#4f8a3a', 3, { x: fx, y: 0.17, z: fz, shadow: false }));
+          cluster.add(ball(0.08, fc, 0, { x: fx, y: 0.37, z: fz, shadow: false }));
+        }
+        this.root.add(cluster);
+        this.flowers.push({ x, z, obj: cluster, kind });
+        this.exclude(x, z, 1.2, 1.2, 0.3);
       }
     }
     // rocks
@@ -762,7 +856,8 @@ export class Garden {
       if (!this.isFree(x, z) || Math.abs(x) < 2) continue;
       const s = 0.3 + r() * 0.5;
       this.root.add(blob(s, '#8d8b84', r, 0.6, { x, y: s * 0.4, z }));
-      if (s > 0.55) this.colliders.addCircle(x, z, s * 0.8);
+      this.colliders.addCircle(x, z, s * 0.85); // every rock is solid
+      this.exclude(x, z, s * 2, s * 2, 0.6);
     }
     // forest outside the fence
     for (let i = 0; i < 230; i++) {

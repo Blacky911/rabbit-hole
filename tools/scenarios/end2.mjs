@@ -4,7 +4,7 @@ export default async function (page, out) {
   await page.click('.dialog .skip').catch(() => {});
   await g(() => { const gm = window.__game; const inv = gm.state.inventory;
     for (const [id, n] of Object.entries({ plank: 8, mesh: 3, nails: 2, hammer: 1, sheet: 2, straw: 3, hinge: 3 })) inv.add(id, n);
-    window.__autoNail = true; gm.player.pos.set(6, 0, -4.5); });
+    window.__autoNail = true; gm.player.pos.set(3.25, 0, -7); });
   await page.keyboard.press('KeyE');
   for (let i = 0; i < 12; i++) { await page.keyboard.press('Space'); await page.waitForTimeout(300); }
   await page.waitForFunction(() => window.__game.dialog.open, null, { timeout: 90000 });

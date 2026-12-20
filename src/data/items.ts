@@ -64,7 +64,21 @@ export const ITEMS: Record<string, ItemDef> = {
   bag: def('bag', 'upgrade', 1, '#8a5a35', '◙'),
   vest: def('vest', 'upgrade', 1, '#7a4a2a', '▣'),
   luckypaw: def('luckypaw', 'upgrade', 1, '#efe6d6', '☘'),
+  herbs: def('herbs', 'material', 20, '#e8e4f0', '✿'),
+  berries: def('berries', 'material', 20, '#c8302a', '⁘'),
+  honey: def('honey', 'material', 10, '#e0a526', '◉'),
+  worm: def('worm', 'material', 20, '#c97a6a', '~'),
+  fish: def('fish', 'material', 5, '#8a9a7a', '≺'),
+  muck: def('muck', 'material', 10, '#6d5a2a', '▤'),
+  friedfish: def('friedfish', 'consumable', 5, '#c98a3a', '≺'),
+  pie: def('pie', 'consumable', 5, '#b0623a', '◔'),
+  salve: def('salve', 'consumable', 5, '#f2c84a', '◎'),
+  wreath: def('wreath', 'upgrade', 1, '#f2d23b', '❀'),
+  cap: def('cap', 'upgrade', 1, '#8a5a35', '⌒'),
 };
+
+/** Consumables that restore HP (key H uses the best fit). */
+export const HEALS: Record<string, number> = { salve: 60, goulash: 50, pie: 40, friedfish: 35, bandage: 25 };
 
 /** Materials required for the 3-box hutch. */
 export const HUTCH_RECIPE: Record<string, number> = {

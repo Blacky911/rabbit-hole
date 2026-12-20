@@ -43,5 +43,20 @@ easter egg s autem a lovem lukem, házení hračky Maxovi.
 - [x] Víc hadrů: šuplík v kuchyni (3×), šňůra s prádlem (3×, každé ráno doplní 2), hadr z každé porážky. *(pozn. 9)*
 - [x] Celý průchod hrou → commit → nasazení.
 
-## Fáze 4 – rezerva (22.–23. 12.)
+## Fáze 4 – 6. kolo připomínek (20. 12.)
+- [x] Nůžky leží uvnitř skleníku; střecha skleníku má hřeben nahoře (dřív byla obráceně).
+- [x] Max: krk spojuje hlavu s tělem, obojek kolem krku, náprsenka a znaky na hlavě namalované na srsti (žádné přilepené koule).
+- [x] Králíkárna menší (6 boxů ≈ 3,9 × 1,1 m, dvě patra) a otočená dvířky k hlavní cestě; váha vedle ní.
+- [x] Záhony přesunuté na východ od hlavní cesty (cesta k domu už nevede polem).
+- [x] Pistole v šuplíku nočního stolku (skutečný šuplík s boky a dnem, pistole je vidět); šuplík v kuchyni taky celý.
+- [x] Všechny kameny (i kolem jezírka) jsou pevné.
+- [x] Stavba porážkového stolu jako stavba králíkárny: zvýrazněné díly (kruh + jiskra), seznam Deska 0/1 / Nohy 0/4, zatloukání s postupným skládáním.
+- [x] Výroba: žádné zamykání podle fáze – rozhoduje jen materiál (vak, vesta, tlapka hned po cvičném rozboru). Kuchyň (sporák) vaří od začátku výzkumu: guláš, smažený kapr, rybízový koláč. Nové: kožená čepice, květinový věneček, bylinné obvazy, měsíčková mast, dýmák, rybářský prut.
+- [x] Batoh: lepší batoh jde obléct, kdykoli se věci vejdou (stačí jakákoli volná místa).
+- [x] Pampelišky a haraburdí jen na volném trávníku (ne v budovách, záhonech, u rekvizit).
+- [x] Zahrada: květiny → léčivé byliny, keře → bobule, úly → med (bez dýmáku štípou), kompost → žížaly + hnůj z čištění boxů = pohnojené záhony (víc mrkve), jezírko → rybaření.
+- [x] Automatická napáječka opravdu napájí (láhve v boxech, úkol „Napojit“ zmizí).
+- [x] Dům: kuchyň s obývákem (linka s varnou deskou, dřez, digestoř, lednice, parapety, jídelní stůl, gauč proti televizi) a ložnice (postel, noční stolek s lampou, skříň, komoda, trezor). Spí se v posteli.
+
+## Fáze 5 – rezerva (22.–23. 12.)
 - [ ] Opravy z dalšího hraní, balanc, kontrola ovladače.

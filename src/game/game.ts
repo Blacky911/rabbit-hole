@@ -20,6 +20,7 @@ import { Finale } from './finale';
 import { Research } from './research';
 import { Max } from './max';
 import { Gear } from './gear';
+import { Nature } from './nature';
 import { pad, BTN } from '../core/gamepad';
 import { PadNav } from '../ui/padnav';
 import { showResults } from './results';
@@ -52,6 +53,7 @@ export class Game {
   finale!: Finale;
   max!: Max;
   gear!: Gear;
+  nature!: Nature;
   private skyU!: { top: { value: THREE.Color }; horizon: { value: THREE.Color } };
   private stepAcc = 0;
   /** When set, the camera looks here instead of at the player (cutscenes). */
@@ -116,6 +118,7 @@ export class Game {
     this.finale = new Finale(this);
     this.max = new Max(this);
     this.gear = new Gear(this);
+    this.nature = new Nature(this);
     events.on('inventoryChanged', () => {
       this.refreshObjective();
       if (this.state.phase === 'collect' && this.tutorial?.finished) this.save();
@@ -161,6 +164,7 @@ export class Game {
       finale: this.finale.serialize(),
       combat: this.combat.serialize(),
       gear: this.gear.serialize(),
+      nature: this.nature.serialize(),
     };
     try {
       localStorage.setItem(Game.SAVE_KEY, JSON.stringify(d));
@@ -194,6 +198,7 @@ export class Game {
       this.finale.restore(d.finale);
       this.combat.restore(d.combat);
       this.gear.restore(d.gear);
+      this.nature.restore(d.nature);
       this.player.pos.set(d.pos[0], 0, d.pos[1]);
       this.lastPos.copy(this.player.pos);
       this.loaded = true;

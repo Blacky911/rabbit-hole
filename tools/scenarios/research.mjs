@@ -6,7 +6,7 @@ export default async function (page, out) {
   await g(() => {
     const gm = window.__game; const inv = gm.state.inventory;
     for (const [id, n] of Object.entries({ plank: 8, mesh: 3, nails: 2, hammer: 1, sheet: 2, straw: 3, hinge: 3 })) inv.add(id, n);
-    gm.player.pos.set(6, 0, -4.5);
+    gm.player.pos.set(3.25, 0, -7);
   });
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${out}/r01-site.png` });
@@ -27,7 +27,7 @@ export default async function (page, out) {
   // get feed + water
   await g(() => { const inv = window.__game.state.inventory; inv.add('pellets', 15); inv.add('hay', 6); inv.add('water', 3); });
   // stand at box 1 and open it
-  await g(() => window.__game.player.pos.set(4, 0, -5.4));
+  await g(() => window.__game.player.pos.set(3.85, 0, -7));
   await page.waitForTimeout(300);
   await page.keyboard.press('KeyE');
   await page.waitForTimeout(400);

@@ -3,13 +3,17 @@ import * as THREE from 'three';
 import { events } from '../core/events';
 import { L } from '../core/L';
 import { h } from '../ui/dom';
-import { LAYOUT } from '../world/garden';
+import { HOUSE_SPOTS } from '../world/garden';
 import { itemModel } from '../world/itemModels';
-import { box, group } from '../world/lowpoly';
+import { HEALS } from '../data/items';
+import { box, drawerModel, group } from '../world/lowpoly';
 import type { Boss } from './boss';
 import type { Game } from './game';
 import { Gore } from './gore';
 import { AMMO_SPOTS, CRATE, holdWeapon, swingStyle, WEAPON_ORDER, WEAPON_SPOTS, WEAPONS, weaponModel, weaponName, type WeaponId } from './weapons';
+
+/** how far the nightstand drawer slides out */
+const DRAWER_PULL = 0.3;
 
 const css = `
 .cbar { position:absolute; left:16px; bottom:16px; width:260px; padding:8px 12px; }
@@ -146,7 +150,7 @@ export class Combat {
     if (d.crateOpen) this.openCrate(true);
     if (d.drawerOpen) {
       this.drawerOpen = true;
-      this.drawerObj.position.x -= 0.35;
+      this.drawerObj.position.z += DRAWER_PULL;
     }
     if (this.owned.length) this.equip(this.owned[0]);
     this.refreshHud();
@@ -275,8 +279,8 @@ export class Combat {
     x.fillRect(70, 74, 6, 10);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const sx = 2.6;
-    const sz = hr.z2 - 1.05;
+    void hr;
+    const { x: sx, z: sz } = HOUSE_SPOTS.safe;
     this.safeObj = group(box(0.8, 1.5, 0.7, '#3a4045', { y: 0.75 }));
     this.safeDoor = new THREE.Group();
     const door = box(0.74, 1.4, 0.05, '#454c52', { x: 0.37, y: 0.75 });
@@ -287,30 +291,31 @@ export class Combat {
     this.safeDoor.position.set(-0.37, 0, 0.36);
     this.safeObj.add(this.safeDoor);
     this.safeObj.position.set(sx, 0, sz);
-    this.safeObj.rotation.y = Math.PI; // facing the door (north side faces the vestibule interior)
+    this.safeObj.rotation.y = -Math.PI / 2; // in the bedroom against the east wall, door facing the room (west)
     this.g.scene.add(this.safeObj);
-    this.g.garden.colliders.addBox(sx, sz, 0.8, 0.7);
+    this.g.garden.colliders.addBox(sx, sz, 0.7, 0.8);
     this.g.interactables.push({
-      x: sx,
-      z: sz - 0.9,
+      x: sx - 0.9,
+      z: sz,
       radius: 1.3,
       label: () => L('Trezor – zadat kód', 'Safe – enter code'),
       enabled: () => !this.safeOpen,
       act: () => this.openKeypad(),
     });
-    // dresser drawer with the pistol
-    const H = LAYOUT.house;
-    this.drawerObj = box(1.3, 0.22, 0.45, '#8a5a35', { x: H.x + 6.05, y: 0.62, z: H.z - 0.5 });
+    // nightstand drawer (bedroom) with the pistol
+    const ns = HOUSE_SPOTS.nightstand;
+    this.drawerObj = drawerModel(0.45, 0.16, 0.38, '#8a5a35');
+    this.drawerObj.position.set(ns.x, 0.42, ns.z + 0.2);
     this.g.scene.add(this.drawerObj);
     this.g.interactables.push({
-      x: H.x + 5.5,
-      z: H.z - 0.5,
-      radius: 1.3,
-      label: () => L('Otevřít šuplík', 'Open the drawer'),
+      x: ns.x,
+      z: ns.z + 0.9,
+      radius: 1.2,
+      label: () => L('Otevřít šuplík nočního stolku', 'Open the nightstand drawer'),
       enabled: () => !this.drawerOpen,
       act: () => {
         this.drawerOpen = true;
-        this.drawerObj.position.x -= 0.35;
+        this.drawerObj.position.z += DRAWER_PULL;
         this.g.sfx('drawer');
       },
     });
@@ -681,18 +686,27 @@ export class Combat {
     this.refreshHud();
   }
 
-  heal(): void {
-    if (this.hp >= this.maxHp) return;
+  /** Use a healing item: `id` given = that one; otherwise the smallest that fills the gap (else the biggest). */
+  heal(id?: string): void {
     const inv = this.g.state.inventory;
-    let amount = 50;
-    if (!inv.remove('goulash', 1)) {
-      if (!inv.remove('bandage', 1)) {
-        events.emit('toast', { text: L('Nemáš guláš ani obvaz.', 'No goulash or bandage.'), kind: 'bad' });
+    if (this.hp >= this.maxHp) {
+      events.emit('toast', { text: L('Jsi v plné síle – schovej si to na horší časy.', 'You are at full health – save it for harder times.'), kind: 'info' });
+      return;
+    }
+    let use = id;
+    if (!use) {
+      const have = Object.entries(HEALS)
+        .filter(([k]) => inv.count(k) > 0)
+        .sort((a, b) => a[1] - b[1]);
+      if (!have.length) {
+        events.emit('toast', { text: L('Nemáš nic na léčení (guláš, koláč, mast, obvaz…).', 'Nothing to heal with (goulash, pie, salve, bandage…).'), kind: 'bad' });
         return;
       }
-      amount = 25;
+      const missing = this.maxHp - this.hp;
+      use = (have.find(([, v]) => v >= missing) ?? have[have.length - 1])[0];
     }
-    this.hp = Math.min(this.maxHp, this.hp + amount);
+    if (!HEALS[use] || !inv.remove(use, 1)) return;
+    this.hp = Math.min(this.maxHp, this.hp + HEALS[use]);
     this.g.sfx('heal');
     this.refreshHud();
   }
@@ -735,10 +749,10 @@ export class Combat {
     u.hp.style.width = `${(this.hp / this.maxHp) * 100}%`;
     u.hpTxt.textContent = `${Math.ceil(this.hp)} / ${this.maxHp}`;
     const perks: string[] = [];
-    if (this.armor < 1) perks.push(L('🛡 kožená vesta', '🛡 leather vest'));
-    if (this.crit > 0.05) perks.push(L('🐾 tlapka štěstí', "🐾 lucky paw"));
-    const gl = this.g.state.inventory.count('goulash');
-    if (gl) perks.push(`♨ ${L('guláš', 'goulash')} ×${gl} [H]`);
+    if (this.armor < 1) perks.push(`🛡 −${Math.round((1 - this.armor) * 100)} % ${L('zranění', 'damage')}`);
+    if (this.crit > 0.05) perks.push(`🍀 ${Math.round(this.crit * 100)} % ${L('krit.', 'crit')}`);
+    const heals = Object.keys(HEALS).reduce((n, k) => n + this.g.state.inventory.count(k), 0);
+    if (heals) perks.push(`♥ ${L('léčení', 'heals')} ×${heals} [H]`);
     u.perks.textContent = perks.join(' · ');
     u.wbar.style.display = showCombat && this.owned.length ? 'flex' : 'none';
     u.wbar.innerHTML = '';
