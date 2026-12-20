@@ -314,15 +314,6 @@ export class Research {
         },
       }),
     );
-    // tomatoes: a little lesson instead of a feed source
-    I({
-      x: LAYOUT.greenhouse.x,
-      z: LAYOUT.greenhouse.z + 1.4,
-      radius: 1.8,
-      label: () => L('Rajčata', 'Tomatoes'),
-      enabled: raisingOn,
-      act: () => this.g.hud.toast(L('Rajčata ne! Listy a nezralé plody jsou pro králíky jedovaté (solanin).', 'No tomatoes! The leaves and green fruit are toxic to rabbits (solanine).'), 'bad'),
-    });
     this.dandelions.forEach((d) =>
       I({
         get x() {
@@ -638,9 +629,9 @@ export class Research {
     this.g.sfx('ui_open');
     const render = (el: HTMLDivElement) =>
       renderBoxPanel(el, i, R, r, inv, {
-        feed: (id: FeedId) => {
-          if (!inv.remove(id, 1)) return;
-          R.feed(r, id, 1);
+        feed: (id: FeedId, n: number) => {
+          if (!inv.remove(id, n)) return;
+          R.feed(r, id, n);
           this.g.sfx('pour_feed');
           if (id === 'turbo') this.g.sfx('rabbit_squeak', { pitch: 0.7 });
           this.syncVisuals();
@@ -934,7 +925,7 @@ export class Research {
   /** final day done: every rabbit weighed AND its weight written into the logbook */
   allWeighedFinal(): boolean {
     const R = this.raising;
-    return !!R && R.finished && R.allWeighed() && R.rabbits.every((r) => R.currentRows(r).weightRow.weightEntered !== null);
+    return !!R && R.finished && R.allWeighed() && R.rabbits.every((r) => R.currentRows(r).weightRow.weightEntered !== null) && !this.eldersDue();
   }
 
   markers(): MapMarker[] {

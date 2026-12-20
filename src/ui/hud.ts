@@ -7,6 +7,7 @@ import { ITEMS } from '../data/items';
 import type { MapFeature } from '../world/garden';
 import { iconEl } from './icons';
 import { h } from './dom';
+import { audio } from '../core/audio';
 import { drawMap, type MapMarker } from './map';
 
 export type WindowKind = 'none' | 'inventory' | 'map' | 'pause' | 'custom';
@@ -244,6 +245,23 @@ export class Hud {
       const ok = this.onSave?.() ?? false;
       this.toast(ok ? L('Hra uložena.', 'Game saved.') : L('Teď uložit nejde (stavba, výběr plemene nebo souboj). Hra se uloží sama hned potom.', 'Cannot save right now (building, breed choice or fight). It autosaves right after.'), ok ? 'good' : 'bad');
     };
+    // music / sound effects on-off (remembers the previous level)
+    const tog = (kind: 'music' | 'sfx', on: string, off: string) => {
+      const b = h('button', '', '', btns);
+      const draw = () => (b.textContent = audio.volumes[kind] > 0 ? on : off);
+      b.onclick = () => {
+        const cur = audio.volumes[kind];
+        const key = `rh.vol.prev.${kind}`;
+        if (cur > 0) {
+          localStorage.setItem(key, String(cur));
+          audio.setVolumes({ [kind]: 0 });
+        } else audio.setVolumes({ [kind]: Number(localStorage.getItem(key)) || (kind === 'music' ? 0.6 : 0.9) });
+        draw();
+      };
+      draw();
+    };
+    tog('music', L('🎵 Hudba: zapnutá', '🎵 Music: on'), L('🎵 Hudba: vypnutá', '🎵 Music: off'));
+    tog('sfx', L('🔊 Zvuky: zapnuté', '🔊 Sounds: on'), L('🔇 Zvuky: vypnuté', '🔇 Sounds: off'));
     for (const k of ['menu.controlsText', 'menu.padText'] as const)
       h('div', 'controls', t(k), this.winEl!).style.cssText = 'margin-top:14px;font-size:12px;color:var(--ink-dim);max-width:340px;line-height:1.5';
     h('div', 'version', __APP_VERSION__, this.winEl!);

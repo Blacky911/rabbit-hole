@@ -54,6 +54,7 @@ if (wid && WEAPONS[wid]) {
   player.rightHand.add(m);
   player.pose = def.kind === 'melee' ? 'melee' : 'gun';
 }
+if (q.get('gear')) player.setGear(Object.fromEntries(q.get('gear')!.split(',').map((kv) => kv.split(':'))));
 if (q.get('pose')) player.pose = q.get('pose') as Player['pose'];
 (window as unknown as { __player: Player }).__player = player;
 

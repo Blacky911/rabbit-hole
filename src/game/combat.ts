@@ -311,11 +311,11 @@ export class Combat {
       x: ns.x,
       z: ns.z + 0.9,
       radius: 1.2,
-      label: () => L('Otevřít šuplík nočního stolku', 'Open the nightstand drawer'),
-      enabled: () => !this.drawerOpen,
+      label: () => (this.drawerOpen ? L('Zasunout šuplík', 'Close the drawer') : L('Otevřít šuplík nočního stolku', 'Open the nightstand drawer')),
+      enabled: () => true,
       act: () => {
-        this.drawerOpen = true;
-        this.drawerObj.position.z += DRAWER_PULL;
+        this.drawerOpen = !this.drawerOpen;
+        this.drawerObj.position.z += this.drawerOpen ? DRAWER_PULL : -DRAWER_PULL;
         this.g.sfx('drawer');
       },
     });

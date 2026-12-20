@@ -12,9 +12,9 @@ const cs = {
   'menu.controls': 'Ovládání',
   'menu.nameMissing': 'Zadej prosím jméno.',
   'menu.controlsText':
-    '⌨ WASD – pohyb (A/D úkrok, S couvání) · Shift – běh (jen vpřed) · Myš – kamera a míření (klikni do hry) · Levé tlačítko – útok · Kolečko / 1–0 – zbraně · R – přebít · E – interakce · Mezerník – úskok · H – léčení · I – inventář · M – mapa · J – deník · Šipky – kamera bez myši · Esc – pauza',
+    '⌨ WASD – pohyb (A/D úkrok, S couvání) · Shift – běh (jen vpřed) · Myš – kamera a míření (klikni do hry) · Levé tlačítko – útok · Kolečko / 1–0 – zbraně · R – přebít · E – interakce · Mezerník – skok (v boji úskok) · H – léčení · I – inventář · M – mapa · J – deník · Šipky – kamera bez myši · Esc – pauza',
   'menu.padText':
-    '🎮 Ovladač: levá páčka – pohyb (naplno = běh) · pravá páčka – kamera a míření · RT – útok · A – interakce · B/LT – úskok · X – přebít · Y – léčení · LB/RB – zbraně · ↑ inventář · ↓ deník · View – mapa · Menu – pauza',
+    '🎮 Ovladač: levá páčka – pohyb (naplno = běh) · pravá páčka – kamera a míření · RT – útok · A – interakce · B – skok / úskok · LT – úskok · X – přebít · Y – léčení · LB/RB – zbraně · ↑ inventář · ↓ deník · View – mapa · Menu – pauza',
 
   'hud.interact': '[E] {action}',
   'hud.pickup': 'Sebrat: {item}',
@@ -123,6 +123,14 @@ const cs = {
   'item.wreath.desc': 'Na hlavu: +10 % šance na kritický zásah. A sluší ti.',
   'item.cap': 'Kožená čepice',
   'item.cap.desc': 'Na hlavu: −18 % zranění.',
+  'item.apple': 'Jablko',
+  'item.apple.desc': 'Ze stromu – visí vysoko, musíš vyskočit (mezerník). Do štrúdlu.',
+  'item.strudel': 'Jablečný štrúdl',
+  'item.strudel.desc': 'Doplní 45 životů (H).',
+  'item.tomato': 'Rajče',
+  'item.tomato.desc': 'Ze skleníku. Králíkům ne (solanin), ale do polévky ano.',
+  'item.soup': 'Rajčatová polévka',
+  'item.soup.desc': 'Doplní 30 životů (H).',
   'place.house': 'Dům',
   'place.shed': 'Kůlna',
   'place.greenhouse': 'Skleník',
@@ -165,9 +173,9 @@ const en: Record<StringKey, string> = {
   'menu.controls': 'Controls',
   'menu.nameMissing': 'Please enter a name.',
   'menu.controlsText':
-    '⌨ WASD – move (A/D strafe, S back-pedal) · Shift – run (forward only) · Mouse – camera & aim (click into the game) · Left click – attack · Wheel / 1–0 – weapons · R – reload · E – interact · Space – dodge · H – heal · I – inventory · M – map · J – logbook · Arrows – camera without mouse · Esc – pause',
+    '⌨ WASD – move (A/D strafe, S back-pedal) · Shift – run (forward only) · Mouse – camera & aim (click into the game) · Left click – attack · Wheel / 1–0 – weapons · R – reload · E – interact · Space – jump (dodge in a fight) · H – heal · I – inventory · M – map · J – logbook · Arrows – camera without mouse · Esc – pause',
   'menu.padText':
-    '🎮 Controller: left stick – move (full tilt = run) · right stick – camera & aim · RT – attack · A – interact · B/LT – dodge · X – reload · Y – heal · LB/RB – weapons · ↑ inventory · ↓ logbook · View – map · Menu – pause',
+    '🎮 Controller: left stick – move (full tilt = run) · right stick – camera & aim · RT – attack · A – interact · B – jump / dodge · LT – dodge · X – reload · Y – heal · LB/RB – weapons · ↑ inventory · ↓ logbook · View – map · Menu – pause',
 
   'hud.interact': '[E] {action}',
   'hud.pickup': 'Pick up: {item}',
@@ -276,6 +284,14 @@ const en: Record<StringKey, string> = {
   'item.wreath.desc': 'Head: +10% critical hit chance. And it suits you.',
   'item.cap': 'Leather cap',
   'item.cap.desc': 'Head: 18% less damage.',
+  'item.apple': 'Apple',
+  'item.apple.desc': 'From a tree – they hang high, jump (Space). For a strudel.',
+  'item.strudel': 'Apple strudel',
+  'item.strudel.desc': 'Restores 45 HP (H).',
+  'item.tomato': 'Tomato',
+  'item.tomato.desc': 'From the greenhouse. Not for rabbits (solanine), but great in a soup.',
+  'item.soup': 'Tomato soup',
+  'item.soup.desc': 'Restores 30 HP (H).',
   'place.house': 'House',
   'place.shed': 'Shed',
   'place.greenhouse': 'Greenhouse',

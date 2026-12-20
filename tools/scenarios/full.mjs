@@ -5,6 +5,7 @@ export default async function (page, out) {
   await page.click('.dialog .skip').catch(() => {});
   await g(() => { const gm = window.__game; const inv = gm.state.inventory;
     for (const [id, n] of Object.entries({ plank: 8, mesh: 3, nails: 2, hammer: 1, sheet: 2, straw: 3, hinge: 3 })) inv.add(id, n);
+    if (window.__tester) gm.setTester(true);
     gm.player.pos.set(3.25, 0, -7); });
   await page.waitForTimeout(300);
   await g(() => { window.__autoNail = true; });
@@ -22,8 +23,9 @@ export default async function (page, out) {
   await page.waitForFunction(() => window.__game.state.phase === 'raise', null, { timeout: 20000 });
   // fast-forward fattening
   await g(() => {
-    const gm = window.__game; const R = gm.research.raising;
-    for (let k = 0; k <= 5; k++) {
+    const gm = window.__game; const R = gm.research.raising; gm.research.elders.forEach((e) => (e.alive = false));
+    const C = gm.tester ? 1 : 5;
+    for (let k = 0; k <= C; k++) {
       for (const r of R.rabbits) {
         R.weigh(r);
         const { weightRow, feedRow } = R.currentRows(r);
@@ -37,7 +39,7 @@ export default async function (page, out) {
           feedRow.feedEntered = R.fedGrams(r);
         }
       }
-      if (k < 5) R.sleep();
+      if (k < C) R.sleep();
     }
     gm.research['syncVisuals']();
   });

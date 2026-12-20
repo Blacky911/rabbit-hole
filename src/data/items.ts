@@ -75,10 +75,14 @@ export const ITEMS: Record<string, ItemDef> = {
   salve: def('salve', 'consumable', 5, '#f2c84a', '◎'),
   wreath: def('wreath', 'upgrade', 1, '#f2d23b', '❀'),
   cap: def('cap', 'upgrade', 1, '#8a5a35', '⌒'),
+  apple: def('apple', 'material', 20, '#c8302a', '●'),
+  strudel: def('strudel', 'consumable', 5, '#d9a55a', '▭'),
+  tomato: def('tomato', 'material', 20, '#d23b2a', '●'),
+  soup: def('soup', 'consumable', 5, '#c8402a', '♨'),
 };
 
 /** Consumables that restore HP (key H uses the best fit). */
-export const HEALS: Record<string, number> = { salve: 60, goulash: 50, pie: 40, friedfish: 35, bandage: 25 };
+export const HEALS: Record<string, number> = { salve: 60, goulash: 50, strudel: 45, pie: 40, friedfish: 35, soup: 30, bandage: 25 };
 
 /** Materials required for the 3-box hutch. */
 export const HUTCH_RECIPE: Record<string, number> = {

@@ -24,7 +24,11 @@ export const FEEDS: Record<FeedId, FeedDef> = {
   turbo: { grams: 100, equiv: 1.25, fiber: false, mutagen: 1 },
 };
 
-export const CYCLES = 5;
+/** number of feeding periods (testers: 1) – a live binding, see setCycles */
+export let CYCLES = 5;
+export function setCycles(n: number): void {
+  CYCLES = n;
+}
 
 export interface LogRow {
   /** 0 = arrival weighing; k = end of interval k */

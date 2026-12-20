@@ -3,7 +3,7 @@ import { events } from '../core/events';
 import { h, TORNADO_SVG } from './dom';
 
 /** Start screen: player name + language. Resolves when the player starts. */
-export function showMainMenu(root: HTMLElement, hasSave = false): Promise<{ name: string; lang: Lang; cont: boolean }> {
+export function showMainMenu(root: HTMLElement, hasSave = false): Promise<{ name: string; lang: Lang; cont: boolean; tester: boolean }> {
   return new Promise((resolve) => {
     const wrap = h('div', 'menu', undefined, root);
     const card = h('div', 'panel menu-card', undefined, wrap);
@@ -19,6 +19,14 @@ export function showMainMenu(root: HTMLElement, hasSave = false): Promise<{ name
     const row = h('div', 'row', undefined, card);
     const bCs = h('button', '', 'Čeština', row);
     const bEn = h('button', '', 'English', row);
+    // tester build: only one feeding period (quick playthrough)
+    const tRow = h('label', 'tester', undefined, card);
+    tRow.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer;font-size:13px';
+    const tBox = h('input', '', undefined, tRow) as HTMLInputElement;
+    tBox.type = 'checkbox';
+    tBox.style.cssText = 'width:18px;height:18px;margin:0';
+    tBox.checked = localStorage.getItem('rh.tester') === '1';
+    const tTxt = h('span', '', '', tRow);
     const err = h('div', 'err', '', card);
     const cont = h('button', 'primary start', '', card);
     cont.style.display = hasSave ? 'block' : 'none';
@@ -38,6 +46,7 @@ export function showMainMenu(root: HTMLElement, hasSave = false): Promise<{ name
       cont.textContent = t('menu.continue');
       controls.textContent = t('menu.controlsText');
       padc.textContent = t('menu.padText');
+      tTxt.textContent = getLang() === 'en' ? 'Tester version – only one feeding period (quick playthrough)' : 'Verze pro testery – jen jedno období krmení (rychlý průchod)';
       bCs.classList.toggle('on', getLang() === 'cs');
       bEn.classList.toggle('on', getLang() === 'en');
       if (err.textContent) err.textContent = t('menu.nameMissing');
@@ -48,7 +57,7 @@ export function showMainMenu(root: HTMLElement, hasSave = false): Promise<{ name
     cont.onclick = () => {
       off();
       wrap.remove();
-      resolve({ name: input.value.trim() || 'Pajonado', lang: getLang(), cont: true });
+      resolve({ name: input.value.trim() || 'Pajonado', lang: getLang(), cont: true, tester: false });
     };
     const go = () => {
       let name = input.value.trim();
@@ -59,9 +68,10 @@ export function showMainMenu(root: HTMLElement, hasSave = false): Promise<{ name
         return;
       }
       localStorage.setItem('rh.name', name);
+      localStorage.setItem('rh.tester', tBox.checked ? '1' : '0');
       off();
       wrap.remove();
-      resolve({ name, lang: getLang(), cont: false });
+      resolve({ name, lang: getLang(), cont: false, tester: tBox.checked });
     };
     start.onclick = go;
     input.addEventListener('keydown', (e) => {

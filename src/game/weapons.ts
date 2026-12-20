@@ -189,7 +189,7 @@ export const WEAPON_SPOTS: { id: WeaponId; x: number; z: number; rot: number; y?
   // leaning on the outside of the shed's sunny south wall (seen from the garden)
   { id: 'shovel', x: SHED.x - 0.8, z: SHED.z + SHED.d / 2 + 0.13, rot: Math.PI, place: 'lean' },
   { id: 'pitchfork', x: LAYOUT.compost.x - 2.5, z: LAYOUT.compost.z + 1.8, rot: 2.6 },
-  { id: 'knife', x: HOUSE.x - 2.6, z: HOUSE.z - 4.35, rot: 0.8, y: 1.0 }, // on the kitchen worktop
+  { id: 'knife', x: HOUSE.x - 5.0, z: HOUSE.z - 1.5, rot: 0.8, y: 0.82 }, // on the dining table
   { id: 'shears', x: LAYOUT.greenhouse.x - LAYOUT.greenhouse.w / 2 + 1.0, z: LAYOUT.greenhouse.z + 0.1, rot: 1.9 }, // inside the greenhouse, in the aisle
   { id: 'axe', x: LAYOUT.woodpile.x + 2.4, z: LAYOUT.woodpile.z + 1.2, rot: 0.3, place: 'stuck' },
   // leaning on the outside of the barn's south wall

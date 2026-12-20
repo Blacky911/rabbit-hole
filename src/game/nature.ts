@@ -22,6 +22,10 @@ export class Nature {
   /** today the beds are fertilised: every carrot spot gives one more */
   fertilized = false;
   private fishing = false;
+  private pickedTomatoes = new Set<number>();
+  /** apples picked per tree today */
+  private applesPicked: number[] = [];
+  private appleCd = 0;
 
   constructor(private g: Game) {
     const G = g.garden;
@@ -96,6 +100,33 @@ export class Nature {
         });
       },
     });
+    G.tomatoes.forEach((tm, i) =>
+      I.push({
+        x: tm.x,
+        z: tm.z,
+        radius: 0.9,
+        label: () => L('Natrhat rajčata', 'Pick tomatoes'),
+        enabled: () => !this.pickedTomatoes.has(i),
+        act: () => {
+          if (this.give('tomato', 2) === 0) return;
+          this.pickedTomatoes.add(i);
+          tm.fruit.visible = false;
+          if (this.pickedTomatoes.size === 1)
+            events.emit('toast', { text: L('Králíkům ne (listy i zelené plody mají solanin) – ale v kuchyni z nich uvaříš polévku.', 'Not for the rabbits (solanine) – but you can cook a soup in the kitchen.'), kind: 'info' });
+        },
+      }),
+    );
+    this.applesPicked = G.appleTrees.map(() => 0);
+    G.appleTrees.forEach((tr, i) =>
+      I.push({
+        x: tr.x,
+        z: tr.z,
+        radius: 1.7,
+        label: () => L('Jablka visí vysoko – vyskoč [mezerník]', 'The apples hang high – jump [Space]'),
+        enabled: () => this.applesPicked[i] < tr.apples.length && g.state.phase !== 'boss',
+        act: () => events.emit('toast', { text: L('Vyskoč pod stromem (mezerník / B) – jablko utrhneš ve skoku.', 'Jump under the tree (Space / B) – you grab an apple mid-air.'), kind: 'info' }),
+      }),
+    );
     I.push({
       x: FISH_SPOT.x,
       z: FISH_SPOT.z,
@@ -156,8 +187,30 @@ export class Nature {
     }, 1800);
   }
 
+  /** jumping under an apple tree grabs an apple */
+  update(dt: number): void {
+    this.appleCd -= dt;
+    const p = this.g.player;
+    if (p.pos.y < 0.45 || this.appleCd > 0) return;
+    const trees = this.g.garden.appleTrees;
+    for (let i = 0; i < trees.length; i++) {
+      const tr = trees[i];
+      if (this.applesPicked[i] >= tr.apples.length || Math.hypot(p.pos.x - tr.x, p.pos.z - tr.z) > 1.9) continue;
+      if (this.give('apple', 1) === 0) {
+        this.appleCd = 1;
+        return;
+      }
+      tr.apples[this.applesPicked[i]].visible = false;
+      this.applesPicked[i]++;
+      this.appleCd = 0.6;
+      return;
+    }
+  }
+
   /** every research morning: flowers bloom again, berries ripen, the bees refill, fresh worms */
   newDay(): void {
+    this.pickedTomatoes.clear();
+    this.applesPicked = this.applesPicked.map(() => 0);
     this.pickedFlowers.clear();
     this.pickedBushes.clear();
     this.hivesTaken.clear();
@@ -171,6 +224,8 @@ export class Nature {
     const G = this.g.garden;
     G.flowers.forEach((f, i) => (f.obj.visible = !this.pickedFlowers.has(i)));
     G.berryBushes.forEach((b, i) => (b.berries.visible = !this.pickedBushes.has(i)));
+    G.tomatoes.forEach((tm, i) => (tm.fruit.visible = !this.pickedTomatoes.has(i)));
+    G.appleTrees.forEach((tr, i) => tr.apples.forEach((a, k) => (a.visible = k >= (this.applesPicked[i] ?? 0))));
   }
 
   serialize(): object {
@@ -181,11 +236,15 @@ export class Nature {
       worms: this.wormsTaken,
       compost: this.compostLoad,
       fert: this.fertilized,
+      tomatoes: [...this.pickedTomatoes],
+      apples: this.applesPicked,
     };
   }
 
-  restore(d: { flowers: number[]; bushes: number[]; hives: number[]; worms: boolean; compost: number; fert: boolean } | undefined): void {
+  restore(d: { flowers: number[]; bushes: number[]; hives: number[]; worms: boolean; compost: number; fert: boolean; tomatoes?: number[]; apples?: number[] } | undefined): void {
     if (!d) return;
+    this.pickedTomatoes = new Set(d.tomatoes ?? []);
+    if (d.apples && d.apples.length === this.applesPicked.length) this.applesPicked = d.apples;
     this.pickedFlowers = new Set(d.flowers);
     this.pickedBushes = new Set(d.bushes);
     this.hivesTaken = new Set(d.hives);

@@ -4,6 +4,7 @@ import { events } from '../core/events';
 import { L } from '../core/L';
 import { t } from '../core/i18n';
 import { HEALS, ITEMS } from '../data/items';
+import { Inventory } from '../core/state';
 import { h } from '../ui/dom';
 import { iconEl } from '../ui/icons';
 import { GARDEN_HALF, HOUSE_SPOTS, LAYOUT } from '../world/garden';
@@ -123,6 +124,8 @@ export const RECIPES: Recipe[] = [
   // ---- kitchen
   { id: 'goulash', station: 'kitchen', group: 'food', gives: 'goulash', cs: 'Králičí guláš', en: 'Rabbit goulash', descCs: 'Doplní 50 životů.', descEn: 'Restores 50 HP.', need: { meat: 1 } },
   { id: 'friedfish', station: 'kitchen', group: 'food', gives: 'friedfish', cs: 'Smažený kapr', en: 'Fried carp', descCs: 'Doplní 35 životů.', descEn: 'Restores 35 HP.', need: { fish: 1 } },
+  { id: 'strudel', station: 'kitchen', group: 'food', gives: 'strudel', cs: 'Jablečný štrúdl', en: 'Apple strudel', descCs: 'Doplní 45 životů. Jablka ze stromů (vyskoč pro ně).', descEn: 'Restores 45 HP. Apples from the trees (jump for them).', need: { apple: 4 } },
+  { id: 'soup', station: 'kitchen', group: 'food', gives: 'soup', cs: 'Rajčatová polévka', en: 'Tomato soup', descCs: 'Doplní 30 životů. Rajčata ze skleníku.', descEn: 'Restores 30 HP. Tomatoes from the greenhouse.', need: { tomato: 3 } },
   { id: 'pie', station: 'kitchen', group: 'food', gives: 'pie', cs: 'Rybízový koláč s medem', en: 'Currant & honey pie', descCs: 'Doplní 40 životů.', descEn: 'Restores 40 HP.', need: { berries: 3, honey: 1 } },
 ];
 
@@ -143,6 +146,8 @@ export class Gear {
   flags: Record<string, boolean> = {};
   crafted: Record<string, boolean> = {};
   private drops: Drop[] = [];
+  /** the bedroom dresser: a place to keep collected things */
+  readonly storage = new Inventory(24);
   private sel = -1;
   private rand = rng(4242);
 
@@ -163,10 +168,18 @@ export class Gear {
       enabled: () => PHASE_ORDER.indexOf(g.state.phase) >= PHASE_ORDER.indexOf('raise'),
       act: () => this.openCraft('kitchen'),
     });
+    g.interactables.push({
+      x: HOUSE_SPOTS.dresser.x,
+      z: HOUSE_SPOTS.dresser.z - 0.8,
+      radius: 1.1,
+      label: () => L('Komoda – uložit / vzít věci', 'Dresser – store / take things'),
+      enabled: () => g.state.phase !== 'boss',
+      act: () => this.openStorage(),
+    });
     g.hud.inventoryRenderer = (el) => this.renderInventory(el);
     // wearable finds: a pot in the kitchen, work gloves in the shed
-    this.placeFind('pot', HOUSE_SPOTS.stove.x + 0.15, HOUSE_SPOTS.stove.z - 0.1, 1.02); // on the cooktop
-    this.placeFind('gloves', LAYOUT.shed.x + 1.5, LAYOUT.shed.z + 1.6, 0);
+    this.placeFind('pot', LAYOUT.house.x - 4.3, LAYOUT.house.z - 1.4, 0.82); // on the dining table (reachable)
+    this.placeFind('gloves', LAYOUT.shed.x - LAYOUT.shed.w / 2 + 0.6, LAYOUT.shed.z + 0.5, 0.9); // on the workbench
     this.buildRagSources();
   }
 
@@ -177,6 +190,7 @@ export class Gear {
   /** rags hanging on the line right now (refilled every research morning) */
   private ragsOnLine = 3;
   private kitchenDrawer!: THREE.Object3D;
+  private kitchenOpen = false;
 
   private buildRagSources(): void {
     const H = LAYOUT.house;
@@ -189,15 +203,18 @@ export class Gear {
       x: dx,
       z: dz + 0.7,
       radius: 1.1,
-      label: () => L('Prohledat šuplík', 'Search the drawer'),
-      enabled: () => !this.found.kitchenRags,
+      label: () => (this.kitchenOpen ? L('Zasunout šuplík', 'Close the drawer') : this.found.kitchenRags ? L('Otevřít šuplík', 'Open the drawer') : L('Prohledat šuplík', 'Search the drawer')),
+      enabled: () => true,
       act: () => {
-        this.found.kitchenRags = true;
-        this.kitchenDrawer.position.z = dz - 0.03 + 0.4;
+        this.kitchenOpen = !this.kitchenOpen;
+        this.kitchenDrawer.position.z = dz - 0.03 + (this.kitchenOpen ? 0.4 : 0);
         this.g.sfx('drawer');
-        const n = 3;
-        const dropped = this.giveOrDrop('cloth', n);
-        events.emit('toast', { text: `+${n - dropped}× ${t(ITEMS.cloth.name)} ${L('(staré utěrky)', '(old tea towels)')}`, kind: 'good' });
+        if (this.kitchenOpen && !this.found.kitchenRags) {
+          this.found.kitchenRags = true;
+          const n = 3;
+          const dropped = this.giveOrDrop('cloth', n);
+          events.emit('toast', { text: `+${n - dropped}× ${t(ITEMS.cloth.name)} ${L('(staré utěrky)', '(old tea towels)')}`, kind: 'good' });
+        }
       },
     });
     // clothesline between two posts west of the porch
@@ -289,6 +306,7 @@ export class Gear {
       if (d.slots) extra += d.slots;
     }
     FEEDS.hay.equiv = this.flags.hayrack ? 0.72 : 0.55;
+    this.g.player.setGear(this.equip);
     const inv = this.g.state.inventory;
     const want = 12 + extra;
     if (inv.size < want) inv.grow(want - inv.size);
@@ -678,6 +696,59 @@ export class Gear {
     return this.scrap.filter((s) => s.avail).map((s) => ({ x: s.x, z: s.z }));
   }
 
+  // ------------------------------------------------------------------ dresser storage
+  openStorage(): void {
+    const inv = this.g.state.inventory;
+    const st = this.storage;
+    /** move a whole stack (as much as fits) from one inventory to the other */
+    const move = (from: Inventory, to: Inventory, i: number) => {
+      const s = from.slots[i];
+      if (!s) return;
+      if (from === inv && !this.canDrop(s.id)) {
+        events.emit('toast', { text: L('Kladivo budeš ještě potřebovat.', 'You will still need the hammer.'), kind: 'bad' });
+        return;
+      }
+      const k = to.add(s.id, s.count);
+      if (k <= 0) events.emit('toast', { text: L('Už se tam nic nevejde.', 'No more room there.'), kind: 'bad' });
+      s.count -= k;
+      if (s.count <= 0) from.slots[i] = null;
+      this.g.sfx('ui_click');
+      events.emit('inventoryChanged');
+      this.g.hud.refresh();
+    };
+    const render = (el: HTMLDivElement) => {
+      h('h2', '', L('Komoda v ložnici', 'Bedroom dresser'), el);
+      h('p', 'small', L('Klikni na věc = přesunout celý balík na druhou stranu.', 'Click an item = move the whole stack to the other side.'), el).style.cssText = 'font-size:12px;color:var(--ink-dim);margin:0 0 8px';
+      const row = h('div', '', undefined, el);
+      row.style.cssText = 'display:flex;gap:22px;align-items:flex-start';
+      const col = (title: string, src: Inventory, dst: Inventory) => {
+        const c = h('div', '', undefined, row);
+        h('div', '', title, c).style.cssText = 'font-weight:800;margin-bottom:6px;color:var(--accent)';
+        const grid = h('div', 'inv-grid', undefined, c);
+        grid.style.gridTemplateColumns = 'repeat(6, 56px)';
+        src.slots.forEach((s, i) => {
+          const sl = h('div', 'slot interactive', undefined, grid);
+          sl.style.cssText = 'width:56px;height:56px';
+          if (!s) return;
+          iconEl(s.id, sl);
+          if (s.count > 1) h('div', 'n', String(s.count), sl);
+          sl.title = t(ITEMS[s.id].name);
+          sl.onclick = () => move(src, dst, i);
+        });
+        return c;
+      };
+      col(L('Batoh', 'Backpack'), inv, st);
+      col(L('Komoda', 'Dresser'), st, inv);
+      const acts = h('div', 'acts', undefined, el);
+      acts.style.marginTop = '10px';
+      h('button', '', L('Uložit všechny materiály', 'Store all materials'), acts).onclick = () => {
+        inv.slots.forEach((s, i) => s && ITEMS[s.id].category === 'material' && this.canDrop(s.id) && move(inv, st, i));
+      };
+    };
+    this.g.sfx('drawer');
+    this.g.hud.openCustom('', render);
+  }
+
   // ------------------------------------------------------------------ crafting
   openCraft(station: Station = 'bench'): void {
     const inv = this.g.state.inventory;
@@ -735,7 +806,7 @@ export class Gear {
               'Haraburdí (šrot, hadry, provazy, prkna) najdeš každý den jinde na zahradě. Byliny z květin, bobule z keřů, med z úlů v sadu.',
               'Junk (scrap, rags, rope, planks) appears around the garden every day. Herbs from the flowers, berries from the bushes, honey from the orchard hives.',
             )
-          : L('Maso z porážky, kapry z jezírka (prut + žížaly), bobule z keřů a med z úlů.', 'Meat from the slaughter, carp from the pond (rod + worms), berries from the bushes and honey from the hives.'),
+          : L('Maso z porážky, kapry z jezírka (prut + žížaly), bobule z keřů, med z úlů, jablka ze stromů (vyskoč) a rajčata ze skleníku.', 'Meat from the slaughter, carp from the pond (rod + worms), berries, honey, apples from the trees (jump) and greenhouse tomatoes.'),
         el,
       ).style.cssText = 'font-size:12px;color:var(--ink-dim);margin-top:10px';
     };
@@ -743,13 +814,13 @@ export class Gear {
   }
 
   serialize(): object {
-    return { equip: this.equip, flags: this.flags, crafted: this.crafted, found: this.found, ragsOnLine: this.ragsOnLine };
+    return { equip: this.equip, flags: this.flags, crafted: this.crafted, found: this.found, ragsOnLine: this.ragsOnLine, storage: this.storage.slots };
   }
 
-  restore(d: { equip: Gear['equip']; flags: Record<string, boolean>; crafted: Record<string, boolean>; found?: Record<string, boolean>; ragsOnLine?: number } | undefined): void {
+  restore(d: { equip: Gear['equip']; flags: Record<string, boolean>; crafted: Record<string, boolean>; found?: Record<string, boolean>; ragsOnLine?: number; storage?: Gear['storage']['slots'] } | undefined): void {
     if (!d) return;
+    if (d.storage) this.storage.slots = d.storage;
     this.found = d.found ?? {};
-    if (this.found.kitchenRags) this.kitchenDrawer.position.z += 0.4;
     if (d.ragsOnLine !== undefined) this.ragsOnLine = d.ragsOnLine;
     this.syncLine();
     this.equip = d.equip;

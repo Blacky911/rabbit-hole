@@ -22,7 +22,7 @@ export default async function (page, out) {
   await page.waitForFunction(() => window.__game.state.phase === 'raise', null, { timeout: 20000 });
   // fast-forward fattening
   await g(() => {
-    const gm = window.__game; const R = gm.research.raising;
+    const gm = window.__game; const R = gm.research.raising; gm.research.elders.forEach((e) => (e.alive = false));
     for (let k = 0; k <= 5; k++) {
       for (const r of R.rabbits) {
         R.weigh(r);

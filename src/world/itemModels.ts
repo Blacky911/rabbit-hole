@@ -267,6 +267,14 @@ export function itemModel(id: string): THREE.Object3D {
       dome.scale.set(1, 0.75, 1);
       return group(dome, cyl(0.16, 0.16, 0.04, '#6e4628', 12, { y: 0.03 }), box(0.18, 0.02, 0.1, '#6e4628', { y: 0.03, z: 0.17 }));
     }
+    case 'apple':
+      return group(ball(0.1, '#c8302a', 1, { y: 0.1 }), cyl(0.008, 0.008, 0.06, '#5a3d27', 4, { y: 0.21 }), cone(0.03, 0.06, '#4f8a3a', 3, { x: 0.03, y: 0.22, rz: -1 }));
+    case 'tomato':
+      return group(ball(0.09, '#d23b2a', 1, { y: 0.08 }), ...Array.from({ length: 5 }, (_, k) => cone(0.02, 0.06, '#3f8a3a', 3, { x: Math.cos(k * 1.26) * 0.03, y: 0.165, z: Math.sin(k * 1.26) * 0.03, rz: Math.PI / 2, ry: -k * 1.26 })));
+    case 'strudel':
+      return group(cyl(0.22, 0.2, 0.025, '#f2ece0', 14, { y: 0.012 }), cyl(0.07, 0.07, 0.34, '#d9a55a', 10, { y: 0.09, rz: Math.PI / 2 }), ...[-0.1, 0, 0.1].map((x) => box(0.012, 0.03, 0.1, '#b8823a', { x, y: 0.155 })), box(0.3, 0.004, 0.06, '#ffffff', { y: 0.162 }));
+    case 'soup':
+      return group(cyl(0.16, 0.1, 0.1, '#f2ece0', 14, { y: 0.05 }), cyl(0.145, 0.145, 0.01, '#c8402a', 14, { y: 0.095 }), box(0.025, 0.01, 0.26, '#9aa3a9', { x: 0.08, y: 0.13, rx: 0.4 }));
     default:
       return box(0.3, 0.3, 0.3, '#ff00ff', { y: 0.15 });
   }

@@ -114,6 +114,12 @@ export function renderBreedSelect(
     inp.maxLength = 14;
     inp.oninput = () => (st.names[i] = inp.value.trim() || n);
   });
+  const dice = h('button', '', `🎲 ${L('Náhodná jména', 'Random names')}`, names);
+  dice.onclick = () => {
+    const pool = [...(getLang() === 'en' ? NAMES_EN : NAMES_CS)];
+    st.names = st.names.map(() => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    rerender();
+  };
   const foot = h('div', 'foot', undefined, el);
   h('span', 'small', L(`Všichni tři králíci budou stejného plemene. Budeš je krmit a vážit ${CYCLES} období.`, `All three rabbits will be the same breed. You will feed and weigh them over ${CYCLES} periods.`), foot);
   const ok = h('button', 'primary', st.sel ? `${L('Vybrat', 'Choose')}: ${breedName(BREEDS[st.sel])}` : L('Vyber plemeno', 'Pick a breed'), foot);
@@ -122,9 +128,12 @@ export function renderBreedSelect(
   ok.onclick = () => st.sel && onConfirm();
 }
 
+const NAMES_CS = ['Bobek', 'Chlupáč', 'Hopsalka', 'Ušák', 'Mrkvička', 'Pecka', 'Kulička', 'Fousek', 'Skokan', 'Čumáček', 'Bambule', 'Dráček', 'Kapučíno', 'Pírko', 'Šmudla', 'Ťapka', 'Žolík', 'Ořech', 'Vločka', 'Bublina', 'Pepík', 'Žužu', 'Brambůrek', 'Rozárka', 'Sněhulka', 'Kokos', 'Karamel', 'Rambo', 'Hugo', 'Lupínek'];
+const NAMES_EN = ['Bobby', 'Fluffy', 'Hoppy', 'Thumper', 'Clover', 'Peanut', 'Biscuit', 'Whiskers', 'Pepper', 'Nibbles', 'Cocoa', 'Bramble', 'Snowball', 'Toffee', 'Pumpkin', 'Mochi', 'Pickle', 'Waffles', 'Hazel', 'Rambo', 'Hugo', 'Juniper', 'Nugget', 'Pip'];
+
 // ------------------------------------------------------------------ hutch box
 export interface BoxActions {
-  feed: (id: FeedId) => void;
+  feed: (id: FeedId, n: number) => void;
   water: () => void;
   clean: () => void;
   log?: () => void;
@@ -182,7 +191,13 @@ export function renderBoxPanel(el: HTMLDivElement, i: number, raising: Raising, 
       const b = h('button', 'feedbtn', undefined, fr);
       iconEl(id, b, 'span');
       b.append(`${feedName(id)} +${FEEDS[id].grams} g (${n}×)`);
-      b.onclick = () => a.feed(id);
+      b.onclick = () => a.feed(id, 1);
+      if (n >= 2) {
+        const k = Math.min(5, n);
+        const b5 = h('button', 'feedbtn', `×${k}`, fr);
+        b5.title = `${feedName(id)} +${FEEDS[id].grams * k} g`;
+        b5.onclick = () => a.feed(id, k);
+      }
     }
     if (!fr.children.length) h('span', 'warn', L('Nemáš žádné krmivo – sežeň ho (stodola, záhony, louka).', 'You have no feed – go get some (barn, beds, lawn).'), fr);
   }

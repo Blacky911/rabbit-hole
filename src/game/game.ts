@@ -18,6 +18,7 @@ import { audio, type MusicTrack, type SfxName } from '../core/audio';
 import { Combat } from './combat';
 import { Finale } from './finale';
 import { Research } from './research';
+import { setCycles } from './raising';
 import { Max } from './max';
 import { Gear } from './gear';
 import { Nature } from './nature';
@@ -69,6 +70,13 @@ export class Game {
   private stats = { moved: 0, mapOpened: false, picked: false, invOpened: false };
   private lastPos = new THREE.Vector3();
   paused = false;
+  /** tester build: a single feeding period */
+  tester = false;
+
+  setTester(on: boolean): void {
+    this.tester = on;
+    setCycles(on ? 1 : 5);
+  }
 
   constructor(container: HTMLElement, uiRoot: HTMLElement, playerName: string) {
     this.state = newGameState(playerName, 'cs');
@@ -164,6 +172,7 @@ export class Game {
       finale: this.finale.serialize(),
       combat: this.combat.serialize(),
       gear: this.gear.serialize(),
+      tester: this.tester,
       nature: this.nature.serialize(),
     };
     try {
@@ -194,6 +203,7 @@ export class Game {
           this.scene.remove(p.root);
         }
       this.fattenDoneShown = d.fattenDone;
+      this.setTester(!!d.tester);
       this.research.restore(d.research);
       this.finale.restore(d.finale);
       this.combat.restore(d.combat);
@@ -520,6 +530,8 @@ export class Game {
 
     if (!this.paused) {
       const aim = uiBlocking ? null : this.aimPoint();
+      // Space / pad B: jump outside the fight (in the fight it is the dodge dash)
+      this.player.canJump = !uiBlocking && !this.combat.active && !this.dialog.open;
       this.player.update(dt, this.input, this.rig.yaw, aim, this.garden.colliders);
       this.stats.moved += this.player.pos.distanceTo(this.lastPos);
       this.lastPos.copy(this.player.pos);
@@ -538,6 +550,7 @@ export class Game {
       this.research.update(dt);
       this.finale.update(dt);
       this.max.update(dt);
+      this.nature.update(dt);
       this.combat.update(dt, uiBlocking);
       this.checkPhaseEnd();
       // footsteps

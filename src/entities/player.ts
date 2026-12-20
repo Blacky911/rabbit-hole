@@ -322,6 +322,11 @@ export class Player {
   private elbowL = new THREE.Group();
   private hairBack = new THREE.Group();
   private torso = new THREE.Group();
+  private headGroup!: THREE.Group;
+  private hands: THREE.Group[] = [];
+  /** worn equipment meshes per slot */
+  private gearObjs: Record<string, THREE.Object3D | null> = {};
+  private gearKey = '';
 
   pos = new THREE.Vector3(0, 0, 40);
   vel = new THREE.Vector3();
@@ -344,6 +349,9 @@ export class Player {
   /** red flash timer when hurt */
   hurtT = 0;
   dead = false;
+  /** jumping allowed right now (set by the game every frame) */
+  canJump = false;
+  private vy = 0;
 
   constructor() {
     this.build();
@@ -536,6 +544,7 @@ export class Player {
       );
       // hand: palm facing the thigh, fingers slightly curled, thumb forward
       const hand = new THREE.Group();
+      this.hands.push(hand);
       hand.position.y = -0.225;
       hand.add(ball(1, mSkin, 0.015, 0.042, 0.034, 0, -0.035, 0.003));
       const fingers = ball(1, mSkin, 0.013, 0.036, 0.03, -side * 0.004, -0.08, 0.0);
@@ -749,6 +758,7 @@ export class Player {
     }
     head.add(this.hairBack);
     t.add(head);
+    this.headGroup = head;
 
     // blob shadow-catcher ring under feet for readability
     const ring = new THREE.Mesh(new THREE.CircleGeometry(0.4, 12), mat('#000000', { transparent: 0.18 }));
@@ -756,6 +766,114 @@ export class Player {
     ring.position.y = 0.02;
     ring.castShadow = false;
     this.root.add(ring);
+  }
+
+  /** Show worn equipment on the body (ids from the gear slots). */
+  setGear(eq: Record<string, string | null>): void {
+    const key = JSON.stringify(eq);
+    if (key === this.gearKey) return;
+    this.gearKey = key;
+    for (const o of Object.values(this.gearObjs)) o?.removeFromParent();
+    this.gearObjs = {};
+    const mat = (c: string, rough = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: rough });
+    const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
+      const o = new THREE.Mesh(g, m);
+      o.position.set(x, y, z);
+      o.castShadow = true;
+      return o;
+    };
+    const put = (slot: string, parent: THREE.Object3D, o: THREE.Object3D) => {
+      parent.add(o);
+      this.gearObjs[slot + parent.id] = o;
+    };
+    const head = eq.head;
+    if (head === 'pot') {
+      const m = mat('#9aa3a9', 0.4);
+      const g = new THREE.Group();
+      g.add(mesh(new THREE.CylinderGeometry(0.118, 0.11, 0.1, 18, 1, true), m, 0, 0, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.118, 0.118, 0.01, 18), m, 0, 0.05, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.14, 0.02, 0.03), mat('#2a2a2a'), -0.18, 0.02, 0));
+      (g.children[0] as THREE.Mesh).material = new THREE.MeshStandardMaterial({ color: '#9aa3a9', roughness: 0.4, side: THREE.DoubleSide });
+      g.position.set(0, 0.085, -0.005);
+      g.rotation.set(-0.12, 0, 0.1);
+      put('head', this.headGroup, g);
+    } else if (head === 'cap') {
+      const g = new THREE.Group();
+      const dome = mesh(new THREE.SphereGeometry(0.112, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat('#8a5a35'));
+      dome.scale.set(1, 0.85, 1.08);
+      g.add(dome);
+      g.add(mesh(new THREE.BoxGeometry(0.15, 0.012, 0.07), mat('#6e4628'), 0, 0.005, 0.135));
+      g.position.set(0, 0.035, -0.005);
+      g.rotation.x = -0.12;
+      put('head', this.headGroup, g);
+    } else if (head === 'wreath') {
+      const g = new THREE.Group();
+      g.add(mesh(new THREE.TorusGeometry(0.1, 0.011, 6, 24), mat('#4f8a3a')).rotateX(Math.PI / 2));
+      const cols = ['#ffffff', '#f2d23b', '#e45d8c', '#9b6fe0', '#ff7b39'];
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        g.add(mesh(new THREE.IcosahedronGeometry(0.018, 0), mat(cols[k % 5]), Math.cos(a) * 0.1, 0.008, Math.sin(a) * 0.1));
+      }
+      g.position.set(0, 0.075, -0.01);
+      g.rotation.x = -0.18;
+      put('head', this.headGroup, g);
+    }
+    if (eq.body === 'vest') {
+      // a leather shell slightly larger than the torso, open at the neck
+      const vest = new Shell(
+        [
+          [0.0, 0.125, 0.084, 0.083],
+          [0.07, 0.113, 0.08, 0.08, 0.002],
+          [0.15, 0.125, 0.084, 0.085, 0.006],
+          [0.22, 0.143, 0.09, 0.091, 0.01, 0.022],
+          [0.275, 0.154, 0.092, 0.092, 0.01, 0.038],
+          [0.33, 0.16, 0.089, 0.091, 0.006, 0.014],
+          [0.37, 0.164, 0.08, 0.085],
+        ],
+        4,
+      );
+      const g = new THREE.Group();
+      g.add(mesh(vest.geometry(30), new THREE.MeshStandardMaterial({ color: '#7a4a2a', roughness: 0.75, side: THREE.DoubleSide })));
+      for (const y of [0.08, 0.16, 0.24]) g.add(mesh(new THREE.SphereGeometry(0.008, 6, 4), mat('#d9cfc0'), 0, y, 0.09 + (y > 0.2 ? 0.006 : 0)));
+      put('body', this.torso, g);
+    }
+    if (eq.hands === 'gloves')
+      for (const hnd of this.hands) {
+        const g = new THREE.Group();
+        const palm = mesh(new THREE.SphereGeometry(1, 10, 8), mat('#d39a48'), 0, -0.05, 0.003);
+        palm.scale.set(0.022, 0.06, 0.04);
+        g.add(palm);
+        g.add(mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.05, 10), mat('#8a5a25'), 0, 0.005, 0));
+        put('hands', hnd, g);
+      }
+    if (eq.back === 'sack' || eq.back === 'bag') {
+      const g = new THREE.Group();
+      if (eq.back === 'sack') {
+        g.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.26, 10), mat('#a68b5b'), 0, 0.2, -0.17));
+        g.add(mesh(new THREE.ConeGeometry(0.1, 0.07, 10), mat('#a68b5b'), 0, 0.365, -0.17));
+      } else {
+        g.add(mesh(new THREE.BoxGeometry(0.26, 0.24, 0.11), mat('#8a5a35'), 0, 0.22, -0.155));
+        g.add(mesh(new THREE.BoxGeometry(0.265, 0.1, 0.115), mat('#6e4628'), 0, 0.3, -0.153));
+        g.add(mesh(new THREE.BoxGeometry(0.04, 0.04, 0.01), mat('#d9a62c'), 0, 0.27, -0.095));
+      }
+      // shoulder straps
+      for (const sd of [-1, 1]) {
+        const st = mesh(new THREE.BoxGeometry(0.022, 0.012, 0.2), mat('#5a3a1e'), sd * 0.085, 0.405, -0.005);
+        st.rotation.x = 0.05;
+        g.add(st);
+        g.add(mesh(new THREE.BoxGeometry(0.022, 0.2, 0.01), mat('#5a3a1e'), sd * 0.085, 0.3, 0.088));
+      }
+      put('back', this.torso, g);
+    }
+    if (eq.charm === 'luckypaw') {
+      const g = new THREE.Group();
+      const cord = mesh(new THREE.TorusGeometry(0.075, 0.0025, 4, 20), mat('#d23b2a'), 0, 0.395, 0.035);
+      cord.rotation.x = Math.PI / 2 - 0.5;
+      g.add(cord);
+      const paw = mesh(new THREE.CapsuleGeometry(0.013, 0.03, 3, 8), mat('#efe6d6'), 0, 0.33, 0.106);
+      g.add(paw);
+      put('charm', this.torso, g);
+    }
   }
 
   /** Move with WASD relative to the camera yaw; face the aim point (shooter style). */
@@ -800,6 +918,14 @@ export class Player {
     const r = col.resolve(nx, nz, this.radius);
     this.pos.x = r.x;
     this.pos.z = r.z;
+    // jump (simple ballistic hop, ~0.75 m)
+    const grounded = this.pos.y <= 0.0001;
+    if (grounded && this.canJump && !this.frozen && !this.dead && input.wasPressed('Space')) this.vy = 4.3;
+    if (this.vy !== 0 || !grounded) {
+      this.vy -= 12.5 * dt;
+      this.pos.y = Math.max(0, this.pos.y + this.vy * dt);
+      if (this.pos.y === 0) this.vy = 0;
+    }
     this.root.position.copy(this.pos);
 
     // facing: aim point if present, otherwise movement direction
@@ -895,5 +1021,15 @@ export class Player {
     this.torso.rotation.y = s * 0.12 * m * (1 - sm) + swingTorsoY;
     this.torso.rotation.x = m * 0.12 * (fwdSign > 0 ? 1 : -0.4) * (1 - sm * 0.6) + swingTorsoX;
     this.hairBack.rotation.x = 0.05 + m * 0.22 + Math.sin(this.phase * 2) * 0.04 * m;
+    // in the air: tuck the legs, reach up with the left arm (grabbing apples)
+    const air = Math.min(1, this.pos.y / 0.3);
+    if (air > 0) {
+      this.kneeL.rotation.x += air * 0.7;
+      this.kneeR.rotation.x += air * 0.5;
+      this.legL.rotation.x -= air * 0.35;
+      this.armL.rotation.x = -2.6 * air + this.armL.rotation.x * (1 - air);
+      this.elbowL.rotation.x = -0.15;
+      if (this.swing < 0 && this.pose !== 'gun') this.armR.rotation.x = -0.6 * air + this.armR.rotation.x * (1 - air);
+    }
   }
 }

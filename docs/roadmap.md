@@ -58,5 +58,19 @@ easter egg s autem a lovem lukem, házení hračky Maxovi.
 - [x] Automatická napáječka opravdu napájí (láhve v boxech, úkol „Napojit“ zmizí).
 - [x] Dům: kuchyň s obývákem (linka s varnou deskou, dřez, digestoř, lednice, parapety, jídelní stůl, gauč proti televizi) a ložnice (postel, noční stolek s lampou, skříň, komoda, trezor). Spí se v posteli.
 
+## Fáze 4b – 7. kolo připomínek (20. 12.)
+- [x] Pracovní rukavice leží na ponku.
+- [x] Oblečené vybavení je vidět na postavě (hrnec / čepice / věneček, vesta, rukavice, batoh s popruhy, tlapka na krku).
+- [x] Komoda v ložnici = úložiště (24 míst, klik přesune balík, „Uložit všechny materiály“).
+- [x] Skok (mezerník / B; v boji dál úskok); ve výskoku pod jabloní utrhneš jablko. V kuchyni jablečný štrúdl (4 jablka).
+- [x] Šuplíky jdou zase zasunout.
+- [x] Hrnec (a nůž) leží na jídelním stole – dají se sebrat.
+- [x] Pračka: buben a ovládání směrem do místnosti. Věšák s bundami mimo průchod do prádelny.
+- [x] Tlačítko 🎲 Náhodná jména králíků (CZ/EN zásobník jmen).
+- [x] Úvodní obrazovka: zaškrtávátko „Verze pro testery“ = jen jedno období krmení. Krmení po 5 kusech (×5).
+- [x] Podlaha domu je u země – stojí se na ní a upuštěné věci jsou vidět.
+- [x] Rajčata ve skleníku jdou trhat (pro králíky ne) → rajčatová polévka.
+- [x] Pauza: hudba a zvuky jdou vypnout / zapnout (pamatuje si to).
+
 ## Fáze 5 – rezerva (22.–23. 12.)
 - [ ] Opravy z dalšího hraní, balanc, kontrola ovladače.

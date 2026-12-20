@@ -62,6 +62,10 @@ export class Garden {
   readonly berryBushes: { x: number; z: number; berries: THREE.Group }[] = [];
   /** beehives in the orchard */
   readonly hives: { x: number; z: number }[] = [];
+  /** apple trees (the apples hang high – jump to pick them) */
+  readonly appleTrees: { x: number; z: number; apples: THREE.Object3D[] }[] = [];
+  /** tomato plants in the greenhouse */
+  readonly tomatoes: { x: number; z: number; fruit: THREE.Group }[] = [];
 
   constructor() {
     this.buildGround();
@@ -322,7 +326,7 @@ export class Garden {
     const hd = d / 2;
     const door = 1.8;
     // floor
-    g.add(box(w, 0.12, d, '#9b7653', { y: 0.06, shadow: false }));
+    g.add(box(w, 0.02, d, '#9b7653', { y: 0.0, shadow: false })); // floor top at y 0.01 – you stand on it, dropped items show
     // outer walls (local coords, colliders need world coords -> offset)
     const W = (x1: number, z1: number, x2: number, z2: number, hh = h, c = wallC, t = 0.3) => {
       const m = this.wall(g, x1, z1, x2, z2, hh, c, t, false);
@@ -412,7 +416,7 @@ export class Garden {
     F(box(0.9, 0.45, 2.3, '#5a7d8c', { x: so.x, y: 0.23, z: so.z }), 0.9, 2.3);
     F(box(0.25, 0.55, 2.3, '#4d6c79', { x: so.x - 0.38, y: 0.65, z: so.z }));
     for (const s2 of [-1, 1]) F(box(0.9, 0.3, 0.2, '#4d6c79', { x: so.x, y: 0.55, z: so.z + s2 * 1.1 }));
-    F(box(2.4, 0.02, 2.0, '#b5524a', { x: so.x + 1.4, y: 0.13, z: so.z, shadow: false }));
+    F(box(2.4, 0.01, 2.0, '#b5524a', { x: so.x + 1.4, y: 0.012, z: so.z, shadow: false }));
     F(box(0.5, 0.4, 0.9, '#7b5232', { x: so.x + 1.45, y: 0.2, z: so.z }));
     const tv = L(HOUSE_SPOTS.tv);
     F(box(0.4, 0.5, 1.6, '#3b2a1e', { x: tv.x - 0.05, y: 0.25, z: tv.z }), 0.4, 1.6);
@@ -436,13 +440,17 @@ export class Garden {
     const dr = L(HOUSE_SPOTS.dresser);
     F(box(1.2, 0.85, 0.45, '#7b5232', { x: dr.x, y: 0.43, z: dr.z }), 1.2, 0.45);
     for (const dy of [0.25, 0.5, 0.75]) F(box(0.2, 0.025, 0.02, '#c9a46b', { x: dr.x, y: dy, z: dr.z - 0.23 }));
-    F(box(2.0, 0.02, 1.4, '#c9b28a', { x: bd.x, y: 0.13, z: bd.z + 1.8, shadow: false }));
+    F(box(2.0, 0.01, 1.4, '#c9b28a', { x: bd.x, y: 0.012, z: bd.z + 1.8, shadow: false }));
     // vestibule: shoe rack, coat hooks; pantry shelves (west), washing machine (east)
     F(box(0.4, 0.5, 1.2, '#7b5232', { x: -2.9, y: 0.25, z: hd - 1.2 }), 0.4, 1.2);
-    F(box(0.06, 0.06, 1.0, '#6e4628', { x: 3.3, y: 1.7, z: hd - 1.4 }));
+    // coat rack on the east vestibule wall, south of the laundry doorway
+    F(box(0.06, 0.06, 0.9, '#6e4628', { x: 3.3, y: 1.7, z: hd - 0.6 }));
+    for (const [cz2, cc] of [[hd - 0.85, '#3d5a7a'], [hd - 0.4, '#7a3d3d']] as const) F(box(0.12, 0.7, 0.4, cc, { x: 3.25, y: 1.3, z: cz2 }));
     for (const ky of [0.6, 1.2, 1.8]) F(box(0.4, 0.05, 1.6, '#a88a62', { x: -hw + 0.4, y: ky, z: 3.4 }));
     F(box(0.6, 0.85, 0.6, '#f2f2f2', { x: 6.4, y: 0.43, z: hd - 0.5 }), 0.6, 0.6);
-    F(cyl(0.2, 0.2, 0.02, '#7d868c', 12, { x: 6.4, y: 0.55, z: hd - 0.19, rx: Math.PI / 2 }));
+    F(cyl(0.2, 0.2, 0.02, '#7d868c', 12, { x: 6.4, y: 0.5, z: hd - 0.81, rx: Math.PI / 2 })); // drum door faces the room
+    F(cyl(0.15, 0.15, 0.022, '#a9c4d6', 12, { x: 6.4, y: 0.5, z: hd - 0.815, rx: Math.PI / 2 }));
+    F(box(0.5, 0.06, 0.02, '#c9c9c9', { x: 6.4, y: 0.8, z: hd - 0.81 }));
     this.root.add(g);
     this.houseRegion = { x1: x - hw, z1: z - hd, x2: x + hw, z2: z + hd + 0.2 };
     this.occluders.push(g);
@@ -555,7 +563,13 @@ export class Garden {
       g.add(box(1.4, 0.3, 0.8, '#5a3d27', { x: px, y: 0.15, z: pz }));
       if (i < 4) continue; // north row: kale (picked during the research, see Research)
       g.add(blob(0.4, '#3f8a3a', r, 0.4, { x: px, y: 0.65, z: pz }));
-      g.add(ball(0.08, '#d23b2a', 0, { x: px + 0.2, y: 0.7, z: pz + 0.2 }));
+      const fruit = group(
+        ball(0.08, '#d23b2a', 0, { x: px + 0.2, y: 0.7, z: pz + 0.2 }),
+        ball(0.07, '#d23b2a', 0, { x: px - 0.22, y: 0.55, z: pz + 0.15 }),
+        ball(0.07, '#e0502e', 0, { x: px + 0.05, y: 0.85, z: pz - 0.2 }),
+      );
+      g.add(fruit);
+      this.tomatoes.push({ x: px, z: pz - 0.7, fruit });
     }
     this.root.add(g);
     this.exclude(x, z, w, d);
@@ -776,10 +790,14 @@ export class Garden {
       g.add(cyl(0.16 * s, 0.24 * s, 1.8 * s, '#6a4528', 5, { y: 0.9 * s }));
       g.add(blob(1.5 * s, '#4f8f3a', r, 0.45, { y: 2.6 * s }));
       g.add(blob(1.0 * s, '#5b9e43', r, 0.45, { y: 2.3 * s, x: 0.9 * s, z: 0.3 }));
+      const apples: THREE.Object3D[] = [];
       for (let i = 0; i < 6; i++) {
         const a = r() * Math.PI * 2;
-        g.add(ball(0.1, '#c8302a', 0, { x: Math.cos(a) * 1.3 * s, y: (2.1 + r() * 1.1) * s, z: Math.sin(a) * 1.3 * s }));
+        const ap = ball(0.1, '#c8302a', 0, { x: Math.cos(a) * 1.3 * s, y: (2.1 + r() * 1.1) * s, z: Math.sin(a) * 1.3 * s });
+        g.add(ap);
+        apples.push(ap);
       }
+      if (collide) this.appleTrees.push({ x, z, apples });
     }
     g.position.set(x, 0, z);
     g.rotation.y = r() * Math.PI * 2;
