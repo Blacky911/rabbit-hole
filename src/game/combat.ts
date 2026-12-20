@@ -6,7 +6,7 @@ import { h } from '../ui/dom';
 import { HOUSE_SPOTS } from '../world/garden';
 import { itemModel } from '../world/itemModels';
 import { HEALS } from '../data/items';
-import { box, drawerModel, group } from '../world/lowpoly';
+import { box, cyl, drawerModel, group } from '../world/lowpoly';
 import type { Boss } from './boss';
 import type { Game } from './game';
 import { Gore } from './gore';
@@ -53,7 +53,7 @@ export class Combat {
   readonly gore: Gore;
   owned: WeaponId[] = [];
   current: WeaponId | null = null;
-  mag: Record<string, number> = { pistol: 0, shotgun: 0, vz58: 0 };
+  mag: Record<string, number> = { pistol: 0, shotgun: 0, vz58: 0, bow: 0 };
   hp = 100;
   maxHp = 100;
   armor = 1;
@@ -79,7 +79,7 @@ export class Combat {
   private dashCd = 0;
   private iframes = 0;
   private pickups: WorldPickup[] = [];
-  private effects: { obj: THREE.Object3D; t: number; life: number; kind: 'flash' | 'tracer' | 'ring' | 'tele' }[] = [];
+  private effects: { obj: THREE.Object3D; t: number; life: number; kind: 'flash' | 'tracer' | 'ring' | 'tele' | 'arrow' }[] = [];
   private ui: { root: HTMLDivElement; hp: HTMLDivElement; hpTxt: HTMLSpanElement; perks: HTMLDivElement; boss: HTMLDivElement; bossFill: HTMLDivElement; bossNm: HTMLDivElement; bossTr: HTMLDivElement; wbar: HTMLDivElement; vign: HTMLDivElement; splats: HTMLDivElement };
   private ray = new THREE.Raycaster();
   private sawLoop: { stop(): void; setVolume(v: number): void } | null = null;
@@ -132,7 +132,7 @@ export class Combat {
 
   restore(d: { owned: WeaponId[]; mag: Record<string, number>; taken: boolean[]; safeOpen: boolean; drawerOpen: boolean; crateOpen?: boolean; chainsaw: boolean; code: string; armor: number; crit: number }): void {
     this.owned = d.owned;
-    this.mag = d.mag;
+    this.mag = { ...this.mag, ...d.mag };
     d.taken.forEach((t, i) => {
       if (t && this.pickups[i]) {
         this.pickups[i].taken = true;
@@ -160,6 +160,8 @@ export class Combat {
   private buildPickups(): void {
     for (const s of WEAPON_SPOTS) {
       const m = weaponModel(s.id);
+      const nock = m.getObjectByName('nock');
+      if (nock) nock.visible = false; // the bow on the wall has no arrow on the string
       const minY = new THREE.Box3().setFromObject(m).min.y;
       const holder = new THREE.Group();
       holder.add(m);
@@ -170,7 +172,7 @@ export class Combat {
       if (place === 'lean') {
         // tool standing on its end, top resting against the wall (+Z local)
         const tilt = s.id === 'scythe' ? 0.16 : 0.22;
-        m.rotation.set(tilt, s.id === 'scythe' ? Math.PI / 2 : 0, 0);
+        m.rotation.set(tilt, s.id === 'scythe' || s.id === 'bow' ? Math.PI / 2 : 0, 0);
         m.position.y = -minY * Math.cos(tilt) + 0.02;
       } else if (place === 'stuck') {
         // axe chopped into the block: edge down in the wood, handle rising towards the grip
@@ -235,14 +237,14 @@ export class Combat {
         x: a.x,
         z: a.z,
         radius: 1.3,
-        label: () => `${L('Sebrat', 'Take')}: ${a.item === 'shells' ? L('Broky', 'Shells') : a.item === 'ammo762' ? L('Náboje 7,62 mm', '7.62 mm rounds') : L('Náboje 9 mm', '9 mm rounds')} ×${a.count}`,
+        label: () => `${L('Sebrat', 'Take')}: ${a.item === 'shells' ? L('Broky', 'Shells') : a.item === 'ammo762' ? L('Náboje 7,62 mm', '7.62 mm rounds') : a.item === 'arrow' ? L('Toulec se šípy', 'Quiver of arrows') : L('Náboje 9 mm', '9 mm rounds')} ×${a.count}`,
         enabled: () => !p.taken,
         act: () => {
           if (this.g.state.inventory.add(a.item, a.count) > 0) {
             p.taken = true;
             p.obj.visible = false;
             this.g.sfx('pickup');
-            events.emit('toast', { text: `+${a.count}× ${a.item === 'shells' ? L('broky', 'shells') : L('náboje', 'rounds')}`, kind: 'good' });
+            events.emit('toast', { text: `+${a.count}× ${a.item === 'shells' ? L('broky', 'shells') : a.item === 'arrow' ? L('šípy', 'arrows') : L('náboje', 'rounds')}`, kind: 'good' });
             this.refreshHud();
           }
         },
@@ -416,6 +418,7 @@ export class Combat {
     if (id === 'pistol') this.mag.pistol = 8;
     if (id === 'shotgun') this.mag.shotgun = 2;
     if (id === 'vz58') this.mag.vz58 = 30;
+    if (id === 'bow') this.mag.bow = 1;
     this.g.sfx('pickup');
     events.emit('toast', { text: `${L('Zbraň', 'Weapon')}: ${weaponName(id)}`, kind: 'good' });
     this.equip(id);
@@ -466,7 +469,7 @@ export class Combat {
     const need = def.magazine! - this.mag[id];
     if (need <= 0 || this.ammoOf(id) <= 0) return;
     this.reloadT = def.reload!;
-    this.g.sfx('reload');
+    this.g.sfx(id === 'bow' ? 'bow_draw' : 'reload');
   }
 
   // ------------------------------------------------------------------ attacks
@@ -528,9 +531,10 @@ export class Combat {
   private fireGun(id: WeaponId): void {
     const def = WEAPONS[id];
     const p = this.g.player;
-    p.recoil = id === 'shotgun' ? 1 : id === 'vz58' ? 0.35 : 0.5;
-    this.g.sfx(id === 'vz58' ? 'rifle' : id);
-    this.g.shake(id === 'shotgun' ? 0.35 : id === 'vz58' ? 0.08 : 0.12);
+    const bow = id === 'bow';
+    p.recoil = id === 'shotgun' ? 1 : id === 'vz58' ? 0.35 : bow ? 0.25 : 0.5;
+    this.g.sfx(id === 'vz58' ? 'rifle' : id === 'bow' ? 'bow' : id);
+    if (!bow) this.g.shake(id === 'shotgun' ? 0.35 : id === 'vz58' ? 0.08 : 0.12);
     if (id === 'shotgun') setTimeout(() => this.g.sfx('shell_drop'), 350);
     const fwd = this.forward();
     const muzzle = this.chest().addScaledVector(fwd, id === 'shotgun' ? 0.9 : 0.6).setY(1.32);
@@ -550,15 +554,17 @@ export class Combat {
       }
       if (best) aimDir = best.pos.clone().setY(Math.max(0.4, best.radius * 0.8)).sub(muzzle).normalize();
     }
-    // muzzle flash
+    // muzzle flash (not for the bow)
     const flash = new THREE.PointLight('#ffcf7a', 6, 6);
     flash.position.copy(muzzle);
     const spark = new THREE.Mesh(new THREE.OctahedronGeometry(id === 'shotgun' ? 0.22 : 0.12), new THREE.MeshBasicMaterial({ color: '#fff1a8' }));
     spark.position.copy(muzzle);
     const fg = group(spark);
     fg.add(flash);
-    this.g.scene.add(fg);
-    this.effects.push({ obj: fg, t: 0, life: 0.06, kind: 'flash' });
+    if (!bow) {
+      this.g.scene.add(fg);
+      this.effects.push({ obj: fg, t: 0, life: 0.06, kind: 'flash' });
+    }
     for (const e of this.alive) e.vis.root.updateMatrixWorld(true);
     const hitMeshes = this.enemyMeshes();
     let anyHit = false;
@@ -575,6 +581,7 @@ export class Combat {
       let end = muzzle.clone().addScaledVector(dir, def.range);
       const hits = this.ray.intersectObjects([...hitMeshes, ...this.g.rig.occluders], true);
       const hit = hits.find((h) => h.object.visible);
+      let stuckIn: THREE.Object3D | null = null;
       if (hit) {
         end = hit.point.clone();
         const enemy = this.enemyOf(hit.object);
@@ -582,9 +589,14 @@ export class Combat {
           const falloff = id === 'shotgun' ? Math.max(0.35, 1 - hit.distance / def.range) : 1;
           const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : dir.clone().negate();
           this.damageEnemy(enemy, def.damage * falloff, hit.object, hit.point, n, dir, id, i < 3 || id !== 'shotgun');
+          stuckIn = hit.object;
           anyHit = true;
           if (id === 'shotgun' && hit.distance < 3 && i === 0) this.screenSplat(6);
         } else this.gore.spray(hit.point, dir.clone().negate(), 0, 0); // wall hit: no blood
+      }
+      if (bow) {
+        this.shootArrow(muzzle, end, stuckIn);
+        continue;
       }
       const geo = new THREE.BufferGeometry().setFromPoints([muzzle, end]);
       const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: '#ffe9a8', transparent: true, opacity: 0.8 }));
@@ -592,6 +604,21 @@ export class Combat {
       this.effects.push({ obj: line, t: 0, life: 0.07, kind: 'tracer' });
     }
     if (anyHit) this.g.sfx('splat', { volume: 0.7 });
+  }
+
+  /** A visible arrow flies from the bow to where the (instant) shot landed, then stays stuck there for a while. */
+  private shootArrow(from: THREE.Vector3, to: THREE.Vector3, stuckIn: THREE.Object3D | null): void {
+    const a = group(
+      cyl(0.008, 0.008, 0.7, '#c9a46b', 4, { z: -0.35, rx: Math.PI / 2 }),
+      box(0.003, 0.04, 0.08, '#d23b2a', { z: -0.65 }),
+      box(0.04, 0.003, 0.08, '#d23b2a', { z: -0.65 }),
+    );
+    a.position.copy(from);
+    a.lookAt(to);
+    this.g.scene.add(a);
+    const dist = from.distanceTo(to);
+    a.userData = { from: from.clone(), to: to.clone(), fly: Math.max(0.04, dist / 48), stuckIn };
+    this.effects.push({ obj: a, t: 0, life: Math.max(0.04, dist / 48) + 6, kind: 'arrow' });
   }
 
   /** Melee hit check at the strike moment (every tick for the chainsaw). Scythe & chainsaw hit everything in the arc. */
@@ -744,6 +771,8 @@ export class Combat {
   // ------------------------------------------------------------------ HUD
   refreshHud(): void {
     const u = this.ui;
+    const nock = this.current === 'bow' ? this.held?.getObjectByName('nock') : null;
+    if (nock) nock.visible = this.mag.bow > 0;
     const showCombat = this.active || this.owned.length > 0;
     u.hp.parentElement!.parentElement!.style.display = this.active ? 'block' : 'none';
     u.hp.style.width = `${(this.hp / this.maxHp) * 100}%`;
@@ -866,11 +895,22 @@ export class Combat {
         const r = (e.obj.userData.r as number) * Math.min(1, k * 1.2);
         e.obj.scale.setScalar(r);
         ((e.obj as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - k);
+      } else if (e.kind === 'arrow') {
+        const u = e.obj.userData as { from: THREE.Vector3; to: THREE.Vector3; fly: number; stuckIn: THREE.Object3D | null; done?: boolean };
+        if (!u.done) {
+          e.obj.position.lerpVectors(u.from, u.to, Math.min(1, e.t / u.fly));
+          if (e.t >= u.fly) {
+            u.done = true;
+            // sink the tip in and stick to the mutant (moves with it)
+            e.obj.position.copy(u.to).addScaledVector(u.to.clone().sub(u.from).normalize(), 0.12);
+            if (u.stuckIn && u.stuckIn.parent) u.stuckIn.attach(e.obj);
+          }
+        }
       } else if (e.kind === 'tele') {
         ((e.obj as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.2 + 0.3 * Math.abs(Math.sin(e.t * 18));
       }
       if (k >= 1) {
-        this.g.scene.remove(e.obj);
+        e.obj.removeFromParent();
         this.effects.splice(i, 1);
       }
     }

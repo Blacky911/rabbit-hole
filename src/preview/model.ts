@@ -29,7 +29,8 @@ if (m === 'dog') {
   scene.add(d.root);
   const sit = q.get('sit') === '1';
   const sp = Number(q.get('speed') ?? 0);
-  tick = (dt) => d.update(dt, { speed: sp, sit });
+  const act = (q.get('act') ?? 'none') as import('../entities/dog').DogAct;
+  tick = (dt) => d.update(dt, { speed: sp, sit, act });
   for (let i = 0; i < 120; i++) tick(1 / 60);
 }
 const cams = [0, Math.PI / 2, 0.8, Math.PI].map(() => new THREE.PerspectiveCamera(32, (innerWidth / 2) / (innerHeight / 2), 0.02, 100));

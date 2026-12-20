@@ -174,6 +174,7 @@ export class Game {
       gear: this.gear.serialize(),
       tester: this.tester,
       nature: this.nature.serialize(),
+      max: this.max.serialize(),
     };
     try {
       localStorage.setItem(Game.SAVE_KEY, JSON.stringify(d));
@@ -209,6 +210,7 @@ export class Game {
       this.combat.restore(d.combat);
       this.gear.restore(d.gear);
       this.nature.restore(d.nature);
+      this.max.restore(d.max);
       this.player.pos.set(d.pos[0], 0, d.pos[1]);
       this.lastPos.copy(this.player.pos);
       this.loaded = true;
@@ -447,7 +449,7 @@ export class Game {
   /** Point the character should face: along the camera when armed, otherwise follow movement. */
   private aimPoint(): THREE.Vector3 | null {
     // shooter-style: she always faces where the camera looks (strafe with A/D, back-pedal with S)
-    if (this.camFocus || this.player.dead) return null;
+    if (this.camFocus || this.player.dead || this.player.frozen) return null;
     return this.player.pos.clone().addScaledVector(this.rig.forward(), 10);
   }
 

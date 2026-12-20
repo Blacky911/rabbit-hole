@@ -21,7 +21,7 @@ export type WoundType =
   | 'holeBig'
   | 'saw';
 
-export type WeaponId = 'stick' | 'nailbat' | 'rake' | 'hammer' | 'shovel' | 'pitchfork' | 'knife' | 'shears' | 'axe' | 'scythe' | 'pistol' | 'vz58' | 'shotgun' | 'chainsaw';
+export type WeaponId = 'stick' | 'nailbat' | 'rake' | 'hammer' | 'shovel' | 'pitchfork' | 'knife' | 'shears' | 'axe' | 'scythe' | 'bow' | 'pistol' | 'vz58' | 'shotgun' | 'chainsaw';
 
 export interface WeaponDef {
   id: WeaponId;
@@ -39,7 +39,7 @@ export interface WeaponDef {
   sever?: number;
   /** guns */
   magazine?: number;
-  ammoItem?: 'ammo9' | 'shells' | 'ammo762';
+  ammoItem?: 'ammo9' | 'shells' | 'ammo762' | 'arrow';
   pellets?: number;
   spread?: number;
   reload?: number;
@@ -57,13 +57,14 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   shears: { id: 'shears', cs: 'Zahradní nůžky', en: 'Garden shears', kind: 'melee', damage: 14, range: 1.35, arc: 0.6, cooldown: 0.55, wound: 'snip', knockback: 0.2, sever: 0.35, color: '#d14b3a' },
   axe: { id: 'axe', cs: 'Sekera', en: 'Axe', kind: 'melee', damage: 40, range: 1.75, arc: 0.7, cooldown: 0.9, wound: 'gash', knockback: 0.7, sever: 0.2, color: '#8f979c' },
   scythe: { id: 'scythe', cs: 'Kosa', en: 'Scythe', kind: 'melee', damage: 30, range: 2.7, arc: 1.25, cooldown: 1.0, wound: 'longCut', knockback: 0.4, color: '#b9c0c5' },
+  bow: { id: 'bow', cs: 'Luk', en: 'Bow', kind: 'gun', damage: 42, range: 32, arc: 0, cooldown: 0.35, wound: 'holeMid', knockback: 0.5, magazine: 1, ammoItem: 'arrow', pellets: 1, spread: 0.012, reload: 0.65, color: '#8a5a35' },
   pistol: { id: 'pistol', cs: 'Pistole', en: 'Pistol', kind: 'gun', damage: 25, range: 30, arc: 0, cooldown: 0.3, wound: 'holeSmall', knockback: 0.2, magazine: 8, ammoItem: 'ammo9', pellets: 1, spread: 0.03, reload: 1.2, color: '#2e3236' },
   vz58: { id: 'vz58', cs: 'SA vz. 58', en: 'SA vz. 58', kind: 'gun', damage: 35, range: 35, arc: 0, cooldown: 0.105, wound: 'holeMid', knockback: 0.25, magazine: 30, ammoItem: 'ammo762', pellets: 1, spread: 0.045, reload: 2.0, color: '#4a4f3a' },
   shotgun: { id: 'shotgun', cs: 'Brokovnice', en: 'Shotgun', kind: 'gun', damage: 10, range: 16, arc: 0, cooldown: 0.9, wound: 'holeBig', knockback: 2.2, magazine: 2, ammoItem: 'shells', pellets: 9, spread: 0.16, reload: 1.6, color: '#5a3d27' },
   chainsaw: { id: 'chainsaw', cs: 'Motorová pila', en: 'Chainsaw', kind: 'saw', damage: 10, range: 1.6, arc: 0.6, cooldown: 0.09, wound: 'saw', knockback: 0.05, color: '#f07c1f' },
 };
 
-export const WEAPON_ORDER: WeaponId[] = ['stick', 'nailbat', 'rake', 'hammer', 'shovel', 'pitchfork', 'knife', 'shears', 'axe', 'scythe', 'pistol', 'vz58', 'shotgun', 'chainsaw'];
+export const WEAPON_ORDER: WeaponId[] = ['stick', 'nailbat', 'rake', 'hammer', 'shovel', 'pitchfork', 'knife', 'shears', 'axe', 'scythe', 'bow', 'pistol', 'vz58', 'shotgun', 'chainsaw'];
 
 /** How each melee weapon is swung (player animation). */
 export function swingStyle(id: WeaponId): SwingStyle {
@@ -138,6 +139,21 @@ export function weaponModel(id: WeaponId): THREE.Group {
       return group(cyl(0.022, 0.026, 0.75, wood, 5, { y: -0.3 }), box(0.04, 0.16, 0.22, '#8f979c', { y: -0.62, z: -0.1 }), box(0.045, 0.18, 0.02, '#cfd6da', { y: -0.62, z: -0.21 }));
     case 'scythe':
       return group(cyl(0.02, 0.02, 1.6, wood, 5, { y: -0.7 }), box(0.03, 0.06, 0.75, '#b9c0c5', { y: -1.48, z: 0.35, rx: 0.15 }), box(0.12, 0.03, 0.03, wood, { y: -0.6, z: 0.05 }));
+    case 'bow': {
+      // recurve-ish bow held upright: limbs along ±Y, belly towards the archer (-Z), string at the tips
+      const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0.62, -0.13), new THREE.Vector3(0, 0, 0.2), new THREE.Vector3(0, -0.62, -0.13));
+      const limb = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.016, 5), new THREE.MeshStandardMaterial({ color: '#8a5a35', roughness: 0.6 }));
+      const str = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 1.24, 3), new THREE.MeshBasicMaterial({ color: '#e8e2d0' }));
+      str.position.z = -0.13;
+      const nock = group(
+        cyl(0.007, 0.007, 0.72, '#c9a46b', 4, { z: 0.2, rx: Math.PI / 2 }),
+        cone(0.017, 0.07, '#7d858b', 4, { z: 0.59, rx: Math.PI / 2 }),
+        box(0.002, 0.035, 0.07, '#d23b2a', { z: -0.11 }),
+        box(0.035, 0.002, 0.07, '#d23b2a', { z: -0.11 }),
+      );
+      nock.name = 'nock';
+      return group(limb, str, box(0.035, 0.12, 0.04, '#3a2316', { z: 0.06 }), nock);
+    }
     case 'pistol':
       return group(box(0.04, 0.11, 0.05, '#2e3236', { y: -0.04 }), box(0.04, 0.05, 0.2, '#3a3f44', { y: 0.02, z: 0.07 }));
     case 'vz58': {
@@ -194,19 +210,22 @@ export const WEAPON_SPOTS: { id: WeaponId; x: number; z: number; rot: number; y?
   { id: 'axe', x: LAYOUT.woodpile.x + 2.4, z: LAYOUT.woodpile.z + 1.2, rot: 0.3, place: 'stuck' },
   // leaning on the outside of the barn's south wall
   { id: 'scythe', x: BARN.x - 1.5, z: BARN.z + BARN.d / 2 + 0.2, rot: Math.PI, place: 'lean' },
+  // hunting bow leaning on the inside of the shed's south wall, a quiver of arrows next to it
+  { id: 'bow', x: SHED.x - 1.0, z: SHED.z + SHED.d / 2 - 0.2, rot: 0, place: 'lean' },
   { id: 'pistol', x: HOUSE_SPOTS.nightstand.x, z: HOUSE_SPOTS.nightstand.z + 0.34, rot: 1.3, y: 0.36, hidden: 'drawer' }, // in the pulled-out nightstand drawer
   { id: 'shotgun', x: HOUSE_SPOTS.safe.x, z: HOUSE_SPOTS.safe.z, rot: -Math.PI / 2, hidden: 'safe' },
   { id: 'chainsaw', x: BENCH.x, z: BENCH.z - 0.1, rot: 0, y: BENCH.y, place: 'surface', hidden: 'secret' },
   { id: 'vz58', x: CRATE.x, z: CRATE.z - 0.15, rot: 0, y: 0.1, place: 'crate', hidden: 'crate' },
 ];
 
-export const AMMO_SPOTS: { item: 'ammo9' | 'shells' | 'ammo762'; count: number; x: number; z: number; y?: number }[] = [
+export const AMMO_SPOTS: { item: 'ammo9' | 'shells' | 'ammo762' | 'arrow'; count: number; x: number; z: number; y?: number }[] = [
   { item: 'shells', count: 4, x: HOUSE.x - 2.9, z: HOUSE.z + 3.6, y: 0.52 },
   { item: 'shells', count: 4, x: HOUSE.x - 6.3, z: HOUSE.z - 4.4, y: 1.0 },
   { item: 'shells', count: 4, x: HOUSE.x + 4.8, z: HOUSE.z + 3.6 },
   { item: 'shells', count: 6, x: BARN.x + 3.2, z: BARN.z - 0.3 },
   { item: 'ammo9', count: 16, x: HOUSE_SPOTS.dresser.x + 0.3, z: HOUSE_SPOTS.dresser.z, y: 0.86 }, // on top of the bedroom dresser
   { item: 'ammo9', count: 8, x: BENCH.x, z: BENCH.z + 1.1, y: BENCH.y }, // on the workbench
+  { item: 'arrow', count: 10, x: SHED.x - 0.3, z: SHED.z + SHED.d / 2 - 0.3 },
   { item: 'ammo762', count: 30, x: BARN.x - 3.8, z: BARN.z + 2.8 },
   { item: 'ammo762', count: 30, x: SHED.x + 1.7, z: SHED.z - 1.9 },
 ];

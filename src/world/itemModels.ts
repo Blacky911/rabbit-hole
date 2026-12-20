@@ -146,6 +146,13 @@ export function itemModel(id: string): THREE.Object3D {
         ...[-0.035, 0, 0.035].map((z) => ball(0.025, '#c9a99a', 0, { x: 0.21, y: 0.05, z })),
         cyl(0.052, 0.052, 0.03, '#d23b2a', 7, { x: -0.15, y: 0.06, rz: Math.PI / 2 }),
       );
+    case 'arrow':
+      // leather quiver with fletched arrows sticking out
+      return group(
+        cyl(0.07, 0.06, 0.42, '#7a4a2a', 8, { y: 0.21, rz: 0.12 }),
+        ...[-0.03, 0.02, 0.0, 0.035].map((x, i) => cyl(0.006, 0.006, 0.22, '#c9a46b', 4, { x: x - 0.03, y: 0.48, z: (i % 2) * 0.03 - 0.015, rz: 0.12 })),
+        ...[-0.03, 0.02, 0.0, 0.035].map((x, i) => box(0.004, 0.06, 0.04, '#d23b2a', { x: x - 0.045, y: 0.57, z: (i % 2) * 0.03 - 0.015, rz: 0.12, ry: i })),
+      );
     case 'bones':
       return group(
         cyl(0.03, 0.03, 0.4, '#e8e0cf', 6, { y: 0.04, rz: Math.PI / 2, ry: 0.3 }),

@@ -431,8 +431,8 @@ export class Finale {
       ),
       this.sup(
         L(
-          'Poslouchejte: v domě u vchodu je trezor s brokovnicí. Odpoledne jsem kód přenastavil na vaši první jatečnou výtěžnost – čtyři číslice bez čárky. Ať si ji pamatujete do obhajoby! A seberte cokoliv, co najdete – vidle, sekeru, cokoli!',
-          'Listen: there is a safe with a shotgun by the house entrance. This afternoon I reset the code to your first dressing percentage – four digits, no decimal point. So you remember it for the defence! And grab anything you find – pitchfork, axe, anything!',
+          'Poslouchejte: v ložnici v domě je trezor s brokovnicí. Odpoledne jsem kód přenastavil na vaši první jatečnou výtěžnost – čtyři číslice bez čárky. Ať si ji pamatujete do obhajoby! A seberte cokoliv, co najdete – vidle, sekeru, cokoli!',
+          'Listen: there is a safe with a shotgun in the bedroom of the house. This afternoon I reset the code to your first dressing percentage – four digits, no decimal point. So you remember it for the defence! And grab anything you find – pitchfork, axe, anything!',
         ),
       ),
       { who: 'narrator', name: L('Ovládání boje', 'Combat controls'), text: L('Myš – míření · Levé tlačítko – útok · Kolečko / 1–0 – zbraně · Mezerník – úskok · R – přebít · H – léčení. 🎮 Pravá páčka – míření · RT – útok · LB/RB – zbraně · B/LT – úskok · X – přebít · Y – léčení', 'Mouse – aim · Left click – attack · Wheel / 1–0 – weapons · Space – dodge · R – reload · H – heal. 🎮 Right stick – aim · RT – attack · LB/RB – weapons · B/LT – dodge · X – reload · Y – heal') },
@@ -581,7 +581,7 @@ export class Finale {
       this.g.player.pos.set(LAYOUT.house.x, 0, LAYOUT.house.z + 8);
     }, 1200);
     await this.g.say([
-      { who: 'narrator', name: L('O tři týdny později', 'Three weeks later'), text: L('Česká zemědělská univerzita, zasedací místnost. Komise si listuje deníkem s podivnými skvrnami…', 'Czech University of Life Sciences, a meeting room. The committee leafs through a logbook with strange stains…') },
+      { who: 'narrator', name: L('O tři týdny později', 'Three weeks later'), text: L('Mendelova univerzita v Brně, zasedací místnost. Komise si listuje deníkem s podivnými skvrnami…', 'Mendel University in Brno, a meeting room. The committee leafs through a logbook with strange stains…') },
     ]);
     this.g.state.phase = 'results';
     Game_save_clear();

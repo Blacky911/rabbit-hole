@@ -15,7 +15,7 @@ export type SfxName =
   | 'pistol' | 'shotgun' | 'reload' | 'shell_drop' | 'empty_click' | 'chainsaw_start'
   | 'player_hurt' | 'player_death' | 'heal' | 'keypad' | 'keypad_wrong' | 'safe_open' | 'door' | 'drawer'
   | 'victory_sting' | 'mutation_sting' | 'grade_fanfare' | 'notify'
-  | 'dog_bark' | 'dog_whine' | 'rifle';
+  | 'dog_bark' | 'dog_whine' | 'rifle' | 'bow' | 'bow_draw' | 'chew';
 export type MusicTrack = 'menu' | 'garden' | 'evening' | 'tension' | 'boss' | 'results';
 export type LoopName = 'chainsaw' | 'rain' | 'heartbeat' | 'wind';
 export interface PlayOpts { volume?: number; pitch?: number; /** stereo pan -1..1 */ pan?: number }
@@ -596,6 +596,26 @@ const SFX: Record<SfxName, Sfx> = {
     tone(e, { f: 900, f2: 1300, d: 0.35, g: 0.25 });
     tone(e, { t: 0.3, f: 1250, f2: 800, d: 0.3, g: 0.2 });
     return 0.7;
+  } },
+  bow: { vol: 1.2, rev: 0.2, vary: 0.08, f: (e) => {
+    // string twang + the arrow's whoosh
+    tone(e, { type: 'triangle', f: 160, f2: 120, d: 0.22, g: 0.55 });
+    tone(e, { f: 320, f2: 240, d: 0.12, g: 0.2 });
+    noise(e, { a: 0.002, d: 0.02, g: 0.5, ft: 'bandpass', f: 1800, q: 3 });
+    noise(e, { t: 0.02, a: 0.04, d: 0.18, g: 0.3, ft: 'bandpass', f: 900, f2: 2600, q: 1.5 });
+    return 0.4;
+  } },
+  bow_draw: { vol: 0.9, rev: 0.1, f: (e) => {
+    creak(e, 0, 0.42, 140, 230, 0.35);
+    noise(e, { d: 0.03, g: 0.3, ft: 'bandpass', f: 2500, q: 4 });
+    return 0.5;
+  } },
+  chew: { vol: 1.1, vary: 0.15, f: (e) => {
+    for (let i = 0; i < 3; i++) {
+      noise(e, { t: i * 0.11, d: 0.05, g: 0.5, ft: 'bandpass', f: 1300 + rand() * 900, q: 1.5 });
+      tone(e, { t: i * 0.11, f: 120, f2: 70, d: 0.05, g: 0.25 });
+    }
+    return 0.4;
   } },
   shotgun: { vol: 1.3, rev: 0.5, vary: 0.05, f: (e) => {
     const sh = shaper(e, 15, 0.55);

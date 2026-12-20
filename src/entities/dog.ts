@@ -9,10 +9,16 @@ function m(c: string, flat = true): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, flatShading: flat });
 }
 
+/** special poses: tilt = head tilted with half-closed bliss (ear scratch), kick = hind leg thumping (rump scratch),
+ *  lie = sphinx on the ground (gnawing a bone), belly = rolled onto the back, paws up */
+export type DogAct = 'none' | 'tilt' | 'kick' | 'lie' | 'belly';
+
 export interface DogRig {
   root: THREE.Group;
+  /** a point between the jaws: carried toys / bones are parented here */
+  mouth: THREE.Object3D;
   /** speed 0..1, sit 0..1, bark trigger handled by bark() */
-  update(dt: number, s: { speed: number; sit?: boolean }): void;
+  update(dt: number, s: { speed: number; sit?: boolean; act?: DogAct }): void;
   bark(): void;
   lunge(): void;
   wag(): void;
@@ -104,6 +110,9 @@ export function createDog(): DogRig {
   jaw.add(mesh(new THREE.BoxGeometry(0.11, 0.03, 0.12), mT, 0, 0, 0.05));
   const tongue = mesh(new THREE.BoxGeometry(0.06, 0.012, 0.08), m(PINK), 0, 0.018, 0.05);
   jaw.add(tongue);
+  const mouth = new THREE.Group();
+  mouth.position.set(0, 0.03, 0.1);
+  jaw.add(mouth);
   head.add(jaw);
   // floppy triangular ears
   const ears: THREE.Object3D[] = [];
@@ -149,10 +158,13 @@ export function createDog(): DogRig {
   let wagT = 0;
   let sitAmt = 0;
   let happyT = -1;
+  const amt: Record<Exclude<DogAct, 'none'>, number> = { tilt: 0, kick: 0, lie: 0, belly: 0 };
   return {
     root,
+    mouth,
     update(dt, s) {
       t += dt;
+      for (const k of Object.keys(amt) as (keyof typeof amt)[]) amt[k] += ((s.act === k ? 1 : 0) - amt[k]) * Math.min(1, dt * 5);
       const sp = s.speed;
       sitAmt += ((s.sit ? 1 : 0) - sitAmt) * Math.min(1, dt * 5);
       const ph = t * (8 + sp * 8);
@@ -211,6 +223,47 @@ export function createDog(): DogRig {
           lungeT = -1;
           inner.position.z = 0;
         }
+      }
+      // ---- special poses (blended on top of the base pose)
+      const { tilt, kick, lie, belly } = amt;
+      if (tilt > 0.002) {
+        // ear scratch: head leans into the hand, rocking slowly, mouth relaxed open
+        head.rotation.z = (0.38 + Math.sin(t * 2.2) * 0.08) * tilt;
+        head.rotation.x += -0.15 * tilt;
+        ears[1].rotation.z = 0.5 + 0.5 * tilt;
+        jaw.rotation.x += 0.2 * tilt;
+        tongue.visible = true;
+      } else head.rotation.z = 0;
+      if (kick > 0.002) {
+        // rump scratch: one hind leg thumps the air, head up, tongue out
+        const l = legs[3];
+        l.rotation.x = l.rotation.x * (1 - kick) + (-0.7 + Math.sin(t * 24) * 0.45) * kick;
+        l.position.y += 0.07 * kick;
+        head.rotation.x += -0.3 * kick;
+        jaw.rotation.x += 0.3 * kick;
+        tongue.visible = true;
+      }
+      if (lie > 0.002) {
+        // sphinx: belly on the ground, front legs stretched forward, hind legs tucked; head bobs while gnawing
+        body.position.y -= 0.3 * lie;
+        head.position.y -= 0.3 * lie;
+        head.position.z += 0.06 * lie;
+        head.rotation.x += (0.18 + Math.sin(t * 7) * 0.12) * lie;
+        legs.forEach((l, i) => {
+          l.position.y -= 0.3 * lie;
+          l.rotation.x = l.rotation.x * (1 - lie) + (i < 2 ? -1.5 : -1.35) * lie;
+          if (i >= 2) l.position.z = l.position.z * (1 - lie) + -0.2 * lie;
+        });
+      }
+      // belly: the whole dog rolls onto its back (a bit to the side), paws paddling in the air
+      inner.rotation.z = 2.3 * belly;
+      inner.position.x = 0.4 * belly;
+      if (belly > 0.002) {
+        inner.position.y += 0.52 * belly;
+        legs.forEach((l, i) => (l.rotation.x = l.rotation.x * (1 - belly) + (-0.9 + Math.sin(t * 3 + i * 1.3) * 0.35 + (i < 2 ? 0 : 1.2)) * belly));
+        head.rotation.x += -0.4 * belly;
+        jaw.rotation.x += 0.25 * belly;
+        tongue.visible = true;
       }
     },
     bark() {

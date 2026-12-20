@@ -351,6 +351,16 @@ export class Player {
   dead = false;
   /** jumping allowed right now (set by the game every frame) */
   canJump = false;
+  /** scripted full-body action (petting Max, throwing a toy); blended over the normal animation */
+  act: PlayerAct = 'none';
+  private actT = 0;
+  private actPose: PlayerAct = 'none';
+  private actBlend = 0;
+  /** restart the action clock (e.g. for a fresh throw) */
+  startAct(a: PlayerAct): void {
+    this.act = a;
+    this.actT = 0;
+  }
   private vy = 0;
 
   constructor() {
@@ -1021,6 +1031,7 @@ export class Player {
     this.torso.rotation.y = s * 0.12 * m * (1 - sm) + swingTorsoY;
     this.torso.rotation.x = m * 0.12 * (fwdSign > 0 ? 1 : -0.4) * (1 - sm * 0.6) + swingTorsoX;
     this.hairBack.rotation.x = 0.05 + m * 0.22 + Math.sin(this.phase * 2) * 0.04 * m;
+    this.applyAct(dt);
     // in the air: tuck the legs, reach up with the left arm (grabbing apples)
     const air = Math.min(1, this.pos.y / 0.3);
     if (air > 0) {
@@ -1032,4 +1043,72 @@ export class Player {
       if (this.swing < 0 && this.pose !== 'gun') this.armR.rotation.x = -0.6 * air + this.armR.rotation.x * (1 - air);
     }
   }
+
+  /** kneel = one knee down, petting at head height (Max sitting); kneelLow = same, hand down to a belly;
+   *  bend = knees soft, leaning over to scratch a standing dog's rump; throw = overhand toss; give = crouch + hand out */
+  private applyAct(dt: number): void {
+    if (this.act !== 'none') this.actPose = this.act;
+    this.actBlend += ((this.act !== 'none' ? 1 : 0) - this.actBlend) * Math.min(1, dt * (this.actPose === 'throw' ? 14 : 7));
+    this.actT += dt;
+    const a = this.actBlend;
+    if (a < 0.002 || this.actPose === 'none') return;
+    const T = this.actT;
+    const mix = (o: THREE.Object3D, ax: 'x' | 'y' | 'z', v: number) => (o.rotation[ax] += (v - o.rotation[ax]) * a);
+    const stroke = Math.sin(T * 9);
+    switch (this.actPose) {
+      case 'kneel':
+      case 'kneelLow':
+      case 'give': {
+        const low = this.actPose === 'kneelLow';
+        this.body.position.y += (-0.4 - this.body.position.y) * a;
+        mix(this.legL, 'x', -1.45);
+        mix(this.kneeL, 'x', 1.45);
+        mix(this.legR, 'x', 0.12);
+        mix(this.kneeR, 'x', 1.6);
+        mix(this.torso, 'x', low ? 0.5 : 0.12);
+        mix(this.torso, 'y', 0);
+        if (this.actPose === 'give') {
+          mix(this.armR, 'x', -1.25);
+          mix(this.elbowR, 'x', -0.15);
+        } else {
+          mix(this.armR, 'x', (low ? -0.75 : -1.7) + stroke * 0.14);
+          mix(this.elbowR, 'x', (low ? -0.25 : -0.45) + Math.sin(T * 9 + 1.2) * 0.18);
+          mix(this.armR, 'z', -0.11 + stroke * 0.05);
+        }
+        mix(this.armL, 'x', -0.35);
+        mix(this.elbowL, 'x', -1.0);
+        break;
+      }
+      case 'bend': {
+        this.body.position.y += (-0.1 - this.body.position.y) * a;
+        mix(this.legL, 'x', -0.4);
+        mix(this.kneeL, 'x', 0.7);
+        mix(this.legR, 'x', -0.25);
+        mix(this.kneeR, 'x', 0.55);
+        mix(this.torso, 'x', 0.62);
+        mix(this.torso, 'y', 0);
+        // quick scratching with the fingertips
+        mix(this.armR, 'x', -0.55 + Math.sin(T * 16) * 0.1);
+        mix(this.elbowR, 'x', -0.35 + Math.sin(T * 16 + 1) * 0.2);
+        mix(this.armL, 'x', -0.2);
+        mix(this.elbowL, 'x', -0.5);
+        break;
+      }
+      case 'throw': {
+        // wind-up behind the head (0–0.35 s), whip forward (0.35–0.5 s), follow through
+        const k = T < 0.35 ? T / 0.35 : T < 0.5 ? 1 + (T - 0.35) / 0.15 : 2;
+        const lerp = (x0: number, x1: number, x2: number) => (k <= 1 ? x0 + (x1 - x0) * k : x1 + (x2 - x1) * (k - 1));
+        mix(this.armR, 'x', lerp(-0.3, -3.3, -1.2));
+        mix(this.elbowR, 'x', lerp(-0.3, -1.5, -0.1));
+        mix(this.torso, 'y', lerp(0, -0.45, 0.35));
+        mix(this.torso, 'x', lerp(0, -0.12, 0.2));
+        mix(this.armL, 'x', lerp(0, -1.2, -0.4));
+        mix(this.legL, 'x', -0.3);
+        mix(this.legR, 'x', 0.25);
+        break;
+      }
+    }
+  }
 }
+
+export type PlayerAct = 'none' | 'kneel' | 'kneelLow' | 'bend' | 'throw' | 'give';
