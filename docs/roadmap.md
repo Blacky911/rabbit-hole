@@ -90,12 +90,12 @@ Zrušeno (21. 12.): tvorba postavy, easter egg s autem a lovem lukem. Házení h
 - [x] Kompost: 3× denně 4–6 žížal (s hnojem víc).
 - [x] Úspěchy: 22 odznaků, přehled v pauze, oznámení při získání.
 
-## Herní režimy (postupně, každý samostatné kolo)
-1. **Výzkum (příběh)** – současná hra.
-2. **Aréna mutantů** – vyber mutanta (odemčené) a výbavu, boj na čas, nejlepší časy.
-3. **Přežití** – mutant uteče první noc a vrací se každou noc silnější; den = příprava (lov, rybaření, vaření, výroba, opravy), noc = obrana; králíci v boxech jsou „životy“; hlad a zima jsou smrtící; vzácná munice; skóre = přežité noci.
-4. **Volné hraní (farma)** – bez termínu a mutanta, chov libovolných plemen, zahrada, lov, rybaření, sbírání úspěchů.
-5. **Zkouškové** – kvíz s praktickými úkoly (odhad hmotnosti, určení plemene, výpočet jatečné výtěžnosti, správné krmivo), známka.
+## Herní režimy (postupně, každý v samostatném vlákně – viz docs/handover.md)
+Zkouškové zrušeno (21. 12.).
+1. **Výzkum (příběh)** – současná hra. ✔
+2. [ ] **Aréna mutantů** – vyber mutanta (odemčené poražením) a výbavu, boj na čas, nejlepší časy.
+3. [ ] **Volné hraní (farma)** – bez termínu a mutanta, chov libovolných plemen, zahrada, lov, rybaření, sbírání úspěchů.
+4. [ ] **Přežití** – mutant uteče první noc a vrací se každou noc silnější; den = příprava, noc = obrana; králíci v boxech = „životy“; hlad a zima smrtící; vzácná munice; skóre = přežité noci.
 
 ## Fáze 5 – rezerva (22.–23. 12.)
 - [ ] Opravy z dalšího hraní, balanc, kontrola ovladače.

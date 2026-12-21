@@ -1,0 +1,86 @@
+# Handover – Rabbit Hole (stav k 21. 12. 2026, v0.11.0, commit 8c6f32d)
+
+Dárková webová hra pro studentku zootechniky (bakalářka o jatečné výtěžnosti králíků). Three.js + TypeScript + Vite,
+vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnice i gamepad (hraje se i na ASUS ROG Ally).
+
+- Repo: https://github.com/Blacky911/rabbit-hole (větev `main`, push = GitHub Actions deploy na Pages)
+- Živá verze: https://blacky911.github.io/rabbit-hole/ (verze + datum + commit na úvodní obrazovce a v pauze)
+- Termín dárku: 23. 12. 2026
+- Zadání a data: `zadani.txt`, `docs/data-plemena.md`, plán: `docs/roadmap.md`
+
+## Jak se pracuje (zavedený postup – dodržet)
+1. Uživatel posílá číslované seznamy připomínek (česky). Vše opravit/dodělat, nic nevynechat.
+2. Otestovat scénáři (viz níže), u vizuálních věcí udělat screenshot a podívat se na něj.
+3. Zvednout verzi v `package.json`, odškrtat `docs/roadmap.md`.
+4. Commit s identitou `Blacky911 <158000960+Blacky911@users.noreply.github.com>`, zpráva končí:
+   ```
+   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+   Claude-Session: <odkaz na aktuální session>
+   ```
+   Nasazování je schválené (commit + push na `main`). Soukromý e-mail uživatele nikdy nepoužívat.
+5. `gh run watch` na deploy, pak ověřit verzi na živém webu:
+   `curl -s https://blacky911.github.io/rabbit-hole/ | grep -o 'assets/index-[^"]*\.js' | head -1 | xargs -I{} curl -s https://blacky911.github.io/rabbit-hole/{} | grep -o 'v0\.[0-9]*\.[0-9]* · [0-9-]* · [0-9a-f]*'`
+6. Report česky po bodech (co je hotové, co a proč jinak, výsledky testů).
+
+## Testování
+- Build: `npx vite build --outDir <scratchpad>/dist --emptyOutDir`
+- Server: `npx vite preview --outDir <scratchpad>/dist --port 4173` (spustit na pozadí; hra je na `http://localhost:4173/` – kořen, ne /rabbit-hole/).
+  Druhý `vite preview` naráz nejde (zámek) – druhý build servírovat `python3 -m http.server 4174` v jeho složce.
+- Scénář: `node tools/shot.mjs http://localhost:4173/ <outdir> <scenario>` (headless chromium, screenshoty do outdir, vypíše chyby konzole).
+  `TESTER=1` = verze pro testery (1 období krmení), `BREED=<id> MUTAGEN=<n>` pro `brood`.
+- Smyčky pouštět přes `bash -c "..."` (zsh nerozděluje parametry).
+- Headless běží pomalu (dt je omezeno na 0,05 s) – čekat přes `waitForFunction`/smyčky, ne pevné pauzy.
+- Regresní sada: `full`, `full` s TESTER=1, `finalday`, `elders` (občas flaky – zopakovat), `inv`, `save`, `r6`, `r7`, `r8`, `r8fetch`,
+  `r8scene`, `r9`, `r9reload`, `r10env`, `r10hunt`, `r10mutants`, `r10specials`, `brood` pro všech 9 plemen, `node tools/padtest.mjs <url> <out>`.
+- Ladicí přístup v prohlížeči: `window.__game` (instance `Game`).
+
+## Architektura (src/)
+- `main.ts` – úvodní menu (`ui/menu.ts`) → `new Game(...)`, `game.load()` při „Pokračovat“, `game.start()`.
+- `game/game.ts` – scéna, smyčka `frame()`, interaktivní místa (`interactables`, `nearestInteractable`), ukládání (`save/load`, klíč `rh.save.v1`),
+  mapa/markery, `setTimeOfDay` (override pro finále), `nextMorning(session)`.
+- `game/research.ts` + `raising.ts` – příběh: stavba králíkárny, výběr plemene, výkrm po obdobích, deník, spánek. `setCycles()` = počet období.
+- `game/finale.ts` – porážkový stůl, rozbor, večer, noc, mutace, souboj (spawn, dělení potomstva `burst`, `summonKits`, vítězství),
+  `preview(breed, x, z, tier)` = plně zmutovaný mutant libovolného plemene mimo souboj (základ pro Arénu).
+- `game/boss.ts` – AI mutanta (stavový automat), `hpFor(breed, boost, tier)`, speciální útoky podle plemene (`special()`), `squash()`.
+- `game/mutations.ts` – vzhled mutanta podle plemene (`decorateMutant`).
+- `game/combat.ts` – zbraně, střelba/melee, zásahy, HUD HP/boss bar, efekty (`fx`, `marker`, `beam`, `lob`, `breath`, `shockwave`, `telegraph`), trezor/šuplík/bedna, munice.
+- `game/weapons.ts` – definice zbraní, `WEAPON_SPOTS`, `AMMO_SPOTS`, `LOADED` (náboje ve zbrani při nálezu).
+- `game/gear.ts` – vybavení (sloty head/body/hands/back/charm/belt), recepty (ponk + kuchyň), úložiště (komoda, regál, lednice), limity munice `ammoCap`.
+- `game/environment.ts` – hodiny (6–20 h za 7 min), slunce, počasí, srážky, blesky, sníh, teplota, panel pod minimapou.
+- `game/vitals.ts` – sytost, teplo, mokré oblečení, lednice (svačina), efekty a regenerace. `floor` = minimum HP z hladu/zimy (příběh 20).
+- `game/wildlife.ts` – zajíc/liška/bažant/srna, spawn, útěk, lov, zpracování, markery.
+- `game/achievements.ts` – úspěchy (localStorage `rh.achievements`), okno v pauze.
+- `game/nature.ts` – zahrada (byliny, bobule, úly, kompost/žížaly, jablka, seno, štípání, lavička, rybaření přes `fishing.ts`).
+- `game/max.ts` + `entities/dog.ts` – pes Max. `game/roof.ts` – žebřík a střecha.
+- `data/breeds.ts` – 9 plemen (hyla, nzw, cal, bo, mb, cs, bf, vb, ca) vč. `boss` (hp, rychlost, poškození, popis útoku, dělení `mid/splitting/small`).
+- `data/items.ts` + `data/strings.ts` – předměty (`HEALS`, `FOOD`), texty CZ/EN. `world/itemModels.ts` – 3D modely předmětů (i ikony).
+- `entities/player.ts` – postava, animace, oblečení na těle (`setGear`), `speedMul`.
+- `ui/hud.ts` (okna, minimapa, pauza), `ui/map.ts` (`MARKER_KINDS`), `ui/padnav.ts` (ovládání UI gamepadem).
+
+Pravidla, která se osvědčila: pózy smí měnit jen transformace, které se každý snímek resetují; vše nové musí jít ovládat i gamepadem;
+UI texty vždy přes `L('cz', 'en')`; každá nová věc v uloženém stavu musí mít zpětnou kompatibilitu se staršími savy.
+
+## Další práce: herní režimy (každý v samostatném vlákně)
+Zkouškové bylo zrušeno. Pořadí: **Aréna → Volné hraní → Přežití.** Společný základ (udělat v prvním vlákně, tedy u Arény):
+výběr režimu v úvodním menu (`ui/menu.ts` → `main.ts`), `Game.mode: 'story' | 'arena' | 'free' | 'survival'`, ukládání podle režimu
+(samostatný klíč savu pro každý režim), Výzkum zůstává výchozí a beze změny.
+
+### 1) Aréna mutantů
+- Výběr plemene mutanta (9 plemen; odemčené = poražené v příběhu – `achievements.extra.breeds`; zvážit odemknout vše pro testery), výběr výbavy/zbraní.
+- Boj hned (noc nebo večer, zahrada jako aréna), stejná AI, speciální útoky a dělení potomstva jako v příběhu (`finale.preview` / `makeEnemy`, `burst`).
+- Měření času a přijatého poškození, tabulka nejlepších časů (localStorage), opakování / jiný mutant / zpět do menu.
+- Bez hladu/zimy (nebo `vitals` vypnuté), bez zvěře.
+
+### 2) Volné hraní (farma)
+- Bez termínu, bez vedoucího a mutanta; libovolná plemena, víc králíků, množení (vrhy – albín má největší vrhy), krmení, prodej / zpracování.
+- Zahrada, skleník, sad, úly, rybaření, lov, vaření, úspěchy; hlad a zima zapnuté, ale nesmrtící (`vitals.floor`).
+- Čas a počasí běží, den končí spánkem v posteli.
+
+### 3) Přežití
+- První noc mutant uteče; každou další noc se vrací silnější (případně jiné plemeno), den = příprava (lov, rybaření, vaření, výroba, opravy plotu a králíkárny).
+- Králíci v boxech jsou „životy“; hlad a zima smrtící (`vitals.floor = 0`), vzácná munice (občasné dávky), skóre = přežité noci (žebříček v localStorage).
+
+## Prompt pro nové vlákno (zkopírovat a upravit číslo režimu)
+> Pokračujeme na hře Rabbit Hole (/home/svarcm/AI/RabbitHole). Přečti si `docs/handover.md` a `docs/roadmap.md`.
+> Úkol tohoto vlákna: herní režim **Aréna mutantů** (podle handoveru, včetně společného základu výběru režimů).
+> Postup jako dosud: implementace → testy scénáři + screenshoty → verze → commit + push → ověření deploye → report česky.
