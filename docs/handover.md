@@ -1,4 +1,4 @@
-# Handover – Rabbit Hole (stav k 21. 12. 2026, v0.12.0 – Aréna mutantů hotová)
+# Handover – Rabbit Hole (stav k 21. 12. 2026, v0.12.1 – výběr režimů + Aréna mutantů hotové)
 
 Dárková webová hra pro studentku zootechniky (bakalářka o jatečné výtěžnosti králíků). Three.js + TypeScript + Vite,
 vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnice i gamepad (hraje se i na ASUS ROG Ally).
@@ -30,7 +30,7 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
   `TESTER=1` = verze pro testery (1 období krmení), `BREED=<id> MUTAGEN=<n>` pro `brood`.
 - Smyčky pouštět přes `bash -c "..."` (zsh nerozděluje parametry).
 - Headless běží pomalu (dt je omezeno na 0,05 s) – čekat přes `waitForFunction`/smyčky, ne pevné pauzy.
-- Regresní sada: `full`, `full` s TESTER=1, `finalday`, `elders` (občas flaky – zopakovat), `inv`, `save`, `r6`, `r7`, `r8`, `r8fetch`,
+- Regresní sada: `full`, `full` s TESTER=1, `finalday`, `elders` (občas flaky – zopakovat; totéž `padtest` a `full` při souběhu více testů – pouštět testy po jednom), `inv`, `save`, `r6`, `r7`, `r8`, `r8fetch`,
   `r8scene`, `r9`, `r9reload`, `r10env`, `r10hunt`, `r10mutants`, `r10specials`, `brood` pro všech 9 plemen, `node tools/padtest.mjs <url> <out>`,
   `node tools/padarena.mjs <url> <out>` (aréna jen gamepadem), `MODE=arena arena` a `MODE=arena ARENA_ALL=1 arena` (aréna; `MODE=<režim>` v `shot.mjs` klikne na kartu režimu, `ARENA_ALL` zaškrtne testery).
 - Ladicí přístup v prohlížeči: `window.__game` (instance `Game`).
@@ -73,7 +73,7 @@ v `modes.ts` přepnout `ready: true`, v `Game` větvit podle `this.mode` jako u 
 výběr režimu v úvodním menu (`ui/menu.ts` → `main.ts`), `Game.mode: 'story' | 'arena' | 'free' | 'survival'`, ukládání podle režimu
 (samostatný klíč savu pro každý režim), Výzkum zůstává výchozí a beze změny.
 
-### 1) Aréna mutantů – HOTOVO (v0.12.0)
+### 1) Aréna mutantů – HOTOVO (v0.12.0, v0.12.1 = ikona měsíce v noci + azurový kurzor gamepadu)
 - Výběr plemene mutanta (9 plemen; odemčené = poražené v příběhu – `achievements.extra.breeds`; zvážit odemknout vše pro testery), výběr výbavy/zbraní.
 - Boj hned (noc nebo večer, zahrada jako aréna), stejná AI, speciální útoky a dělení potomstva jako v příběhu (`finale.preview` / `makeEnemy`, `burst`).
 - Měření času a přijatého poškození, tabulka nejlepších časů (localStorage), opakování / jiný mutant / zpět do menu.
@@ -83,10 +83,22 @@ výběr režimu v úvodním menu (`ui/menu.ts` → `main.ts`), `Game.mode: 'stor
 - Bez termínu, bez vedoucího a mutanta; libovolná plemena, víc králíků, množení (vrhy – albín má největší vrhy), krmení, prodej / zpracování.
 - Zahrada, skleník, sad, úly, rybaření, lov, vaření, úspěchy; hlad a zima zapnuté, ale nesmrtící (`vitals.floor`).
 - Čas a počasí běží, den končí spánkem v posteli.
+- Postřehy k implementaci (z Arény):
+  - Vzor napojení: `src/game/arena.ts` – režim má vlastní třídu, `Game` ji vytvoří v konstruktoru podle `mode`, `start()` volá
+    její `begin()` místo tutoriálu, `refreshObjective()`/`frame()` se na ni ptají první, `hideStoryPickups()` uklidí materiál na králíkárnu.
+  - Výkrm je provázaný s příběhem: `Research` (králíkárna, sloty, krmení, deník, telefonáty vedoucího) a `Raising` (`setCycles`, období)
+    řídí `state.phase` (`collect → build → choose → raise → slaughter …`). Pro farmu buď začít rovnou ve fázi `raise` s postavenou
+    králíkárnou a vypnutými hovory/termínem (`finale.begin` se nesmí spustit – `checkPhaseEnd` je v Aréně vypnuté přes `if (!this.arena)`),
+    nebo napsat jednodušší vlastní chov nad `entities/rabbits.ts` + `world/hutch.ts`. Rozhodnout po přečtení `research.ts`/`raising.ts`.
+  - Uložení: `Game.save()/load()` už píše do `saveKey(this.mode)`; nový stav režimu přidat do objektu savu (se zpětnou kompatibilitou).
+  - Kvůli termínu (23. 12.) raději jednodušší, ale dotažená verze – a nechat čas na Přežití a rezervu.
 
 ### 3) Přežití
 - První noc mutant uteče; každou další noc se vrací silnější (případně jiné plemeno), den = příprava (lov, rybaření, vaření, výroba, opravy plotu a králíkárny).
 - Králíci v boxech jsou „životy“; hlad a zima smrtící (`vitals.floor = 0`), vzácná munice (občasné dávky), skóre = přežité noci (žebříček v localStorage).
+
+## Odložené drobnosti
+Uživatel má pár drobných připomínek, které pošle později (zatím nezadané) – až přijdou, zpracovat jako běžný číslovaný seznam.
 
 ## Prompt pro nové vlákno (zkopírovat a upravit číslo režimu)
 > Pokračujeme na hře Rabbit Hole (/home/svarcm/AI/RabbitHole). Přečti si `docs/handover.md` a `docs/roadmap.md`.
