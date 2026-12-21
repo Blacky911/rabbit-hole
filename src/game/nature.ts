@@ -171,7 +171,7 @@ export class Nature {
         radius: 1.8,
         label: () => L('Natrhat seno z balíku', 'Pull hay from the bale'),
         // hay is rabbit feed: only while there is still feeding to do
-        enabled: () => !this.balesTaken.has(i) && g.state.phase === 'raise' && (!!g.farm || (!!g.research.raising && !g.research.raising.finished)),
+        enabled: () => !this.balesTaken.has(i) && g.state.phase === 'raise' && (!!g.farm || !!g.survival || (!!g.research.raising && !g.research.raising.finished)),
         act: () => {
           if (this.give('hay', 6) === 0) return;
           this.balesTaken.add(i);

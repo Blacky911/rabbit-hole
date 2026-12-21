@@ -61,7 +61,7 @@ export function showMainMenu(root: HTMLElement, hasSave: (mode: GameMode) => boo
       cont.style.display = saved ? 'block' : 'none';
       start.classList.toggle('primary', !saved);
       start.style.marginTop = saved ? '8px' : '';
-      start.textContent = mode === 'arena' ? L('⚔️ Do arény', '⚔️ Enter the arena') : mode === 'free' ? (saved ? L('🌻 Nová farma', '🌻 New farm') : L('🌻 Začít farmu', '🌻 Start the farm')) : saved ? t('menu.newGame') : t('menu.start');
+      start.textContent = mode === 'arena' ? L('⚔️ Do arény', '⚔️ Enter the arena') : mode === 'free' ? (saved ? L('🌻 Nová farma', '🌻 New farm') : L('🌻 Začít farmu', '🌻 Start the farm')) : mode === 'survival' ? (saved ? L('🌙 Nová hra (od 1. noci)', '🌙 New game (from night 1)') : L('🌙 Začít přežívat', '🌙 Start surviving')) : saved ? t('menu.newGame') : t('menu.start');
       cont.textContent = t('menu.continue');
       lMode.textContent = L('Herní režim', 'Game mode');
       MODES.forEach((m, i) => {
@@ -79,6 +79,8 @@ export function showMainMenu(root: HTMLElement, hasSave: (mode: GameMode) => boo
           ? L('Verze pro testery – všichni mutanti odemčení', 'Tester version – all mutants unlocked')
           : mode === 'free'
             ? L('Verze pro testery – 20 000 Kč na začátek', 'Tester version – 20,000 CZK to start with')
+            : mode === 'survival'
+              ? L('Verze pro testery – krátké noci (45 s)', 'Tester version – short nights (45 s)')
           : L('Verze pro testery – jen jedno období krmení (rychlý průchod)', 'Tester version – only one feeding period (quick playthrough)');
       bCs.classList.toggle('on', getLang() === 'cs');
       bEn.classList.toggle('on', getLang() === 'en');

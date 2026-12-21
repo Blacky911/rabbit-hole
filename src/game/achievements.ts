@@ -43,6 +43,11 @@ export const ACHIEVEMENTS: AchDef[] = [
   { id: 'farmherd', icon: '🐇', cs: 'Králičí farma', en: 'Rabbit ranch', descCs: 'Měj na farmě najednou 30 králíků (i s mláďaty).', descEn: 'Keep 30 rabbits on the farm at once (kits included).' },
   { id: 'farmmoney', icon: '💰', cs: 'Podnikatelka', en: 'Entrepreneur', descCs: 'Vydělej na farmě 10 000 Kč.', descEn: 'Earn 10,000 CZK on the farm.' },
   { id: 'farmbreeds', icon: '🌈', cs: 'Sbírka plemen', en: 'Breed collector', descCs: 'Chovej na farmě všech 9 plemen (postupně).', descEn: 'Keep all 9 breeds on the farm (over time).' },
+  { id: 'surv1', icon: '🌙', cs: 'Až do rána', en: 'Till morning', descCs: 'V Přežití přežij první noc.', descEn: 'Survive the first night in Survival.' },
+  { id: 'surv5', icon: '🕯️', cs: 'Pět nocí', en: 'Five nights', descCs: 'V Přežití přežij 5 nocí.', descEn: 'Survive 5 nights in Survival.' },
+  { id: 'surv10', icon: '🌕', cs: 'Noční hlídka', en: 'Night watch', descCs: 'V Přežití přežij 10 nocí.', descEn: 'Survive 10 nights in Survival.' },
+  { id: 'survkill', icon: '🪓', cs: 'Lovkyně mutantů', en: 'Mutant slayer', descCs: 'V Přežití zabij mutanta i s potomstvem dřív, než se rozední.', descEn: 'In Survival, kill a mutant and its brood before dawn.' },
+  { id: 'survsafe', icon: '🛡️', cs: 'Ochránkyně', en: 'Guardian', descCs: 'V Přežití vydrž 3 noci za sebou bez ztráty králíka.', descEn: 'In Survival, get through 3 nights in a row without losing a rabbit.' },
   { id: 'grade1', icon: '🎓', cs: 'Výborně!', en: 'Excellent!', descCs: 'Obhaj práci za 1.', descEn: 'Defend the thesis with an A.' },
 ];
 

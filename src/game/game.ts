@@ -34,6 +34,7 @@ import { Wildlife } from './wildlife';
 import { saveKey, type GameMode } from './modes';
 import { Arena } from './arena';
 import { Farm } from './farm';
+import { Survival } from './survival';
 
 export interface Interactable {
   x: number;
@@ -91,6 +92,8 @@ export class Game {
   arena: Arena | null = null;
   /** free-play farm controller (free mode only) */
   farm: Farm | null = null;
+  /** survival controller (survival mode only) */
+  survival: Survival | null = null;
 
   setTester(on: boolean): void {
     this.tester = on;
@@ -155,6 +158,7 @@ export class Game {
     this.hud.onMenu = () => this.toMainMenu();
     if (mode === 'arena') this.arena = new Arena(this);
     if (mode === 'free') this.farm = new Farm(this);
+    if (mode === 'survival') this.survival = new Survival(this);
     events.on('inventoryChanged', () => {
       this.refreshObjective();
       if (this.state.phase === 'collect' && this.tutorial?.finished) this.save();
@@ -215,6 +219,7 @@ export class Game {
       vitals: this.vitals.serialize(),
       wild: this.wildlife.serialize(),
       farm: this.farm?.serialize(),
+      survival: this.survival?.serialize(),
     };
     try {
       localStorage.setItem(saveKey(this.mode), JSON.stringify(d));
@@ -255,6 +260,7 @@ export class Game {
       this.vitals.restore(d.vitals);
       this.wildlife.restore(d.wild);
       if (this.farm && d.farm) this.farm.restore(d.farm);
+      if (this.survival && d.survival) this.survival.restore(d.survival);
       this.roof.syncFinds();
       this.player.pos.set(d.pos[0], 0, d.pos[1]);
       this.lastPos.copy(this.player.pos);
@@ -286,6 +292,9 @@ export class Game {
     } else if (this.farm && !this.loaded) {
       this.tutorial.finished = true;
       this.farm.begin();
+    } else if (this.survival && !this.loaded) {
+      this.tutorial.finished = true;
+      this.survival.begin();
     } else if (this.loaded) {
       this.tutorial.finished = true;
       if (this.state.phase !== 'evening') this.music('garden');
@@ -429,7 +438,7 @@ export class Game {
   private objTimer = 0;
   refreshObjective(): void {
     if (!this.hud) return;
-    const ro = this.arena?.objective() ?? this.farm?.objective() ?? this.finale?.objective() ?? this.research?.objective();
+    const ro = this.arena?.objective() ?? this.farm?.objective() ?? this.survival?.objective() ?? this.finale?.objective() ?? this.research?.objective();
     if (ro) {
       this.hud.setObjective(ro.title, ro.text, ro.list);
       return;
@@ -450,7 +459,7 @@ export class Game {
 
   private markers(): MapMarker[] {
     const m: MapMarker[] = [];
-    m.push(...this.research.markers(), ...this.finale.markers(), ...(this.farm?.markers() ?? []));
+    m.push(...this.research.markers(), ...this.finale.markers(), ...(this.farm?.markers() ?? []), ...(this.survival?.markers() ?? []));
     m.push({ x: this.max.pos.x, z: this.max.pos.z, k: 'max' });
     m.push(...this.wildlife.markers());
     if (this.state.phase !== 'boss') {
@@ -549,6 +558,9 @@ export class Game {
       if (this.hud.window === 'custom') {
         if (this.hud.customClosable) this.hud.closeWindow();
       } else if (this.farm) this.farm.openPanel('book');
+      else if (this.survival) {
+        if (this.survival.state === 'day' && !this.survival.busy) this.survival.openPanel();
+      }
       else this.research.openLogbook();
     }
     if (inp.wasPressed('KeyM', true)) {
@@ -623,7 +635,8 @@ export class Game {
       this.wildlife.update(dt);
       this.arena?.update(dt, uiBlocking);
       this.farm?.update(dt);
-      if (!this.arena && !this.farm) this.checkPhaseEnd();
+      this.survival?.update(dt, uiBlocking);
+      if (!this.arena && !this.farm && !this.survival) this.checkPhaseEnd();
       // footsteps
       const sp = this.player.vel.length();
       if (sp > 1 && !this.player.dead) {

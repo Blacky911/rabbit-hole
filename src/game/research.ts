@@ -162,7 +162,7 @@ export class Research {
 
   /** compost spread on the beds: the picked carrots sprout again (not on the final weighing day) */
   regrowCarrots(): number {
-    if (this.raising ? this.raising.finished : !this.g.farm) return 0;
+    if (this.raising ? this.raising.finished : !this.g.farm && !this.g.survival) return 0;
     let n = 0;
     for (const c of this.carrots)
       if (!c.avail) {

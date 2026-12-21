@@ -26,7 +26,7 @@ export class Colliders {
   }
 
   /** Push a circle at (x,z) with radius r out of all colliders. Returns corrected position. */
-  resolve(x: number, z: number, r: number, skipCircles = false): { x: number; z: number } {
+  resolve(x: number, z: number, r: number, skipCircles = false, limit = true): { x: number; z: number } {
     for (let iter = 0; iter < 3; iter++) {
       for (const c of this.list) {
         if (c.kind === 'circle') {
@@ -62,7 +62,8 @@ export class Colliders {
         }
       }
     }
-    // hard limit: stay inside the fenced garden
+    // hard limit: stay inside the fenced garden (survival mutants come from the forest outside)
+    if (!limit) return { x, z };
     const lim = 44.4;
     x = Math.max(-lim, Math.min(lim, x));
     z = Math.max(-lim, Math.min(lim, z));

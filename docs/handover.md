@@ -1,4 +1,4 @@
-# Handover – Rabbit Hole (stav k 21. 12. 2026, v0.13.0 – Aréna mutantů + Volné hraní hotové)
+# Handover – Rabbit Hole (stav k 21. 12. 2026, v0.14.0 – všechny herní režimy hotové: Aréna, Volné hraní, Přežití)
 
 Dárková webová hra pro studentku zootechniky (bakalářka o jatečné výtěžnosti králíků). Three.js + TypeScript + Vite,
 vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnice i gamepad (hraje se i na ASUS ROG Ally).
@@ -32,7 +32,7 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
 - Headless běží pomalu (dt je omezeno na 0,05 s) – čekat přes `waitForFunction`/smyčky, ne pevné pauzy.
 - Regresní sada: `full`, `full` s TESTER=1, `finalday`, `elders` (občas flaky – zopakovat; totéž `padtest` a `full` při souběhu více testů – pouštět testy po jednom), `inv`, `save`, `r6`, `r7`, `r8`, `r8fetch`,
   `r8scene`, `r9`, `r9reload`, `r10env`, `r10hunt`, `r10mutants`, `r10specials`, `brood` pro všech 9 plemen, `node tools/padtest.mjs <url> <out>`,
-  `node tools/padarena.mjs <url> <out>` (aréna jen gamepadem), `MODE=free farm` (farma: start, krmení, noci, vrh, křížení, odstav, prodej, rozbor, reload), `node tools/padfarm.mjs <url> <out>` (farma gamepadem), `MODE=arena arena` a `MODE=arena ARENA_ALL=1 arena` (aréna; `MODE=<režim>` v `shot.mjs` klikne na kartu režimu, `ARENA_ALL` zaškrtne testery).
+  `node tools/padarena.mjs <url> <out>` (aréna jen gamepadem), `MODE=survival survival` (Přežití: pravidla, krmení, opravy, 3 noci, útěk, zabití, reload, konec hry, smrt hladem), `node tools/padsurv.mjs <url> <out>` (Přežití gamepadem), `SIDE=<0-3> MODE=survival survdbg` (ladění cesty mutanta od plotu), `MODE=free farm` (farma: start, krmení, noci, vrh, křížení, odstav, prodej, rozbor, reload), `node tools/padfarm.mjs <url> <out>` (farma gamepadem), `MODE=arena arena` a `MODE=arena ARENA_ALL=1 arena` (aréna; `MODE=<režim>` v `shot.mjs` klikne na kartu režimu, `ARENA_ALL` zaškrtne testery).
 - Ladicí přístup v prohlížeči: `window.__game` (instance `Game`).
 
 ## Architektura (src/)
@@ -49,6 +49,12 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
   odstav `WEAN` 30 d), okno králíkárny `openPanel('boxes'|'shop'|'book')` (J = kniha chovu), porážkový stůl `process()`, spánek `sleep()`,
   save `d.farm`. Krmení v „dávkách“ (1 kus krmiva × `FEEDS.equiv`), potřeba `need()`. Odhady pro farmu (dospělá hmotnost, vrh, cena) v `FARM`.
   Výzkum na ni reaguje: boxy výzkumu jen s `raising`, `research.spawnSessionFood()` veřejné, `FEED_SPOTS` export, seno z balíků i na farmě.
+- `game/survival.ts` – Přežití: `begin()` (králíkárna postavená, 6 králíků `boxes`, náhodný kód trezoru, `vitals.floor = 0`), stav `day/night/dawn/over`,
+  `startNight()` (ve 20:00 `env.late` nebo z postele; `finale.spawnArenaMutant` za plotem + `finale.spawnExtra` od 4. noci, `boss.roam` = smí být mimo plot),
+  `steer()` = cíl AI každého mutanta přes `Boss.raid` (plot zvenku → průnik `teleport` dovnitř → králíkárna, když je hráčka > 7 m; po zásahu z ≤ 25 m jde po ní;
+  obcházení budov přes rohy `route()`), `onRaid()` hryže plot/králíkárnu (`GNAW`), `eat()` = sežraný králík, `endNight('dawn'|'fled'|'killed')` → `morning()`
+  (hlad králíků, balíček munice, nový králík každé 3 noci, nové místo na plotě `side`), `gameOver()` + žebříček `rh.survival.best`, save `d.survival`.
+  `Colliders.resolve(..., limit=false)` pro mutanty mimo plot.
 - `game/game.ts` – scéna, smyčka `frame()`, interaktivní místa (`interactables`, `nearestInteractable`), ukládání (`save/load`, klíč `rh.save.v1`),
   mapa/markery, `setTimeOfDay` (override pro finále), `nextMorning(session)`.
 - `game/research.ts` + `raising.ts` – příběh: stavba králíkárny, výběr plemene, výkrm po obdobích, deník, spánek. `setCycles()` = počet období.
@@ -74,7 +80,7 @@ Pravidla, která se osvědčila: pózy smí měnit jen transformace, které se k
 UI texty vždy přes `L('cz', 'en')`; každá nová věc v uloženém stavu musí mít zpětnou kompatibilitu se staršími savy.
 
 ## Další práce: herní režimy (každý v samostatném vlákně)
-Zkouškové bylo zrušeno. Pořadí: **Aréna → Volné hraní → Přežití** (Aréna a Volné hraní hotové, zbývá Přežití). Společný základ (hotový od v0.12.0 – pro nový režim stačí
+Zkouškové bylo zrušeno. Pořadí: **Aréna → Volné hraní → Přežití** (všechny tři hotové, v0.14.0). Společný základ (hotový od v0.12.0 – pro nový režim stačí
 v `modes.ts` přepnout `ready: true`, v `Game` větvit podle `this.mode` jako u `arena`):
 výběr režimu v úvodním menu (`ui/menu.ts` → `main.ts`), `Game.mode: 'story' | 'arena' | 'free' | 'survival'`, ukládání podle režimu
 (samostatný klíč savu pro každý režim), Výzkum zůstává výchozí a beze změny.
@@ -103,14 +109,18 @@ Postřehy pro Přežití z farmy: farma ukazuje, jak režim převezme králíká
 výzkumné jsou vypnuté, když `research.raising` chybí) a jak udělat vlastní spánek (`g.nextMorning`, `gear.refillLine`, `nature.newDay`,
 `research.spawnSessionFood`). Pro Přežití jde použít `Farm`-podobné boxy jako „životy“ a `finale.spawnArenaMutant` z Arény na noc.
 
-### 3) Přežití
+### 3) Přežití – HOTOVO (v0.14.0) – podrobnosti v `docs/roadmap.md` a u `game/survival.ts` výše
 - První noc mutant uteče; každou další noc se vrací silnější (případně jiné plemeno), den = příprava (lov, rybaření, vaření, výroba, opravy plotu a králíkárny).
 - Králíci v boxech jsou „životy“; hlad a zima smrtící (`vitals.floor = 0`), vzácná munice (občasné dávky), skóre = přežité noci (žebříček v localStorage).
 
 ## Odložené drobnosti
 Uživatel má pár drobných připomínek, které pošle později (zatím nezadané) – až přijdou, zpracovat jako běžný číslovaný seznam.
 
-## Prompt pro nové vlákno (zkopírovat a upravit číslo režimu)
+## Další práce
+Fáze 5 – rezerva (22.–23. 12.): opravy z hraní, balanc (hlavně Přežití: rychlost hryzání `GNAW`, délka noci, balíčky munice), kontrola ovladače,
+odložené připomínky uživatele.
+
+## Prompt pro nové vlákno
 > Pokračujeme na hře Rabbit Hole (/home/svarcm/AI/RabbitHole). Přečti si `docs/handover.md` a `docs/roadmap.md`.
-> Úkol tohoto vlákna: herní režim **Přežití** (podle handoveru; společný základ režimů už je hotový, vzor: Aréna a farma).
+> Úkol tohoto vlákna: připomínky z hraní (pošlu číslovaný seznam) / rezerva a balanc.
 > Postup jako dosud: implementace → testy scénáři + screenshoty → verze → commit + push → ověření deploye → report česky.

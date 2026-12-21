@@ -500,6 +500,22 @@ export class Finale {
     return this.boss;
   }
 
+  /** Survival: one more enemy of the current fight's breed (adds to the brood bar) */
+  spawnExtra(tier: Tier, at: THREE.Vector3): Boss {
+    const breed = this.fightBreed;
+    const vis = makeRabbit(breed.id, 300 + Math.floor(Math.random() * 1000));
+    vis.setGrowth(1);
+    vis.setMutation(1);
+    vis.root.scale.setScalar(TIER_SCALE[tier] * (breed.id === 'bo' ? 0.9 : 1));
+    vis.root.position.copy(at);
+    this.g.scene.add(vis.root);
+    const e = this.makeEnemy(vis, tier, at);
+    e.look.update(0);
+    this.g.combat.enemies.push(e);
+    this.g.combat.broodMax += e.maxHp;
+    return e;
+  }
+
   /** remove every mutant of the last fight from the world */
   clearFight(): void {
     const c = this.g.combat;
@@ -637,7 +653,7 @@ export class Finale {
     this.g.music('boss');
     this.bossStartAt = performance.now();
     this.g.refreshObjective();
-    this.g.combat.onPlayerDeath = () => (this.g.arena ? this.g.arena.onDeath() : this.onDeath());
+    this.g.combat.onPlayerDeath = () => (this.g.arena ? this.g.arena.onDeath() : this.g.survival ? this.g.survival.onDeath() : this.onDeath());
   }
 
   private onDeath(): void {
@@ -673,6 +689,11 @@ export class Finale {
     if (this.g.arena) {
       this.bossKilledAt = performance.now();
       this.g.arena.victory();
+      return;
+    }
+    if (this.g.survival) {
+      this.bossKilledAt = performance.now();
+      void this.g.survival.endNight('killed');
       return;
     }
     this.bossKilledAt = performance.now();

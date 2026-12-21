@@ -28,7 +28,7 @@ await page.waitForTimeout(1500);
 // D-pad: start → tester box → story card, right onto the Arena
 for (const b of [12, 12, 15]) { await tap(b); console.log("  pad", b, await focus()); }
 let f = await focus();
-if (f.startsWith('story|')) { await tap(15); f = await focus(); }
+f = await seek((f) => f.startsWith('arena|'), [14, 12, 15, 13]);
 ok('pad focus on arena card', f.startsWith('arena|'), f);
 await tap(0);
 f = await seek((f) => f.includes('Do arény'), [13]);

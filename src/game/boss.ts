@@ -71,6 +71,15 @@ export class Boss {
   private baseScale: THREE.Vector3 | null = null;
   private knock = new THREE.Vector3();
   private stuckT = 0;
+  /** Survival: walk to this point (a fence gap, the hutch, the forest) instead of hunting the player */
+  raid: THREE.Vector3 | null = null;
+  /** distance from `raid` that counts as being there */
+  raidReach = 1;
+  /** called every frame while raiding; `there` = at the raid point (gnawing) */
+  onRaid: ((b: Boss, dt: number, there: boolean) => void) | null = null;
+  private gnawT = 0;
+  /** may move outside the fenced garden (survival: it comes from the forest) */
+  roam = false;
 
   constructor(
     readonly vis: RabbitVisual,
@@ -184,7 +193,7 @@ export class Boss {
     const nx = this.pos.x + dir.x * speed * dt;
     const nz = this.pos.z + dir.z * speed * dt;
     const before = this.pos.clone();
-    const r = this.col.resolve(nx, nz, this.radius * 0.8, true);
+    const r = this.col.resolve(nx, nz, this.radius * 0.8, true, !this.roam);
     // keep out of the house (too big for the door)
     const h = this.noGo;
     const m = this.radius * 0.8;
@@ -235,6 +244,10 @@ export class Boss {
         this.face(player, dt, 2);
         break;
       case 'chase': {
+        if (this.raid) {
+          speedAnim = this.raidStep(dt);
+          break;
+        }
         if (!playerAlive) {
           speedAnim = 0;
           break;
@@ -378,6 +391,39 @@ export class Boss {
       const b = this.baseScale;
       this.vis.root.scale.set(b.x * (1 + 0.55 * k), b.y * Math.max(0.2, 1 - 0.72 * k), b.z * (1 + 0.55 * k));
     }
+  }
+
+  /** Survival raid: go to `raid`, then gnaw there (the controller decides what gets damaged) */
+  private raidStep(dt: number): number {
+    const tgt = this.raid!;
+    const to = tgt.clone().sub(this.pos).setY(0);
+    const d = to.length();
+    const there = d <= this.raidReach;
+    let anim = 0;
+    if (!there) {
+      this.face(tgt, dt);
+      let dir = to.divideScalar(Math.max(d, 0.001));
+      if (this.stuckT > 0.6) dir = new THREE.Vector3(-dir.z, 0, dir.x);
+      this.moveTowards(dir, this.speed, dt);
+      anim = Math.min(1, this.speed / 5);
+      this.gnawT = 0.3;
+    } else {
+      this.face(tgt, dt, 3);
+      this.gnawT -= dt;
+      if (this.gnawT <= 0) {
+        this.gnawT = 0.75 + Math.random() * 0.4;
+        this.vis.play('lunge');
+        this.hooks.sfx('mutant_bite', { volume: 0.55, pitch: 0.8 + this.tier * 0.25 });
+      }
+    }
+    this.onRaid?.(this, dt, there);
+    return anim;
+  }
+
+  /** move to a point at once (survival: breaking through the fence) */
+  teleport(x: number, z: number): void {
+    this.pos.set(x, 0, z);
+    this.stuckT = 0;
   }
 
   // ------------------------------------------------------------------ breed-specific special attacks
