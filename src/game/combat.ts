@@ -62,6 +62,8 @@ export class Combat {
   hp = 100;
   /** got hurt during this fight (achievement 'untouchable') */
   tookHit = false;
+  /** damage taken in this fight (arena stats) */
+  dmgTaken = 0;
   maxHp = 100;
   armor = 1;
   crit = 0.05;
@@ -708,8 +710,10 @@ export class Combat {
   hurt(amount: number, from: THREE.Vector3, knock: number): void {
     if (!this.active || this.iframes > 0 || this.dashT > 0 || this.g.player.dead) return;
     const dmg = Math.round(amount * this.armor);
+    const before = this.hp;
     this.hp = Math.max(0, this.hp - dmg);
     if (dmg > 0) this.tookHit = true;
+    this.dmgTaken += before - this.hp;
     this.iframes = 0.6;
     const dir = this.g.player.pos.clone().sub(from).setY(0).normalize();
     this.g.player.forcedVel = dir.multiplyScalar(6 * knock);
@@ -1018,6 +1022,26 @@ export class Combat {
     }
     for (const pk of this.pickups) if (!pk.taken) pk.obj.visible = pk.visible() && !pk.obj.userData.inUse;
     this.gore.update(dt);
+  }
+
+  /** Arena: the chosen weapons, fully loaded; nothing lying around the garden. */
+  armArena(weapons: WeaponId[]): void {
+    for (const p of this.pickups) {
+      p.taken = true;
+      p.obj.visible = false;
+    }
+    this.owned = [...weapons].sort((a, b) => WEAPON_ORDER.indexOf(a) - WEAPON_ORDER.indexOf(b));
+    for (const id of this.owned) if (WEAPONS[id].magazine) this.mag[id] = WEAPONS[id].magazine!;
+    this.reloadT = 0;
+    this.cd = 0;
+    this.swingT = -1;
+    this.g.player.swing = -1;
+    this.slowT = 0;
+    this.dmgTaken = 0;
+    this.tookHit = false;
+    this.equip(this.owned[0] ?? null);
+    this.resetForRetry();
+    this.iframes = 0;
   }
 
   resetForRetry(): void {

@@ -93,7 +93,7 @@ Zrušeno (21. 12.): tvorba postavy, easter egg s autem a lovem lukem. Házení h
 ## Herní režimy (postupně, každý v samostatném vlákně – viz docs/handover.md)
 Zkouškové zrušeno (21. 12.).
 1. **Výzkum (příběh)** – současná hra. ✔
-2. [ ] **Aréna mutantů** – vyber mutanta (odemčené poražením) a výbavu, boj na čas, nejlepší časy.
+2. [x] **Aréna mutantů** (v0.12.0, 21. 12.) – výběr režimu v menu, vlastní save podle režimu; 9 mutantů (Hyla vždy, ostatní po poražení v příběhu, testeři vše), 3 obtížnosti, večer/noc + počasí, až 4 zbraně, výbava do 5 slotů, 0–3 guláše; časomíra (stojí v pauze), přijaté poškození, top 10 časů na mutanta a obtížnost, Znovu / Jiný mutant / Hlavní menu; 3 nové úspěchy.
 3. [ ] **Volné hraní (farma)** – bez termínu a mutanta, chov libovolných plemen, zahrada, lov, rybaření, sbírání úspěchů.
 4. [ ] **Přežití** – mutant uteče první noc a vrací se každou noc silnější; den = příprava, noc = obrana; králíci v boxech = „životy“; hlad a zima smrtící; vzácná munice; skóre = přežité noci.
 

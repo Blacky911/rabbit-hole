@@ -26,10 +26,10 @@ async function boot(): Promise<void> {
     requestAnimationFrame(menuLoop);
   };
   requestAnimationFrame(menuLoop);
-  const { name, cont, tester } = await showMainMenu(uiEl, Game.hasSave());
+  const { name, cont, tester, mode } = await showMainMenu(uiEl, (m) => Game.hasSave(m));
   inMenu = false;
-  if (!cont) Game.clearSave();
-  const game = new Game(gameEl, uiEl, name);
+  if (!cont && mode !== 'arena') Game.clearSave(mode);
+  const game = new Game(gameEl, uiEl, name, mode);
   if (cont) game.load();
   else game.setTester(tester);
   (window as unknown as { __game: Game }).__game = game; // debug / automated tests

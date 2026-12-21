@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { events } from '../core/events';
 import { L, num } from '../core/L';
-import { BREEDS, refWeight, endAge, type BreedId } from '../data/breeds';
+import { BREEDS, refWeight, endAge, type BreedData, type BreedId } from '../data/breeds';
 import { h } from '../ui/dom';
 import type { Line } from '../ui/dialog';
 import type { MapMarker } from '../ui/map';
@@ -16,9 +16,7 @@ import { makeRabbit } from '../entities/rabbits';
 import { Pickup } from '../entities/pickup';
 import type { Game } from './game';
 
-function Game_save_clear(): void {
-  localStorage.removeItem('rh.save.v1');
-}
+import { saveKey } from './modes';
 import type { RabbitSim } from './raising';
 
 export interface SlaughterResult {
@@ -412,10 +410,7 @@ export class Finale {
       this.g.setTimeOfDay('night');
       this.g.player.pos.set(BED.x, 0, BED.z + 0.6);
       this.g.music('tension');
-      if (!this.flashlight) {
-        this.flashlight = new THREE.SpotLight('#fff4d6', 30, 22, 0.55, 0.5, 1.4);
-        this.g.scene.add(this.flashlight, this.flashlight.target);
-      }
+      this.ensureFlashlight();
     }, 1500);
     this.g.sfx('mutant_roar', { volume: 0.6, pitch: 0.8 });
     this.g.shake(0.3);
@@ -464,7 +459,50 @@ export class Finale {
     this.startFight();
   }
 
-  private boost = 0;
+  /** head torch for the night fight */
+  ensureFlashlight(): void {
+    if (this.flashlight) return;
+    this.flashlight = new THREE.SpotLight('#fff4d6', 30, 22, 0.55, 0.5, 1.4);
+    this.g.scene.add(this.flashlight, this.flashlight.target);
+  }
+
+  /** mutagen strength of the current fight (0–1; the arena difficulty sets it) */
+  boost = 0;
+  /** breed fought in the arena (the story fights the researched breed) */
+  arenaBreed: BreedData | null = null;
+  private get fightBreed(): BreedData {
+    return this.arenaBreed ?? this.g.research.raising!.breed;
+  }
+
+  /** Arena: a fully mutated giant of `breed` at `at`, ready to fight (brood bookkeeping reset). */
+  spawnArenaMutant(breed: BreedData, boost: number, at: THREE.Vector3): Boss {
+    this.clearFight();
+    this.arenaBreed = breed;
+    this.boost = boost;
+    const vis = makeRabbit(breed.id, 77);
+    vis.setGrowth(1);
+    vis.setMutation(1);
+    vis.root.scale.setScalar(TIER_SCALE[0] * (breed.id === 'bo' ? 0.85 : breed.id === 'mb' ? 0.92 : 1));
+    vis.root.position.copy(at);
+    this.g.scene.add(vis.root);
+    this.boss = this.makeEnemy(vis, 0, at);
+    this.boss.look.update(0);
+    this.bossKilledAt = 0;
+    this.resetBrood();
+    return this.boss;
+  }
+
+  /** remove every mutant of the last fight from the world */
+  clearFight(): void {
+    const c = this.g.combat;
+    for (const e of c.enemies) e.vis.root.removeFromParent();
+    if (this.boss) this.boss.vis.root.removeFromParent();
+    c.enemies = [];
+    c.pendingHp = 0;
+    this.spawnTimers = [];
+    this.boss = null;
+  }
+
   private hooks(): BossHooks {
     return {
       damagePlayer: (a, from, k) => this.g.combat.hurt(a, from, k),
@@ -482,7 +520,7 @@ export class Finale {
     };
   }
 
-  private makeEnemy(vis: ReturnType<typeof makeRabbit>, tier: Tier, at: THREE.Vector3, breed = this.g.research.raising!.breed): Boss {
+  private makeEnemy(vis: ReturnType<typeof makeRabbit>, tier: Tier, at: THREE.Vector3, breed = this.fightBreed): Boss {
     const e = new Boss(vis, breed, this.boost, this.g.garden.colliders, this.g.garden.houseRegion, this.hooks(), tier);
     e.pos.copy(at);
     e.onDeath = (b) => this.onEnemyDeath(b);
@@ -495,7 +533,7 @@ export class Finale {
     for (const e of c.enemies) if (e !== this.boss) this.g.scene.remove(e.vis.root);
     c.enemies = [this.boss!];
     // exactly the HP the children will have (each is rounded on its own), so the bar ends at 0
-    const breed = this.g.research.raising!.breed;
+    const breed = this.fightBreed;
     const S = breed.boss;
     c.pendingHp = S.mid * Boss.hpFor(breed, this.boost, 1) + S.splitting * S.small * Boss.hpFor(breed, this.boost, 2);
     c.broodMax = this.boss!.maxHp + c.pendingHp;
@@ -517,7 +555,7 @@ export class Finale {
   private burst(parent: Boss): void {
     const c = this.g.combat;
     const tier = (parent.tier + 1) as Tier;
-    const S = this.g.research.raising!.breed.boss;
+    const S = this.fightBreed.boss;
     const n = parent.tier === 0 ? S.mid : S.small;
     const at = parent.pos.clone();
     parent.vis.root.visible = false;
@@ -526,7 +564,7 @@ export class Finale {
     this.g.sfx('splat', { volume: 1, pitch: 0.6 });
     this.g.sfx('bone_crack', { volume: 1 });
     this.g.shake(0.8);
-    const breed = this.g.research.raising!.breed;
+    const breed = this.fightBreed;
     for (let i = 0; i < n; i++) {
       const vis = makeRabbit(breed.id, 100 + Math.floor(Math.random() * 1000));
       vis.setGrowth(1);
@@ -581,7 +619,7 @@ export class Finale {
     events.emit('toast', { text: L(`Z vaků na zádech vylezla ${n} mláďata!`, `${n} kits crawled out of the sacs on its back!`), kind: 'bad' });
   }
 
-  private startFight(): void {
+  startFight(): void {
     this.g.camFocus = null;
     this.g.combat.active = true;
     this.g.combat.tookHit = false;
@@ -591,7 +629,7 @@ export class Finale {
     this.g.music('boss');
     this.bossStartAt = performance.now();
     this.g.refreshObjective();
-    this.g.combat.onPlayerDeath = () => this.onDeath();
+    this.g.combat.onPlayerDeath = () => (this.g.arena ? this.g.arena.onDeath() : this.onDeath());
   }
 
   private onDeath(): void {
@@ -624,6 +662,11 @@ export class Finale {
 
   async victory(): Promise<void> {
     if (this.bossKilledAt) return;
+    if (this.g.arena) {
+      this.bossKilledAt = performance.now();
+      this.g.arena.victory();
+      return;
+    }
     this.bossKilledAt = performance.now();
     this.g.achievements.beatBreed(this.g.research.raising!.breed.id, !this.g.combat.tookHit);
     this.g.combat.active = false;
@@ -656,7 +699,7 @@ export class Finale {
       { who: 'narrator', name: L('O tři týdny později', 'Three weeks later'), text: L('Mendelova univerzita v Brně, zasedací místnost. Komise si listuje deníkem s podivnými skvrnami…', 'Mendel University in Brno, a meeting room. The committee leafs through a logbook with strange stains…') },
     ]);
     this.g.state.phase = 'results';
-    Game_save_clear();
+    localStorage.removeItem(saveKey(this.g.mode));
     this.g.showResults();
   }
 
@@ -741,7 +784,7 @@ export class Finale {
     }
     if (ph === 'boss') {
       for (const e of this.g.combat.alive) m.push({ x: e.pos.x, z: e.pos.z, k: 'enemy', big: e.tier === 0 });
-      if (!this.g.combat.safeOpen) m.push({ x: HOUSE_SPOTS.safe.x, z: HOUSE_SPOTS.safe.z, k: 'goal' });
+      if (!this.g.combat.safeOpen && !this.g.arena) m.push({ x: HOUSE_SPOTS.safe.x, z: HOUSE_SPOTS.safe.z, k: 'goal' });
     }
     return m;
   }

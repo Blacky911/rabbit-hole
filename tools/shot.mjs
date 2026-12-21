@@ -16,6 +16,8 @@ await page.goto(url);
 await page.waitForTimeout(800);
 await page.screenshot({ path: `${out}/00-menu.png` });
 await page.fill('.menu input', 'Testerka');
+if (process.env.MODE) await page.locator(`.menu .mode[data-mode=${process.env.MODE}]`).click();
+if (process.env.ARENA_ALL) await page.locator('.menu .tester input').check();
 await page.locator('.menu .start').last().click();
 await page.waitForTimeout(2500);
 await page.screenshot({ path: `${out}/01-start.png` });

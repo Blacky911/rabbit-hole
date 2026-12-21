@@ -91,9 +91,13 @@ export class PadNav {
       const x = r.left + r.width / 2 - cx;
       const y = r.top + r.height / 2 - cy;
       const along = dir === 'up' ? -y : dir === 'down' ? y : dir === 'left' ? -x : x;
-      const across = dir === 'up' || dir === 'down' ? Math.abs(x) : Math.abs(y);
+      const vert = dir === 'up' || dir === 'down';
+      // sideways offset = the gap between the two boxes (0 when they overlap), so a wide field above a row of
+      // buttons leads to that row and not to a far-away button that happens to share its centre line
+      const gap = vert ? Math.max(0, r.left - cur.right, cur.left - r.right) : Math.max(0, r.top - cur.bottom, cur.top - r.bottom);
+      const across = vert ? Math.abs(x) : Math.abs(y);
       if (along <= 4) continue;
-      const score = along + across * 2.2;
+      const score = along + gap * 2.2 + across * 0.1;
       if (score < bs) {
         bs = score;
         best = e;

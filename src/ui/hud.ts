@@ -161,6 +161,8 @@ export class Hud {
   customClosable = true;
   /** manual save from the pause menu; returns false when saving is not possible now */
   onSave: (() => boolean) | null = null;
+  /** back to the start screen (pause menu) */
+  onMenu: (() => void) | null = null;
   /** the open window is keyboard-driven: keep the mouse captured (no click needed afterwards) */
   keepLock = false;
   refresh(): void {
@@ -263,11 +265,13 @@ export class Hud {
       this.closeWindow();
       this.onResume?.();
     };
-    const sv = h('button', '', L('💾 Uložit hru', '💾 Save game'), btns);
-    sv.onclick = () => {
-      const ok = this.onSave?.() ?? false;
-      this.toast(ok ? L('Hra uložena.', 'Game saved.') : L('Teď uložit nejde (stavba, výběr plemene nebo souboj). Hra se uloží sama hned potom.', 'Cannot save right now (building, breed choice or fight). It autosaves right after.'), ok ? 'good' : 'bad');
-    };
+    if (this.onSave) {
+      const sv = h('button', '', L('💾 Uložit hru', '💾 Save game'), btns);
+      sv.onclick = () => {
+        const ok = this.onSave?.() ?? false;
+        this.toast(ok ? L('Hra uložena.', 'Game saved.') : L('Teď uložit nejde (stavba, výběr plemene nebo souboj). Hra se uloží sama hned potom.', 'Cannot save right now (building, breed choice or fight). It autosaves right after.'), ok ? 'good' : 'bad');
+      };
+    }
     // music / sound effects on-off (remembers the previous level)
     const tog = (kind: 'music' | 'sfx', on: string, off: string) => {
       const b = h('button', '', '', btns);
@@ -286,6 +290,7 @@ export class Hud {
     if (this.onAchievements) h('button', '', L('🏆 Úspěchy', '🏆 Achievements'), btns).onclick = () => this.onAchievements?.();
     tog('music', L('🎵 Hudba: zapnutá', '🎵 Music: on'), L('🎵 Hudba: vypnutá', '🎵 Music: off'));
     tog('sfx', L('🔊 Zvuky: zapnuté', '🔊 Sounds: on'), L('🔇 Zvuky: vypnuté', '🔇 Sounds: off'));
+    if (this.onMenu) h('button', '', L('🏠 Hlavní menu', '🏠 Main menu'), btns).onclick = () => this.onMenu?.();
     for (const k of ['menu.controlsText', 'menu.padText'] as const)
       h('div', 'controls', t(k), this.winEl!).style.cssText = 'margin-top:14px;font-size:12px;color:var(--ink-dim);max-width:340px;line-height:1.5';
     h('div', 'version', __APP_VERSION__, this.winEl!);

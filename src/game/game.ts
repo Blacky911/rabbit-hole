@@ -31,6 +31,8 @@ import { Environment } from './environment';
 import { Vitals } from './vitals';
 import { Achievements } from './achievements';
 import { Wildlife } from './wildlife';
+import { saveKey, type GameMode } from './modes';
+import { Arena } from './arena';
 
 export interface Interactable {
   x: number;
@@ -82,15 +84,17 @@ export class Game {
   private stats = { moved: 0, mapOpened: false, picked: false, invOpened: false };
   private lastPos = new THREE.Vector3();
   paused = false;
-  /** tester build: a single feeding period */
+  /** tester build: a single feeding period (story) / every mutant unlocked (arena) */
   tester = false;
+  /** mutant arena controller (arena mode only) */
+  arena: Arena | null = null;
 
   setTester(on: boolean): void {
     this.tester = on;
     setCycles(on ? 1 : 5);
   }
 
-  constructor(container: HTMLElement, uiRoot: HTMLElement, playerName: string) {
+  constructor(container: HTMLElement, uiRoot: HTMLElement, playerName: string, readonly mode: GameMode = 'story') {
     this.state = newGameState(playerName, 'cs');
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -145,6 +149,8 @@ export class Game {
     this.achievements = new Achievements(this);
     this.wildlife = new Wildlife(this);
     this.player.floorAt = (x, z, y) => this.garden.floorAt(x, z, y);
+    this.hud.onMenu = () => this.toMainMenu();
+    if (mode === 'arena') this.arena = new Arena(this);
     events.on('inventoryChanged', () => {
       this.refreshObjective();
       if (this.state.phase === 'collect' && this.tutorial?.finished) this.save();
@@ -164,21 +170,28 @@ export class Game {
   }
 
   // ------------------------------------------------------------ save / load
-  static readonly SAVE_KEY = 'rh.save.v1';
-
-  static hasSave(): boolean {
-    return !!localStorage.getItem(Game.SAVE_KEY);
+  /** the arena has nothing to resume (every fight starts fresh) */
+  static hasSave(mode: GameMode = 'story'): boolean {
+    return mode !== 'arena' && !!localStorage.getItem(saveKey(mode));
   }
 
-  static clearSave(): void {
-    localStorage.removeItem(Game.SAVE_KEY);
+  static clearSave(mode: GameMode = 'story'): void {
+    localStorage.removeItem(saveKey(mode));
+  }
+
+  /** back to the start screen (the story autosaves first) */
+  toMainMenu(): void {
+    if (this.mode !== 'arena') this.save();
+    location.reload();
   }
 
   save(): boolean {
+    if (this.mode === 'arena') return false;
     const ph = this.state.phase;
     if (ph === 'boss' || ph === 'results' || ph === 'build' || ph === 'choose') return false;
     const d = {
       v: 1,
+      mode: this.mode,
       name: this.state.playerName,
       lang: getLang(),
       phase: ph,
@@ -199,7 +212,7 @@ export class Game {
       wild: this.wildlife.serialize(),
     };
     try {
-      localStorage.setItem(Game.SAVE_KEY, JSON.stringify(d));
+      localStorage.setItem(saveKey(this.mode), JSON.stringify(d));
       return true;
     } catch {
       /* storage full or disabled */
@@ -210,7 +223,7 @@ export class Game {
   private loaded = false;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   load(): boolean {
-    const raw = localStorage.getItem(Game.SAVE_KEY);
+    const raw = localStorage.getItem(saveKey(this.mode));
     if (!raw) return false;
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -261,7 +274,10 @@ export class Game {
       },
       () => this.refreshObjective(),
     );
-    if (this.loaded) {
+    if (this.arena) {
+      this.tutorial.finished = true;
+      this.arena.begin();
+    } else if (this.loaded) {
       this.tutorial.finished = true;
       if (this.state.phase !== 'evening') this.music('garden');
       events.emit('toast', { text: getLang() === 'en' ? 'Game loaded' : 'Hra načtena', kind: 'good' });
@@ -404,7 +420,7 @@ export class Game {
   private objTimer = 0;
   refreshObjective(): void {
     if (!this.hud) return;
-    const ro = this.finale?.objective() ?? this.research?.objective();
+    const ro = this.arena?.objective() ?? this.finale?.objective() ?? this.research?.objective();
     if (ro) {
       this.hud.setObjective(ro.title, ro.text, ro.list);
       return;
@@ -441,6 +457,14 @@ export class Game {
           if (p.count > 0 && inv.count(p.def.item) < HUTCH_RECIPE[p.def.item]) m.push({ x: p.x, z: p.z, k: 'part' });
     }
     return m;
+  }
+
+  /** hide the story's hutch materials (arena) */
+  hideStoryPickups(): void {
+    for (const p of this.pickups) {
+      p.count = 0;
+      this.scene.remove(p.root);
+    }
   }
 
   /** World point under the crosshair (screen centre): enemies, buildings, ground or far away. */
@@ -511,7 +535,7 @@ export class Game {
       this.hud.toggleWindow('inventory');
       if (this.hud.window === 'inventory') this.stats.invOpened = true;
     }
-    if (inp.wasPressed('KeyJ', true) && (this.hud.window === 'none' || this.hud.window === 'custom')) {
+    if (!this.arena && inp.wasPressed('KeyJ', true) && (this.hud.window === 'none' || this.hud.window === 'custom')) {
       if (this.hud.window === 'custom') {
         if (this.hud.customClosable) this.hud.closeWindow();
       } else this.research.openLogbook();
@@ -586,7 +610,8 @@ export class Game {
       this.vitals.update(dt);
       this.achievements.update(dt);
       this.wildlife.update(dt);
-      this.checkPhaseEnd();
+      this.arena?.update(dt, uiBlocking);
+      if (!this.arena) this.checkPhaseEnd();
       // footsteps
       const sp = this.player.vel.length();
       if (sp > 1 && !this.player.dead) {

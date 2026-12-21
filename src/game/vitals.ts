@@ -205,4 +205,9 @@ export class Vitals {
     this.ui.wRow.title = `${L('Tělesné teplo', 'Body warmth')} ${Math.round(this.warm)} % · ${L('pocitově', 'feels like')} ${Math.round(this.feels())} °C · ${L('oblečení', 'clothes')} +${this.insulation() * 3} °C${this.wet > 0.2 ? L(' · mokrá', ' · wet') : ''}`;
     this.ui.fRow.title = `${L('Sytost', 'Satiety')} ${Math.round(this.food)} %`;
   }
+
+  /** hunger / warmth bars (hidden in the arena) */
+  setVisible(v: boolean): void {
+    this.ui.fRow.style.display = this.ui.wRow.style.display = v ? '' : 'none';
+  }
 }

@@ -1,10 +1,14 @@
 import { getLang, setLang, t, type Lang } from '../core/i18n';
 import { events } from '../core/events';
 import { h, TORNADO_SVG } from './dom';
+import { L } from '../core/L';
+import { MODE_KEY, MODES, type GameMode } from '../game/modes';
 
-/** Start screen: player name + language. Resolves when the player starts. */
-export function showMainMenu(root: HTMLElement, hasSave = false): Promise<{ name: string; lang: Lang; cont: boolean; tester: boolean }> {
+/** Start screen: player name + language + game mode. Resolves when the player starts. */
+export function showMainMenu(root: HTMLElement, hasSave: (mode: GameMode) => boolean): Promise<{ name: string; lang: Lang; cont: boolean; tester: boolean; mode: GameMode }> {
   return new Promise((resolve) => {
+    let mode: GameMode = (localStorage.getItem(MODE_KEY) as GameMode) ?? 'story';
+    if (!MODES.some((m) => m.id === mode && m.ready)) mode = 'story';
     const wrap = h('div', 'menu', undefined, root);
     const card = h('div', 'panel menu-card', undefined, wrap);
     const logo = h('div', 'menu-logo', undefined, card);
@@ -19,6 +23,19 @@ export function showMainMenu(root: HTMLElement, hasSave = false): Promise<{ name
     const row = h('div', 'row', undefined, card);
     const bCs = h('button', '', 'Čeština', row);
     const bEn = h('button', '', 'English', row);
+    // game mode
+    const lMode = h('label', '', '', card);
+    const modes = h('div', 'modes', undefined, card);
+    const modeBtns = MODES.map((m) => {
+      const b = h('button', 'mode', undefined, modes);
+      b.dataset.mode = m.id;
+      if (!m.ready) b.disabled = true;
+      b.onclick = () => {
+        mode = m.id;
+        render();
+      };
+      return b;
+    });
     // tester build: only one feeding period (quick playthrough)
     const tRow = h('label', 'tester', undefined, card);
     tRow.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer;font-size:13px';
@@ -29,9 +46,7 @@ export function showMainMenu(root: HTMLElement, hasSave = false): Promise<{ name
     const tTxt = h('span', '', '', tRow);
     const err = h('div', 'err', '', card);
     const cont = h('button', 'primary start', '', card);
-    cont.style.display = hasSave ? 'block' : 'none';
-    const start = h('button', `${hasSave ? '' : 'primary '}start`, '', card);
-    if (hasSave) start.style.marginTop = '8px';
+    const start = h('button', 'start', '', card);
     const controls = h('div', 'controls', '', card);
     const padc = h('div', 'controls', '', card);
     h('div', 'menu-version', __APP_VERSION__, wrap);
@@ -42,11 +57,27 @@ export function showMainMenu(root: HTMLElement, hasSave = false): Promise<{ name
       lName.textContent = t('menu.name');
       input.placeholder = t('menu.namePlaceholder');
       lLang.textContent = t('menu.lang');
-      start.textContent = hasSave ? t('menu.newGame') : t('menu.start');
+      const saved = hasSave(mode);
+      cont.style.display = saved ? 'block' : 'none';
+      start.classList.toggle('primary', !saved);
+      start.style.marginTop = saved ? '8px' : '';
+      start.textContent = mode === 'arena' ? L('⚔️ Do arény', '⚔️ Enter the arena') : saved ? t('menu.newGame') : t('menu.start');
       cont.textContent = t('menu.continue');
+      lMode.textContent = L('Herní režim', 'Game mode');
+      MODES.forEach((m, i) => {
+        const b = modeBtns[i];
+        b.classList.toggle('on', m.id === mode);
+        b.innerHTML = '';
+        h('span', 'mi', m.icon, b);
+        h('b', '', L(m.cs, m.en), b);
+        h('small', '', L(m.descCs, m.descEn), b);
+      });
       controls.textContent = t('menu.controlsText');
       padc.textContent = t('menu.padText');
-      tTxt.textContent = getLang() === 'en' ? 'Tester version – only one feeding period (quick playthrough)' : 'Verze pro testery – jen jedno období krmení (rychlý průchod)';
+      tTxt.textContent =
+        mode === 'arena'
+          ? L('Verze pro testery – všichni mutanti odemčení', 'Tester version – all mutants unlocked')
+          : L('Verze pro testery – jen jedno období krmení (rychlý průchod)', 'Tester version – only one feeding period (quick playthrough)');
       bCs.classList.toggle('on', getLang() === 'cs');
       bEn.classList.toggle('on', getLang() === 'en');
       if (err.textContent) err.textContent = t('menu.nameMissing');
@@ -57,7 +88,8 @@ export function showMainMenu(root: HTMLElement, hasSave = false): Promise<{ name
     cont.onclick = () => {
       off();
       wrap.remove();
-      resolve({ name: input.value.trim() || 'Pajonado', lang: getLang(), cont: true, tester: false });
+      localStorage.setItem(MODE_KEY, mode);
+      resolve({ name: input.value.trim() || 'Pajonado', lang: getLang(), cont: true, tester: false, mode });
     };
     const go = () => {
       let name = input.value.trim();
@@ -69,9 +101,10 @@ export function showMainMenu(root: HTMLElement, hasSave = false): Promise<{ name
       }
       localStorage.setItem('rh.name', name);
       localStorage.setItem('rh.tester', tBox.checked ? '1' : '0');
+      localStorage.setItem(MODE_KEY, mode);
       off();
       wrap.remove();
-      resolve({ name, lang: getLang(), cont: false, tester: tBox.checked });
+      resolve({ name, lang: getLang(), cont: false, tester: tBox.checked, mode });
     };
     start.onclick = go;
     input.addEventListener('keydown', (e) => {

@@ -1,6 +1,6 @@
 // Simulates an Xbox controller via a fake navigator.getGamepads and drives the menu + gameplay.
 import { chromium } from 'playwright-core';
-const out = '.shots/pad';
+const [url = 'http://localhost:5173/', out = '.shots/pad'] = process.argv.slice(2);
 import fs from 'node:fs';
 fs.mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -14,7 +14,7 @@ await page.addInitScript(() => {
 });
 const tap = async (i) => { await page.evaluate((i) => { window.__pad.buttons[i] = { pressed: true, value: 1 }; }, i); await page.waitForTimeout(150); await page.evaluate((i) => { window.__pad.buttons[i] = { pressed: false, value: 0 }; }, i); await page.waitForTimeout(150); };
 const axes = (a) => page.evaluate((a) => { window.__pad.axes = a; }, a);
-await page.goto('http://localhost:5173/');
+await page.goto(url);
 await page.waitForTimeout(1500);
 // D-pad down until focus reaches the start button, then A
 for (let i = 0; i < 4; i++) await tap(13);

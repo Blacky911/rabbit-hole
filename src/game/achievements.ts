@@ -36,6 +36,9 @@ export const ACHIEVEMENTS: AchDef[] = [
   { id: 'victory', icon: '🏆', cs: 'Krotitelka mutantů', en: 'Mutant tamer', descCs: 'Poraz zmutovaného králíka i s potomstvem.', descEn: 'Defeat the mutant rabbit and its brood.' },
   { id: 'nohit', icon: '✨', cs: 'Nedotknutelná', en: 'Untouchable', descCs: 'Poraz mutanta bez jediného zranění.', descEn: 'Defeat the mutant without taking a hit.' },
   { id: 'breeds3', icon: '🧬', cs: 'Genetička', en: 'Geneticist', descCs: 'Poraz mutanty tří různých plemen.', descEn: 'Defeat mutants of three different breeds.' },
+  { id: 'arena', icon: '⚔️', cs: 'Gladiátorka', en: 'Gladiator', descCs: 'Vyhraj souboj v Aréně mutantů.', descEn: 'Win a fight in the Mutant arena.' },
+  { id: 'arenafast', icon: '⏱️', cs: 'Bleskovka', en: 'Lightning fast', descCs: 'V aréně (normální nebo těžká) poraz mutanta do 1:30.', descEn: 'In the arena (normal or hard) kill a mutant within 1:30.' },
+  { id: 'arena9', icon: '👑', cs: 'Šampionka arény', en: 'Arena champion', descCs: 'Poraz v aréně všech 9 plemen mutantů.', descEn: 'Beat all 9 mutant breeds in the arena.' },
   { id: 'grade1', icon: '🎓', cs: 'Výborně!', en: 'Excellent!', descCs: 'Obhaj práci za 1.', descEn: 'Defend the thesis with an A.' },
 ];
 

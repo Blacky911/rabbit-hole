@@ -1,4 +1,4 @@
-# Handover – Rabbit Hole (stav k 21. 12. 2026, v0.11.0, commit 8c6f32d)
+# Handover – Rabbit Hole (stav k 21. 12. 2026, v0.12.0 – Aréna mutantů hotová)
 
 Dárková webová hra pro studentku zootechniky (bakalářka o jatečné výtěžnosti králíků). Three.js + TypeScript + Vite,
 vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnice i gamepad (hraje se i na ASUS ROG Ally).
@@ -31,11 +31,18 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
 - Smyčky pouštět přes `bash -c "..."` (zsh nerozděluje parametry).
 - Headless běží pomalu (dt je omezeno na 0,05 s) – čekat přes `waitForFunction`/smyčky, ne pevné pauzy.
 - Regresní sada: `full`, `full` s TESTER=1, `finalday`, `elders` (občas flaky – zopakovat), `inv`, `save`, `r6`, `r7`, `r8`, `r8fetch`,
-  `r8scene`, `r9`, `r9reload`, `r10env`, `r10hunt`, `r10mutants`, `r10specials`, `brood` pro všech 9 plemen, `node tools/padtest.mjs <url> <out>`.
+  `r8scene`, `r9`, `r9reload`, `r10env`, `r10hunt`, `r10mutants`, `r10specials`, `brood` pro všech 9 plemen, `node tools/padtest.mjs <url> <out>`,
+  `node tools/padarena.mjs <url> <out>` (aréna jen gamepadem), `MODE=arena arena` a `MODE=arena ARENA_ALL=1 arena` (aréna; `MODE=<režim>` v `shot.mjs` klikne na kartu režimu, `ARENA_ALL` zaškrtne testery).
 - Ladicí přístup v prohlížeči: `window.__game` (instance `Game`).
 
 ## Architektura (src/)
-- `main.ts` – úvodní menu (`ui/menu.ts`) → `new Game(...)`, `game.load()` při „Pokračovat“, `game.start()`.
+- `main.ts` – úvodní menu (`ui/menu.ts`, výběr režimu) → `new Game(el, ui, name, mode)`, `game.load()` při „Pokračovat“, `game.start()`.
+- `game/modes.ts` – `GameMode`, karty režimů (`ready` = hratelný), `saveKey(mode)` (příběh dál `rh.save.v1`, ostatní `rh.save.<mode>.v1`),
+  `MODE_KEY` = naposledy zvolený režim. `Game.hasSave(mode)/clearSave(mode)`, `game.mode`, `game.toMainMenu()` (pauza → 🏠 Hlavní menu = reload).
+- `game/arena.ts` – Aréna: `begin()` (skryje sběrné věci a zbraně v zahradě, `phase = 'boss'` → bez hladu/zimy/zvěře), okno nastavení,
+  `startFight()` (výbava → `gear.apply`, munice do `ammoCap`, `combat.armArena`, `finale.spawnArenaMutant`), časomíra v `update`,
+  `victory()/onDeath()` volané z `finale`, žebříček `rh.arena.best` (klíč `plemeno:obtížnost`), nastavení `rh.arena.prefs`.
+  Finále je pro to zobecněné: `fightBreed` (= `arenaBreed` nebo plemeno z výzkumu), `boost`, `clearFight()`, `startFight()` veřejné.
 - `game/game.ts` – scéna, smyčka `frame()`, interaktivní místa (`interactables`, `nearestInteractable`), ukládání (`save/load`, klíč `rh.save.v1`),
   mapa/markery, `setTimeOfDay` (override pro finále), `nextMorning(session)`.
 - `game/research.ts` + `raising.ts` – příběh: stavba králíkárny, výběr plemene, výkrm po obdobích, deník, spánek. `setCycles()` = počet období.
@@ -61,11 +68,12 @@ Pravidla, která se osvědčila: pózy smí měnit jen transformace, které se k
 UI texty vždy přes `L('cz', 'en')`; každá nová věc v uloženém stavu musí mít zpětnou kompatibilitu se staršími savy.
 
 ## Další práce: herní režimy (každý v samostatném vlákně)
-Zkouškové bylo zrušeno. Pořadí: **Aréna → Volné hraní → Přežití.** Společný základ (udělat v prvním vlákně, tedy u Arény):
+Zkouškové bylo zrušeno. Pořadí: **Aréna → Volné hraní → Přežití.** Společný základ (hotový od v0.12.0 – pro nový režim stačí
+v `modes.ts` přepnout `ready: true`, v `Game` větvit podle `this.mode` jako u `arena`):
 výběr režimu v úvodním menu (`ui/menu.ts` → `main.ts`), `Game.mode: 'story' | 'arena' | 'free' | 'survival'`, ukládání podle režimu
 (samostatný klíč savu pro každý režim), Výzkum zůstává výchozí a beze změny.
 
-### 1) Aréna mutantů
+### 1) Aréna mutantů – HOTOVO (v0.12.0)
 - Výběr plemene mutanta (9 plemen; odemčené = poražené v příběhu – `achievements.extra.breeds`; zvážit odemknout vše pro testery), výběr výbavy/zbraní.
 - Boj hned (noc nebo večer, zahrada jako aréna), stejná AI, speciální útoky a dělení potomstva jako v příběhu (`finale.preview` / `makeEnemy`, `burst`).
 - Měření času a přijatého poškození, tabulka nejlepších časů (localStorage), opakování / jiný mutant / zpět do menu.
@@ -82,5 +90,5 @@ výběr režimu v úvodním menu (`ui/menu.ts` → `main.ts`), `Game.mode: 'stor
 
 ## Prompt pro nové vlákno (zkopírovat a upravit číslo režimu)
 > Pokračujeme na hře Rabbit Hole (/home/svarcm/AI/RabbitHole). Přečti si `docs/handover.md` a `docs/roadmap.md`.
-> Úkol tohoto vlákna: herní režim **Aréna mutantů** (podle handoveru, včetně společného základu výběru režimů).
+> Úkol tohoto vlákna: herní režim **Volné hraní** (podle handoveru; společný základ režimů už je hotový).
 > Postup jako dosud: implementace → testy scénáři + screenshoty → verze → commit + push → ověření deploye → report česky.
