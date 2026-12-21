@@ -102,9 +102,13 @@ export default async function (page, out) {
   const bale = await g(() => window.__game.garden.hayBales[0]);
   await at(bale.x + 1.5, bale.z, Math.PI / 2);
   const hay0 = await g(() => window.__game.state.inventory.count('hay'));
-  ok('hay bale prompt', /seno/.test(await near() ?? ''), await near());
-  await actNear();
-  ok('hay from bale', (await g(() => window.__game.state.inventory.count('hay'))) === hay0 + 6);
+  // (since round 9's last fix bales give hay only on feeding days – this test runs before the research)
+  const feeding = await g(() => window.__game.state.phase === 'raise');
+  ok('hay bale prompt only on feeding days', feeding ? /seno/.test(await near() ?? '') : (await near()) === null, String(await near()));
+  if (feeding) {
+    await actNear();
+    ok('hay from bale', (await g(() => window.__game.state.inventory.count('hay'))) === hay0 + 6);
+  }
 
   // ---------------------------------------------------------------- barn: crate where the bale was
   await at(18, -11.5);

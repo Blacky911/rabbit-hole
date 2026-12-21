@@ -9,8 +9,14 @@ export interface Slot {
 
 export class Inventory {
   slots: (Slot | null)[];
+  /** carry limit per item (ammo without a pouch…); null = only the stack sizes limit it */
+  cap: ((id: string) => number) | null = null;
   constructor(size: number) {
     this.slots = new Array(size).fill(null);
+  }
+
+  private capLeft(id: string): number {
+    return this.cap ? Math.max(0, this.cap(id) - this.count(id)) : Infinity;
   }
 
   get size(): number {
@@ -34,12 +40,14 @@ export class Inventory {
       if (!s) r += max;
       else if (s.id === id) r += max - s.count;
     }
-    return r;
+    return Math.min(r, this.capLeft(id));
   }
 
   /** Adds as many as fit; returns the number actually added. */
   add(id: string, count = 1): number {
     const max = ITEMS[id].maxStack;
+    count = Math.min(count, this.capLeft(id));
+    if (count <= 0) return 0;
     let left = count;
     for (const s of this.slots) {
       if (left <= 0) break;

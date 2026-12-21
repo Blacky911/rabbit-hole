@@ -94,6 +94,7 @@ export class Roof {
       if (v < 9) return;
       g.sfx('player_hurt', { volume: 0.6 });
       g.shake(0.35);
+      if (v >= 9) g.achievements.unlock('fall');
       events.emit('toast', { text: L('Au! Ze střechy se radši slézá po žebříku.', 'Ouch! Better use the ladder next time.'), kind: 'bad' });
     };
   }
@@ -141,6 +142,7 @@ export class Roof {
     this.g.combat.hideHeld(true);
     this.sitT = 0;
     this.g.rig.yaw = Math.PI;
+    this.g.achievements.unlock('roof');
     events.emit('toast', { text: L('Odsud je vidět celá zahrada – králíkárna, sad, jezírko… a Max u boudy. Chvilka klidu.', 'You can see the whole garden from here – the hutch, the orchard, the pond… and Max by his doghouse. A moment of peace.'), kind: 'good' });
     this.g.combat.hp = Math.min(this.g.combat.maxHp, this.g.combat.hp + 15);
     this.g.combat.refreshHud();

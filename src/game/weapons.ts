@@ -58,9 +58,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   axe: { id: 'axe', cs: 'Sekera', en: 'Axe', kind: 'melee', damage: 40, range: 1.75, arc: 0.7, cooldown: 0.9, wound: 'gash', knockback: 0.7, sever: 0.2, color: '#8f979c' },
   scythe: { id: 'scythe', cs: 'Kosa', en: 'Scythe', kind: 'melee', damage: 30, range: 2.7, arc: 1.25, cooldown: 1.0, wound: 'longCut', knockback: 0.4, color: '#b9c0c5' },
   bow: { id: 'bow', cs: 'Luk', en: 'Bow', kind: 'gun', damage: 42, range: 32, arc: 0, cooldown: 0.35, wound: 'holeMid', knockback: 0.5, magazine: 1, ammoItem: 'arrow', pellets: 1, spread: 0.012, reload: 0.65, color: '#8a5a35' },
-  pistol: { id: 'pistol', cs: 'Pistole', en: 'Pistol', kind: 'gun', damage: 25, range: 30, arc: 0, cooldown: 0.3, wound: 'holeSmall', knockback: 0.2, magazine: 8, ammoItem: 'ammo9', pellets: 1, spread: 0.03, reload: 1.2, color: '#2e3236' },
+  pistol: { id: 'pistol', cs: 'Pistole Glock 17', en: 'Glock 17 pistol', kind: 'gun', damage: 25, range: 30, arc: 0, cooldown: 0.3, wound: 'holeSmall', knockback: 0.2, magazine: 17, ammoItem: 'ammo9', pellets: 1, spread: 0.03, reload: 1.2, color: '#2e3236' },
   vz58: { id: 'vz58', cs: 'SA vz. 58', en: 'SA vz. 58', kind: 'gun', damage: 35, range: 35, arc: 0, cooldown: 0.105, wound: 'holeMid', knockback: 0.25, magazine: 30, ammoItem: 'ammo762', pellets: 1, spread: 0.045, reload: 2.0, color: '#4a4f3a' },
-  shotgun: { id: 'shotgun', cs: 'Brokovnice', en: 'Shotgun', kind: 'gun', damage: 10, range: 16, arc: 0, cooldown: 0.9, wound: 'holeBig', knockback: 2.2, magazine: 2, ammoItem: 'shells', pellets: 9, spread: 0.16, reload: 1.6, color: '#5a3d27' },
+  shotgun: { id: 'shotgun', cs: 'Brokovnice', en: 'Shotgun', kind: 'gun', damage: 10, range: 16, arc: 0, cooldown: 0.9, wound: 'holeBig', knockback: 2.2, magazine: 8, ammoItem: 'shells', pellets: 9, spread: 0.16, reload: 0.45, color: '#5a3d27' },
 };
 
 export const WEAPON_ORDER: WeaponId[] = ['stick', 'nailbat', 'rake', 'hammer', 'shovel', 'pitchfork', 'knife', 'shears', 'axe', 'scythe', 'bow', 'pistol', 'vz58', 'shotgun'];
@@ -210,14 +210,13 @@ export const WEAPON_SPOTS: { id: WeaponId; x: number; z: number; rot: number; y?
   { id: 'vz58', x: CRATE.x, z: CRATE.z - 0.15, rot: 0, y: 0.1, place: 'crate', hidden: 'crate' },
 ];
 
+// Limited ammo: Glock 2 × 17 (one loaded in the gun, one spare), SA vz. 58 2 × 30 (the same), shotgun 7+1
+// (4 loaded + 4 loose shells). Without an ammo pouch she carries only one spare magazine / 4 shells / 10 arrows.
 export const AMMO_SPOTS: { item: 'ammo9' | 'shells' | 'ammo762' | 'arrow'; count: number; x: number; z: number; y?: number }[] = [
   { item: 'shells', count: 4, x: HOUSE.x - 2.9, z: HOUSE.z + 3.6, y: 0.52 },
-  { item: 'shells', count: 4, x: HOUSE.x - 6.3, z: HOUSE.z - 4.4, y: 1.0 },
-  { item: 'shells', count: 4, x: HOUSE.x + 4.8, z: HOUSE.z + 3.6 },
-  { item: 'shells', count: 6, x: BARN.x + 3.2, z: BARN.z - 0.3 },
-  { item: 'ammo9', count: 16, x: HOUSE_SPOTS.dresser.x + 0.3, z: HOUSE_SPOTS.dresser.z, y: 0.86 }, // on top of the bedroom dresser
-  { item: 'ammo9', count: 8, x: BENCH.x, z: BENCH.z + 1.1, y: BENCH.y }, // on the workbench
+  { item: 'ammo9', count: 17, x: HOUSE_SPOTS.dresser.x + 0.3, z: HOUSE_SPOTS.dresser.z, y: 0.86 }, // spare magazine on top of the bedroom dresser
   { item: 'arrow', count: 10, x: SHED.x - 0.3, z: SHED.z + SHED.d / 2 - 0.3 },
   { item: 'ammo762', count: 30, x: BARN.x - 3.8, z: BARN.z + 2.8 },
-  { item: 'ammo762', count: 30, x: SHED.x + 1.7, z: SHED.z - 1.9 },
 ];
+/** in the gun when it is found */
+export const LOADED: Partial<Record<WeaponId, number>> = { pistol: 17, shotgun: 4, vz58: 30, bow: 1 };

@@ -131,6 +131,9 @@ export class Garden {
     wp.needsUpdate = true;
   }
 
+  /** lawn material (snow cover brightens it) */
+  groundMat!: THREE.MeshStandardMaterial;
+
   isInsideHouse(px: number, pz: number, py = 0): boolean {
     const r = this.houseRegion;
     return py < 2 && px > r.x1 && px < r.x2 && pz > r.z1 && pz < r.z2;
@@ -200,10 +203,8 @@ export class Garden {
     }
     ng.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3));
     ng.computeVertexNormals();
-    const m = new THREE.Mesh(
-      ng,
-      new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }),
-    );
+    this.groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 });
+    const m = new THREE.Mesh(ng, this.groundMat);
     m.receiveShadow = true;
     this.root.add(m);
     void colors;

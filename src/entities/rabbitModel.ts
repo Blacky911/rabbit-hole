@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { rng } from '../world/lowpoly';
 
-export type BreedId = 'nzw' | 'cal' | 'bo' | 'mb' | 'cs' | 'hyla';
+export type BreedId = 'nzw' | 'cal' | 'bo' | 'mb' | 'cs' | 'hyla' | 'bf' | 'vb' | 'ca';
 export type RabbitAction = 'lunge' | 'stomp' | 'roar' | 'hit' | 'die';
 
 export interface RabbitRig {
@@ -46,6 +46,9 @@ export const BREED_LOOK: Record<BreedId, { nameCs: string; nameEn: string; swatc
   mb: { nameCs: 'Moravský modrý', nameEn: 'Moravian Blue', swatch: '#6f7c8f' },
   cs: { nameCs: 'Český strakáč', nameEn: 'Czech Spotted', swatch: '#f5f3ee' },
   hyla: { nameCs: 'Hyla', nameEn: 'Hyla (meat hybrid)', swatch: '#f7f5f0' },
+  bf: { nameCs: 'Burgundský', nameEn: 'Burgundy Fawn', swatch: '#d9924a' },
+  vb: { nameCs: 'Vídeňský modrý', nameEn: 'Vienna Blue', swatch: '#5b687c' },
+  ca: { nameCs: 'Český albín', nameEn: 'Czech Albin', swatch: '#fbfbf8' },
 };
 
 // ------------------------------------------------------------------ breed definitions
@@ -105,6 +108,24 @@ const BREEDS: Record<BreedId, BreedDef> = {
     size: 1.04, len: 0.95, wide: 1.2, tall: 1.06, ear: 0.82, earW: 1.05,
     fur: '#f7f5f0', mark: '#f7f5f0', light: '#f7f5f0', ears: '#f7f5f0', inner: PINK_INNER, nose: PINK_NOSE, eye: ALBINO_EYE,
     pattern: 'plain', tag: true,
+  },
+  // Burgundy Fawn: rusty fawn, cream eye rings / jaw / belly, long sturdy ears, brown eyes
+  bf: {
+    size: 1.12, len: 1.06, wide: 1, tall: 1.02, ear: 1.12, earW: 1.05,
+    fur: '#d38a45', mark: '#c27a38', light: '#f0dcb8', ears: '#c98040', inner: '#e0a890', nose: '#a8705a', eye: '#4a2a16',
+    pattern: 'agouti',
+  },
+  // Vienna Blue: deep dove blue-grey, blue-grey eyes, strong short ears
+  vb: {
+    size: 1.16, len: 1.05, wide: 1.02, tall: 1.02, ear: 0.95, earW: 1.08,
+    fur: '#5b687c', mark: '#5b687c', light: '#66738a', ears: '#56637a', inner: '#9c8a98', nose: '#454a58', eye: '#4f6a86',
+    pattern: 'plain',
+  },
+  // Czech Albin: white with a silver sheen, albino eyes, robust cylinder body
+  ca: {
+    size: 1.1, len: 1.06, wide: 1.06, tall: 1.0, ear: 0.96, earW: 1,
+    fur: '#fbfbf8', mark: '#fbfbf8', light: '#fbfbf8', ears: '#f4f4f0', inner: PINK_INNER, nose: PINK_NOSE, eye: ALBINO_EYE,
+    pattern: 'plain',
   },
 };
 

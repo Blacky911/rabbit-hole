@@ -1,7 +1,6 @@
 # Roadmap – 4. kolo připomínek (od 19. 12. 2026)
 
-Odloženo na později (po 23. 12.): herní režimy (příběh / přežití / volné hraní), tvorba postavy,
-easter egg s autem a lovem lukem, házení hračky Maxovi.
+Zrušeno (21. 12.): tvorba postavy, easter egg s autem a lovem lukem. Házení hračky Maxovi hotovo v 8. kole.
 
 ## Fáze 1 – ovládání a pohyb (20. 12.)
 - [x] Myš se po zavření okna automaticky znovu zachytí; jednoduché akce (zatloukání) ji vůbec neuvolní; hra se nepauzuje při otevřeném okně. *(pozn. 2)*
@@ -71,6 +70,32 @@ easter egg s autem a lovem lukem, házení hračky Maxovi.
 - [x] Podlaha domu je u země – stojí se na ní a upuštěné věci jsou vidět.
 - [x] Rajčata ve skleníku jdou trhat (pro králíky ne) → rajčatová polévka.
 - [x] Pauza: hudba a zvuky jdou vypnout / zapnout (pamatuje si to).
+
+## Kola 8 a 9 (20.–21. 12.) – hotovo
+- [x] 8. kolo: luk a šípy, Max (drbání, kost, aportování), Mendelova univerzita, trezor v ložnici.
+- [x] 9. kolo (v0.10.0): žebřík na střechu, molo + rybaření (6 druhů ryb, haraburdí), lavička, štípání dřeva, kompost → záhony, police jako úložiště, legenda mapy, HP mutanta „x / y“, oprava vítězství nad potomstvem.
+
+## Fáze 6 – 10. kolo (21. 12.) – v0.11.0
+- [x] Čas dne: 6:00–20:00 za 7 minut (i pro testery), slunce putuje od východu na západ, večer šero; po 20:00 se nic neděje, hodiny zmizí.
+- [x] Počasí: slunečno, jasno, polojasno, oblačno, zataženo, déšť, bouřka (blesky, hrom), sněžení (sníh na trávníku); každý den jiné, odpoledne se může změnit.
+- [x] Zima: tělesné teplo podle teploty, deště (mokré oblečení) a oblečení; v domě se ohřeješ; mráz zpomaluje a ubírá životy.
+- [x] Hlad: sytost klesá (rychleji při sprintu a v zimě), jídlo ji doplňuje; najedená a v teple pomalu regeneruje životy.
+- [x] Lednice = úložiště jídla (jako komoda) + svačina 2× denně.
+- [x] Drobná zvěř: zajíc, liška (obchází králíkárnu, Max štěká), bažant (vzlétne – dá se sestřelit), srna (ráno a večer). Plaší se, utíkají, lovit jde čímkoli, zpracovat čepelí.
+- [x] Výroba ze zvěře: kožešinové rukavice, liščí ušanka, liščí šála, srnčí kabát, sumka na náboje, lovecký pás, šípy s pérovou letkou, 5 jídel ze zvěřiny. Nový slot „Opasek“.
+- [x] Munice: Glock 2 × 17, SA vz. 58 2 × 30, brokovnice 7+1; bez sumky jen 1 zásobník / 4 broky / 10 šípů.
+- [x] 3 nová plemena: Burgundský, Vídeňský modrý, Český albín (+ změřené krmivo a konverze pro Moravského modrého a strakáče).
+- [x] Každé plemeno mutuje jinak (svaly, rudé oči, ostny, kostěný pancíř, kamenné pláty, oči ve skvrnách, bodliny, led, vaky s mláďaty), má vlastní útok a jiná HP; potomstvo se dělí podle plemene (ne všichni malí).
+- [x] Lopata: komické zploštění mutanta i zvěře (po chvíli se vrátí).
+- [x] Kompost: 3× denně 4–6 žížal (s hnojem víc).
+- [x] Úspěchy: 22 odznaků, přehled v pauze, oznámení při získání.
+
+## Herní režimy (postupně, každý samostatné kolo)
+1. **Výzkum (příběh)** – současná hra.
+2. **Aréna mutantů** – vyber mutanta (odemčené) a výbavu, boj na čas, nejlepší časy.
+3. **Přežití** – mutant uteče první noc a vrací se každou noc silnější; den = příprava (lov, rybaření, vaření, výroba, opravy), noc = obrana; králíci v boxech jsou „životy“; hlad a zima jsou smrtící; vzácná munice; skóre = přežité noci.
+4. **Volné hraní (farma)** – bez termínu a mutanta, chov libovolných plemen, zahrada, lov, rybaření, sbírání úspěchů.
+5. **Zkouškové** – kvíz s praktickými úkoly (odhad hmotnosti, určení plemene, výpočet jatečné výtěžnosti, správné krmivo), známka.
 
 ## Fáze 5 – rezerva (22.–23. 12.)
 - [ ] Opravy z dalšího hraní, balanc, kontrola ovladače.

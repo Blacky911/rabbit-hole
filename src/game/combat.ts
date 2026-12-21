@@ -5,12 +5,12 @@ import { L } from '../core/L';
 import { h } from '../ui/dom';
 import { HOUSE_SPOTS } from '../world/garden';
 import { itemModel } from '../world/itemModels';
-import { HEALS } from '../data/items';
+import { FOOD, HEALS } from '../data/items';
 import { box, cyl, drawerModel, group } from '../world/lowpoly';
 import type { Boss } from './boss';
 import type { Game } from './game';
 import { Gore } from './gore';
-import { AMMO_SPOTS, CRATE, holdWeapon, swingStyle, WEAPON_ORDER, WEAPON_SPOTS, WEAPONS, weaponModel, weaponName, type WeaponId } from './weapons';
+import { AMMO_SPOTS, CRATE, LOADED, holdWeapon, swingStyle, WEAPON_ORDER, WEAPON_SPOTS, WEAPONS, weaponModel, weaponName, type WeaponId } from './weapons';
 
 /** how far the nightstand drawer slides out */
 const DRAWER_PULL = 0.3;
@@ -60,6 +60,8 @@ export class Combat {
   current: WeaponId | null = null;
   mag: Record<string, number> = { pistol: 0, shotgun: 0, vz58: 0, bow: 0 };
   hp = 100;
+  /** got hurt during this fight (achievement 'untouchable') */
+  tookHit = false;
   maxHp = 100;
   armor = 1;
   crit = 0.05;
@@ -83,7 +85,9 @@ export class Combat {
   private dashCd = 0;
   private iframes = 0;
   private pickups: WorldPickup[] = [];
-  private effects: { obj: THREE.Object3D; t: number; life: number; kind: 'flash' | 'tracer' | 'ring' | 'tele' | 'arrow' }[] = [];
+  private effects: { obj: THREE.Object3D; t: number; life: number; kind: 'flash' | 'tracer' | 'ring' | 'tele' | 'arrow' | 'fx'; tick?: (k: number, dt: number) => void }[] = [];
+  /** frozen by the Vienna Blue's breath: she moves slower */
+  slowT = 0;
   private ui: { root: HTMLDivElement; hp: HTMLDivElement; hpTxt: HTMLSpanElement; perks: HTMLDivElement; boss: HTMLDivElement; bossFill: HTMLDivElement; bossNm: HTMLDivElement; bossTr: HTMLDivElement; wbar: HTMLDivElement; vign: HTMLDivElement; splats: HTMLDivElement };
   private ray = new THREE.Raycaster();
   onPlayerDeath: (() => void) | null = null;
@@ -130,7 +134,7 @@ export class Combat {
       safeOpen: this.safeOpen,
       drawerOpen: this.drawerOpen,
       crateOpen: this.crateOpen,
-      v: 2,
+      v: 3,
       code: this.safeCode,
       armor: this.armor,
       crit: this.crit,
@@ -141,7 +145,12 @@ export class Combat {
     this.owned = d.owned;
     this.mag = { ...this.mag, ...d.mag };
     // saves before v0.10 had a (removed) chainsaw spot at index 13
-    const taken = !d.v && d.taken.length === WEAPON_SPOTS.length + 1 + AMMO_SPOTS.length ? d.taken.filter((_, i) => i !== 13) : d.taken;
+    let taken = !d.v && d.taken.length === WEAPON_SPOTS.length + 1 + 9 ? d.taken.filter((_, i) => i !== 13) : d.taken;
+    // saves before v0.11 had 9 ammo spots (now 4 – limited ammo): keep the ones that still exist
+    if ((d.v ?? 0) < 3) {
+      const W = WEAPON_SPOTS.length;
+      taken = [...taken.slice(0, W), ...[0, 4, 6, 7].map((k) => !!taken[W + k])];
+    }
     this.owned = this.owned.filter((id) => id in WEAPONS);
     taken.forEach((t, i) => {
       if (t && this.pickups[i]) {
@@ -238,20 +247,27 @@ export class Combat {
       this.g.scene.add(o);
       const p: WorldPickup = { obj: o, x: a.x, z: a.z, taken: false, visible: () => true };
       this.pickups.push(p);
+      let left = a.count;
       this.g.interactables.push({
         x: a.x,
         z: a.z,
         radius: 1.3,
-        label: () => `${L('Sebrat', 'Take')}: ${a.item === 'shells' ? L('Broky', 'Shells') : a.item === 'ammo762' ? L('Náboje 7,62 mm', '7.62 mm rounds') : a.item === 'arrow' ? L('Toulec se šípy', 'Quiver of arrows') : L('Náboje 9 mm', '9 mm rounds')} ×${a.count}`,
+        label: () => `${L('Sebrat', 'Take')}: ${a.item === 'shells' ? L('Broky', 'Shells') : a.item === 'ammo762' ? L('Zásobník 7,62 mm', '7.62 mm magazine') : a.item === 'arrow' ? L('Toulec se šípy', 'Quiver of arrows') : L('Zásobník 9 mm', '9 mm magazine')} ×${left}`,
         enabled: () => !p.taken,
         act: () => {
-          if (this.g.state.inventory.add(a.item, a.count) > 0) {
+          const n = this.g.state.inventory.add(a.item, left);
+          if (n <= 0) {
+            events.emit('toast', { text: this.g.gear.ammoFullMsg(a.item), kind: 'bad' });
+            return;
+          }
+          left -= n;
+          this.g.sfx('pickup');
+          events.emit('toast', { text: `+${n}× ${a.item === 'shells' ? L('broky', 'shells') : a.item === 'arrow' ? L('šípy', 'arrows') : L('náboje', 'rounds')}${left > 0 ? ` · ${this.g.gear.ammoFullMsg(a.item)}` : ''}`, kind: left > 0 ? 'info' : 'good' });
+          if (left <= 0) {
             p.taken = true;
             p.obj.visible = false;
-            this.g.sfx('pickup');
-            events.emit('toast', { text: `+${a.count}× ${a.item === 'shells' ? L('broky', 'shells') : a.item === 'arrow' ? L('šípy', 'arrows') : L('náboje', 'rounds')}`, kind: 'good' });
-            this.refreshHud();
           }
+          this.refreshHud();
         },
       });
     }
@@ -404,7 +420,6 @@ export class Combat {
         this.g.sfx('safe_open');
         this.g.hud.closeWindow();
         events.emit('toast', { text: L('Trezor otevřen! Uvnitř je brokovnice.', 'Safe open! There is a shotgun inside.'), kind: 'good' });
-        this.g.gear.giveOrDrop('shells', 2);
         return;
       }
       this.g.sfx('keypad_wrong');
@@ -420,10 +435,7 @@ export class Combat {
   give(id: WeaponId): void {
     if (!this.owned.includes(id)) this.owned.push(id);
     this.owned.sort((a, b) => WEAPON_ORDER.indexOf(a) - WEAPON_ORDER.indexOf(b));
-    if (id === 'pistol') this.mag.pistol = 8;
-    if (id === 'shotgun') this.mag.shotgun = 2;
-    if (id === 'vz58') this.mag.vz58 = 30;
-    if (id === 'bow') this.mag.bow = 1;
+    if (LOADED[id] !== undefined) this.mag[id] = LOADED[id]!;
     this.g.sfx('pickup');
     events.emit('toast', { text: `${L('Zbraň', 'Weapon')}: ${weaponName(id)}`, kind: 'good' });
     this.equip(id);
@@ -462,7 +474,7 @@ export class Combat {
     if (def.kind !== 'gun' || this.reloadT > 0) return;
     const need = def.magazine! - this.mag[id];
     if (need <= 0 || this.ammoOf(id) <= 0) return;
-    this.reloadT = def.reload!;
+    this.reloadT = id === 'shotgun' ? def.reload! * Math.min(need, this.ammoOf(id)) + 0.3 : def.reload!;
     this.g.sfx(id === 'bow' ? 'bow_draw' : 'reload');
   }
 
@@ -557,8 +569,9 @@ export class Combat {
       this.effects.push({ obj: fg, t: 0, life: 0.06, kind: 'flash' });
     }
     for (const e of this.alive) e.vis.root.updateMatrixWorld(true);
-    const hitMeshes = this.enemyMeshes();
+    const hitMeshes = [...this.enemyMeshes(), ...this.g.wildlife.meshes()];
     let anyHit = false;
+    if (!bow) this.g.wildlife.noise(this.g.player.pos, 32);
     const up = new THREE.Vector3(0, 1, 0);
     const side = new THREE.Vector3().crossVectors(aimDir, up).normalize();
     for (let i = 0; i < def.pellets!; i++) {
@@ -583,6 +596,11 @@ export class Combat {
           stuckIn = hit.object;
           anyHit = true;
           if (id === 'shotgun' && hit.distance < 3 && i === 0) this.screenSplat(6);
+        } else if (this.g.wildlife.ownerOf(hit.object)) {
+          const falloff = id === 'shotgun' ? Math.max(0.35, 1 - hit.distance / def.range) : 1;
+          this.g.wildlife.hit(this.g.wildlife.ownerOf(hit.object)!, def.damage * falloff, hit.point, dir, id);
+          stuckIn = hit.object;
+          anyHit = true;
         } else this.gore.spray(hit.point, dir.clone().negate(), 0, 0); // wall hit: no blood
       }
       if (bow) {
@@ -626,6 +644,10 @@ export class Combat {
       })
       .filter((x) => x.dist <= def.range && x.ang <= def.arc + 0.25)
       .sort((a, c) => a.dist - c.dist);
+    if (!inArc.length && this.g.wildlife.melee(def.range, def.arc, def.damage * this.meleeMul, id)) {
+      this.g.sfx(def.wound === 'bruise' || def.wound.startsWith('dent') ? 'hit_blunt' : 'hit_cut');
+      return;
+    }
     for (const { b, to } of sweep ? inArc : inArc.slice(0, 1)) {
       b.vis.root.updateMatrixWorld(true);
       const from = this.chest();
@@ -652,6 +674,11 @@ export class Combat {
     const crit = Math.random() < this.crit;
     const dmg = b.takeHit(base * (crit ? 2 : 1), this.g.player.pos, def.knockback);
     if (dmg <= 0) return;
+    if (id === 'shovel') {
+      b.squash();
+      this.g.sfx('squash');
+      this.g.achievements.unlock('squash');
+    }
     const s = b.radius / 0.9;
     if (decal && b.alive) {
       this.gore.wound(obj, point, n, def.wound, along, s * (id === 'shotgun' ? 0.8 : 1));
@@ -682,6 +709,7 @@ export class Combat {
     if (!this.active || this.iframes > 0 || this.dashT > 0 || this.g.player.dead) return;
     const dmg = Math.round(amount * this.armor);
     this.hp = Math.max(0, this.hp - dmg);
+    if (dmg > 0) this.tookHit = true;
     this.iframes = 0.6;
     const dir = this.g.player.pos.clone().sub(from).setY(0).normalize();
     this.g.player.forcedVel = dir.multiplyScalar(6 * knock);
@@ -703,7 +731,7 @@ export class Combat {
   /** Use a healing item: `id` given = that one; otherwise the smallest that fills the gap (else the biggest). */
   heal(id?: string): void {
     const inv = this.g.state.inventory;
-    if (this.hp >= this.maxHp) {
+    if (this.hp >= this.maxHp && !(id && FOOD[id] && this.g.vitals.food < 96)) {
       events.emit('toast', { text: L('Jsi v plné síle – schovej si to na horší časy.', 'You are at full health – save it for harder times.'), kind: 'info' });
       return;
     }
@@ -721,6 +749,7 @@ export class Combat {
     }
     if (!HEALS[use] || !inv.remove(use, 1)) return;
     this.hp = Math.min(this.maxHp, this.hp + HEALS[use]);
+    if (FOOD[use]) this.g.vitals.food = Math.min(100, this.g.vitals.food + FOOD[use]);
     this.g.sfx('heal');
     this.refreshHud();
   }
@@ -753,6 +782,72 @@ export class Combat {
     m.position.set((from.x + to.x) / 2, 0.06, (from.z + to.z) / 2);
     this.g.scene.add(m);
     this.effects.push({ obj: m, t: 0, life: t, kind: 'tele' });
+  }
+
+  /** generic short-lived effect: added to the scene, `tick(k 0..1)` every frame, removed after `life` s */
+  fx(obj: THREE.Object3D, life: number, tick?: (k: number, dt: number) => void): void {
+    this.g.scene.add(obj);
+    this.effects.push({ obj, t: 0, life, kind: 'fx', tick });
+  }
+
+  /** red pulsing warning disc on the ground */
+  marker(x: number, z: number, r: number, t: number): void {
+    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 28), new THREE.MeshBasicMaterial({ color: '#ff2a2a', transparent: true, opacity: 0.3, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.07, z);
+    this.fx(m, t, (k) => ((m.material as THREE.MeshBasicMaterial).opacity = 0.18 + 0.25 * Math.abs(Math.sin(k * 20))));
+  }
+
+  beam(from: THREE.Vector3, to: THREE.Vector3): void {
+    const len = from.distanceTo(to);
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, len, 8), new THREE.MeshBasicMaterial({ color: '#ff3030', transparent: true, opacity: 0.9 }));
+    b.position.copy(from).add(to).multiplyScalar(0.5);
+    b.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+    const glow = new THREE.PointLight('#ff2020', 8, 8);
+    glow.position.copy(from);
+    const g = group(b, glow);
+    g.children[1].position.set(0, 0, 0);
+    this.fx(g, 0.3, (k) => {
+      (b.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - k);
+      b.scale.set(1 + k * 2, 1, 1 + k * 2);
+    });
+  }
+
+  lob(from: THREE.Vector3, to: THREE.Vector3, t: number, dmg: number, r: number): void {
+    this.marker(to.x, to.z, r, t);
+    const clod = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), new THREE.MeshStandardMaterial({ color: '#5a4026', roughness: 1, flatShading: true }));
+    clod.castShadow = true;
+    let done = false;
+    this.fx(clod, t, (k) => {
+      clod.position.lerpVectors(from, to, k);
+      clod.position.y += Math.sin(k * Math.PI) * 4;
+      clod.rotation.x += 0.2;
+      if (k >= 1 && !done) {
+        done = true;
+        this.g.sfx('hit_blunt', { pitch: 0.6 });
+        this.gore.spray(to.clone().setY(0.1), new THREE.Vector3(0, 1, 0), 0, 0);
+        this.shockwave(to.x, to.z, r);
+        if (Math.hypot(this.g.player.pos.x - to.x, this.g.player.pos.z - to.z) < r) this.hurt(dmg, to, 1);
+      }
+    });
+  }
+
+  breath(from: THREE.Vector3, dir: THREE.Vector3): void {
+    const p = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 0), new THREE.MeshBasicMaterial({ color: '#d8f2ff', transparent: true, opacity: 0.6, depthWrite: false }));
+    p.position.copy(from);
+    const v = dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 0.7).multiplyScalar(7 + Math.random() * 3);
+    v.y = (Math.random() - 0.3) * 1.5;
+    this.fx(p, 0.8, (k, dt) => {
+      p.position.addScaledVector(v, dt);
+      p.scale.setScalar(1 + k * 4);
+      (p.material as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - k);
+    });
+  }
+
+  /** frozen: slower for a while, colder */
+  chill(sec: number): void {
+    this.slowT = Math.max(this.slowT, sec);
+    this.g.vitals.warm = Math.max(0, this.g.vitals.warm - 0.6);
   }
 
   /** hide the weapon in her hand while she uses a tool (fishing rod, splitting axe…) */
@@ -821,6 +916,7 @@ export class Combat {
     const inp = this.g.input;
     this.cd -= dt;
     this.iframes -= dt;
+    this.slowT = Math.max(0, this.slowT - dt);
     this.dashCd -= dt;
     const p = this.g.player;
     // weapon switching
@@ -910,6 +1006,8 @@ export class Combat {
             if (u.stuckIn && u.stuckIn.parent) u.stuckIn.attach(e.obj);
           }
         }
+      } else if (e.kind === 'fx') {
+        e.tick?.(Math.min(1, k), dt);
       } else if (e.kind === 'tele') {
         ((e.obj as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.2 + 0.3 * Math.abs(Math.sin(e.t * 18));
       }

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { events } from '../core/events';
 import { L } from '../core/L';
 import { t } from '../core/i18n';
-import { HEALS, ITEMS } from '../data/items';
+import { FOOD, HEALS, ITEMS } from '../data/items';
 import { Inventory } from '../core/state';
 import { h } from '../ui/dom';
 import { iconEl } from '../ui/icons';
@@ -13,8 +13,8 @@ import { itemModel } from '../world/itemModels';
 import type { Game } from './game';
 import { FEEDS } from './raising';
 
-export type EquipSlot = 'head' | 'body' | 'hands' | 'back' | 'charm';
-export const SLOTS: EquipSlot[] = ['head', 'body', 'hands', 'back', 'charm'];
+export type EquipSlot = 'head' | 'body' | 'hands' | 'back' | 'charm' | 'belt';
+export const SLOTS: EquipSlot[] = ['head', 'body', 'hands', 'back', 'charm', 'belt'];
 
 interface GearDef {
   slot: EquipSlot;
@@ -22,18 +22,26 @@ interface GearDef {
   melee?: number; // melee damage multiplier
   crit?: number; // crit chance
   slots?: number; // extra inventory slots
+  warm?: number; // warmth (each point = +3 °C felt)
+  ammo?: number; // carried ammo multiplier (magazines)
 }
 
 /** Wearable items and what they do. */
 export const GEAR: Record<string, GearDef> = {
   pot: { slot: 'head', armor: 0.88 },
-  cap: { slot: 'head', armor: 0.82 },
+  cap: { slot: 'head', armor: 0.82, warm: 1 },
+  furhat: { slot: 'head', armor: 0.85, warm: 3 },
   wreath: { slot: 'head', crit: 0.1 },
-  vest: { slot: 'body', armor: 0.72 },
-  gloves: { slot: 'hands', melee: 1.25 },
+  vest: { slot: 'body', armor: 0.72, warm: 1 },
+  hidecoat: { slot: 'body', armor: 0.62, warm: 4 },
+  gloves: { slot: 'hands', melee: 1.25, warm: 1 },
+  furgloves: { slot: 'hands', melee: 1.2, warm: 2 },
   sack: { slot: 'back', slots: 4 },
   bag: { slot: 'back', slots: 8 },
   luckypaw: { slot: 'charm', crit: 0.15 },
+  foxscarf: { slot: 'charm', crit: 0.05, warm: 2 },
+  pouch: { slot: 'belt', ammo: 2 },
+  bandolier: { slot: 'belt', ammo: 3 },
 };
 
 const SLOT_NAME: Record<EquipSlot, [string, string]> = {
@@ -42,9 +50,10 @@ const SLOT_NAME: Record<EquipSlot, [string, string]> = {
   hands: ['Ruce', 'Hands'],
   back: ['Záda', 'Back'],
   charm: ['Talisman', 'Charm'],
+  belt: ['Opasek', 'Belt'],
 };
 
-const SLOT_GLYPH: Record<EquipSlot, string> = { head: '⛑️', body: '👕', hands: '🧤', back: '🎒', charm: '🍀' };
+const SLOT_GLYPH: Record<EquipSlot, string> = { head: '⛑️', body: '👕', hands: '🧤', back: '🎒', charm: '🍀', belt: '🎯' };
 
 /** slot box positions inside the 330×380 doll panel (next to the matching body part) */
 const DOLL_POS: Record<EquipSlot, { x: number; y: number }> = {
@@ -53,12 +62,13 @@ const DOLL_POS: Record<EquipSlot, { x: number; y: number }> = {
   body: { x: 8, y: 130 },
   back: { x: 250, y: 130 },
   hands: { x: 8, y: 250 },
+  belt: { x: 250, y: 250 },
 };
 
 /** simple drawn silhouette (Pajonado: long hair, T-shirt, jeans, boots) + leader lines to the slots */
 const DOLL_SVG = `<svg viewBox="0 0 330 380" width="330" height="380" aria-hidden="true">
   <g stroke="rgba(255,207,74,.45)" stroke-width="1.5" stroke-dasharray="4 3" fill="none">
-    <path d="M78 46 H140"/><path d="M252 46 H190 L172 92"/><path d="M78 162 H140"/><path d="M252 162 H196"/><path d="M78 282 H104 L112 236"/>
+    <path d="M78 46 H140"/><path d="M252 46 H190 L172 92"/><path d="M78 162 H140"/><path d="M252 162 H196"/><path d="M78 282 H104 L112 236"/><path d="M252 282 H214 L196 200"/>
   </g>
   <g fill="#3c4556" stroke="#5c6880" stroke-width="2" stroke-linejoin="round">
     <path d="M140 60 C132 30 150 16 165 16 C180 16 198 30 190 60 C196 92 200 126 196 150 L134 150 C130 126 134 92 140 60 Z" fill="#2a1d16" stroke="#4a3426"/>
@@ -100,7 +110,7 @@ const GROUP_NAME: Record<RecipeGroup, [string, string]> = {
   gear: ['Vybavení na sebe', 'Wearables'],
   heal: ['Léčení', 'Healing'],
   tools: ['Nástroje a zbraně', 'Tools & weapons'],
-  food: ['Jídlo (doplní životy)', 'Food (restores HP)'],
+  food: ['Jídlo (životy + sytost)', 'Food (HP + satiety)'],
 };
 
 /** Everything is available as soon as the research starts – only the materials decide. */
@@ -115,6 +125,14 @@ export const RECIPES: Recipe[] = [
   { id: 'cap', station: 'bench', group: 'gear', gives: 'cap', once: true, cs: 'Kožená čepice', en: 'Leather cap', descCs: 'Na hlavu: o 18 % menší zranění (lepší než hrnec).', descEn: 'Head: 18% less damage (better than the pot).', need: { skin: 1, cloth: 1 } },
   { id: 'luckypaw', station: 'bench', group: 'gear', gives: 'luckypaw', once: true, cs: 'Tlapka pro štěstí', en: 'Lucky paw', descCs: 'Talisman: +15 % šance na kritický zásah (×2).', descEn: 'Charm: +15% critical hit chance (×2).', need: { paw: 2 } },
   { id: 'wreath', station: 'bench', group: 'gear', gives: 'wreath', once: true, cs: 'Květinový věneček', en: 'Flower wreath', descCs: 'Na hlavu: +10 % šance na kritický zásah. Uvitý z květin ze zahrady.', descEn: 'Head: +10% critical hit chance. Woven from the garden flowers.', need: { herbs: 4 } },
+  // ---- workbench: warm clothes & hunting gear from the game animals
+  { id: 'furgloves', station: 'bench', group: 'gear', gives: 'furgloves', once: true, cs: 'Kožešinové rukavice', en: 'Fur gloves', descCs: 'Na ruce: teplo +2, údery zblízka +20 %. Ze zaječích kožešin.', descEn: 'Hands: warmth +2, melee +20%. From hare furs.', need: { harefur: 2, cloth: 1 } },
+  { id: 'furhat', station: 'bench', group: 'gear', gives: 'furhat', once: true, cs: 'Liščí ušanka', en: 'Fox fur hat', descCs: 'Na hlavu: teplo +3, o 15 % menší zranění.', descEn: 'Head: warmth +3, 15% less damage.', need: { foxfur: 1, harefur: 1 } },
+  { id: 'foxscarf', station: 'bench', group: 'gear', gives: 'foxscarf', once: true, cs: 'Liščí šála', en: 'Fox scarf', descCs: 'Talisman: teplo +2, +5 % kritický zásah.', descEn: 'Charm: warmth +2, +5% critical hits.', need: { foxfur: 1, cloth: 1 } },
+  { id: 'hidecoat', station: 'bench', group: 'gear', gives: 'hidecoat', once: true, cs: 'Srnčí kabát', en: 'Deerskin coat', descCs: 'Na tělo: teplo +4, o 38 % menší zranění, déšť tolik nepromočí.', descEn: 'Body: warmth +4, 38% less damage, rain soaks you less.', need: { deerhide: 2, rope: 1 } },
+  { id: 'pouch', station: 'bench', group: 'gear', gives: 'pouch', once: true, cs: 'Sumka na náboje', en: 'Ammo pouch', descCs: 'Na opasek: uneseš 2 zásobníky navíc (34× 9 mm, 60× 7,62), 8 broků, 20 šípů. Bez ní jen 1 zásobník / 4 broky / 10 šípů.', descEn: 'Belt: carry 2 spare magazines (34× 9 mm, 60× 7.62), 8 shells, 20 arrows. Without it only 1 magazine / 4 shells / 10 arrows.', need: { harefur: 1, rope: 1 } },
+  { id: 'pouchskin', station: 'bench', group: 'gear', gives: 'pouch', once: true, cs: 'Sumka na náboje (z králičí kůže)', en: 'Ammo pouch (rabbit skin)', descCs: 'Stejná sumka, jen z kůže z porážky.', descEn: 'The same pouch, made from a slaughter skin.', need: { skin: 1, rope: 1 } },
+  { id: 'bandolier', station: 'bench', group: 'gear', gives: 'bandolier', once: true, cs: 'Lovecký pás s nábojovnicí', en: 'Hunting bandolier', descCs: 'Na opasek: 3 zásobníky, 12 broků, 30 šípů.', descEn: 'Belt: 3 magazines, 12 shells, 30 arrows.', need: { deerhide: 1, rope: 1, scrap: 1 } },
   // ---- workbench: healing
   { id: 'bandage', station: 'bench', group: 'heal', gives: 'bandage', cs: 'Obvaz', en: 'Bandage', descCs: 'Doplní 25 životů (klávesa H / Y).', descEn: 'Restores 25 HP (key H / Y).', need: { cloth: 1 } },
   { id: 'herbbandage', station: 'bench', group: 'heal', gives: 'bandage', count: 2, cs: 'Bylinné obvazy (2×)', en: 'Herbal bandages (2×)', descCs: 'Hadr napuštěný heřmánkem vydá na dva obvazy.', descEn: 'A rag soaked in chamomile makes two bandages.', need: { cloth: 1, herbs: 1 } },
@@ -125,6 +143,7 @@ export const RECIPES: Recipe[] = [
   { id: 'nailbat', station: 'bench', group: 'tools', once: true, cs: 'Klacek s hřebíky', en: 'Nail bat', descCs: 'Zbraň: 16 poškození, tři krvavé díry.', descEn: 'Weapon: 16 damage, three bloody holes.', need: { scrap: 2, plank: 1 }, icon: 'w:nailbat', effect: (g) => g.combat.give('nailbat') },
   { id: 'arrows', station: 'bench', group: 'tools', gives: 'arrow', count: 6, cs: 'Šípy (6×)', en: 'Arrows (6×)', descCs: 'Do luku (opřený v kůlně u jižní stěny). Násady z prkna, hroty ze šrotu.', descEn: 'For the bow (it leans on the shed’s south wall). Shafts from a plank, heads from scrap.', need: { plank: 1, scrap: 1 } },
   { id: 'arrows2', station: 'bench', group: 'tools', gives: 'arrow', count: 6, cs: 'Šípy z polínek (6×)', en: 'Arrows from firewood (6×)', descCs: 'Násady naštípeš z polínek od špalku, hroty ze šrotu.', descEn: 'Shafts split from firewood, heads from scrap.', need: { firewood: 2, scrap: 1 } },
+  { id: 'arrows3', station: 'bench', group: 'tools', gives: 'arrow', count: 8, cs: 'Šípy s pérovou letkou (8×)', en: 'Feather-fletched arrows (8×)', descCs: 'Bažantí pera na letky, násady z polínek, hroty ze šrotu.', descEn: 'Pheasant feather fletching, firewood shafts, scrap heads.', need: { feather: 2, firewood: 1, scrap: 1 } },
   // ---- kitchen: what you grow (beds, greenhouse) can go to the rabbits – or into a stronger meal
   { id: 'goulash', station: 'kitchen', group: 'food', gives: 'goulash', cs: 'Králičí guláš', en: 'Rabbit goulash', descCs: 'Doplní 50 životů.', descEn: 'Restores 50 HP.', need: { meat: 1 } },
   { id: 'rabbitcarrot', station: 'kitchen', group: 'food', gives: 'rabbitcarrot', cs: 'Králík na mrkvi', en: 'Rabbit with carrots', descCs: 'Doplní 70 životů. Mrkev ze záhonu.', descEn: 'Restores 70 HP. Carrots from the beds.', need: { meat: 1, carrot: 2 } },
@@ -140,6 +159,11 @@ export const RECIPES: Recipe[] = [
   { id: 'vegsoup', station: 'kitchen', group: 'food', gives: 'vegsoup', cs: 'Zeleninová polévka', en: 'Vegetable soup', descCs: 'Doplní 35 životů. Mrkev, kapusta a rajče.', descEn: 'Restores 35 HP. Carrots, kale and a tomato.', need: { carrot: 2, kale: 1, tomato: 1 } },
   { id: 'strudel', station: 'kitchen', group: 'food', gives: 'strudel', cs: 'Jablečný štrúdl', en: 'Apple strudel', descCs: 'Doplní 45 životů. Jablka ze stromů.', descEn: 'Restores 45 HP. Apples from the trees.', need: { apple: 4 } },
   { id: 'soup', station: 'kitchen', group: 'food', gives: 'soup', cs: 'Rajčatová polévka', en: 'Tomato soup', descCs: 'Doplní 30 životů. Rajčata ze skleníku.', descEn: 'Restores 30 HP. Tomatoes from the greenhouse.', need: { tomato: 3 } },
+  { id: 'harestew', station: 'kitchen', group: 'food', gives: 'harestew', cs: 'Zaječí ragú s mrkví', en: 'Hare stew with carrots', descCs: 'Doplní 60 životů.', descEn: 'Restores 60 HP.', need: { haremeat: 1, carrot: 1 } },
+  { id: 'roastpheasant', station: 'kitchen', group: 'food', gives: 'roastpheasant', cs: 'Pečený bažant s jablky', en: 'Roast pheasant with apples', descCs: 'Doplní 65 životů.', descEn: 'Restores 65 HP.', need: { pheasantmeat: 1, apple: 2 } },
+  { id: 'pheasantsoup', station: 'kitchen', group: 'food', gives: 'pheasantsoup', cs: 'Bažantí vývar', en: 'Pheasant broth', descCs: 'Doplní 40 životů a zahřeje.', descEn: 'Restores 40 HP and warms you.', need: { pheasantmeat: 1, carrot: 1 } },
+  { id: 'venisonsteak', station: 'kitchen', group: 'food', gives: 'venisonsteak', cs: 'Srnčí steak s rybízovou omáčkou', en: 'Venison steak with currant sauce', descCs: 'Doplní 85 životů.', descEn: 'Restores 85 HP.', need: { venison: 1, berries: 2 } },
+  { id: 'venisongoulash', station: 'kitchen', group: 'food', gives: 'venisongoulash', cs: 'Srnčí guláš', en: 'Venison goulash', descCs: 'Doplní 75 životů.', descEn: 'Restores 75 HP.', need: { venison: 1, tomato: 1 } },
   { id: 'pie', station: 'kitchen', group: 'food', gives: 'pie', cs: 'Rybízový koláč s medem', en: 'Currant & honey pie', descCs: 'Doplní 40 životů.', descEn: 'Restores 40 HP.', need: { berries: 3, honey: 1 } },
 ];
 
@@ -158,7 +182,7 @@ interface Drop {
 }
 
 export class Gear {
-  equip: Record<EquipSlot, string | null> = { head: null, body: null, hands: null, back: null, charm: null };
+  equip: Record<EquipSlot, string | null> = { head: null, body: null, hands: null, back: null, charm: null, belt: null };
   flags: Record<string, boolean> = {};
   crafted: Record<string, boolean> = {};
   private drops: Drop[] = [];
@@ -166,10 +190,13 @@ export class Gear {
   readonly storage = new Inventory(24);
   /** the shelf in the shed workshop: same kind of storage as the dresser */
   readonly shelf = new Inventory(24);
+  /** the kitchen fridge: food storage (+ a snack twice a day, see Vitals) */
+  readonly fridge = new Inventory(24);
   private sel = -1;
   private rand = rng(4242);
 
   constructor(private g: Game) {
+    g.state.inventory.cap = (id) => this.ammoCap(id);
     g.interactables.push({
       x: BENCH.x,
       z: BENCH.z,
@@ -341,6 +368,22 @@ export class Gear {
         }
       },
     });
+  }
+
+  // ------------------------------------------------------------------ ammo carrying
+  /** how many of an ammo item she can carry (one spare magazine / 4 shells / 10 arrows, ×2 pouch, ×3 bandolier) */
+  ammoCap(id: string): number {
+    const base: Record<string, number> = { ammo9: 17, ammo762: 30, shells: 4, arrow: 10 };
+    if (!(id in base)) return Infinity;
+    const belt = this.equip.belt ? GEAR[this.equip.belt].ammo ?? 1 : 1;
+    return base[id] * belt;
+  }
+
+  ammoFullMsg(id: string): string {
+    const what = id === 'shells' ? L('broků', 'shells') : id === 'arrow' ? L('šípů', 'arrows') : L('nábojů', 'rounds');
+    return this.equip.belt === 'bandolier'
+      ? L(`Víc ${what} už neuneseš (max ${this.ammoCap(id)}).`, `You cannot carry more ${what} (max ${this.ammoCap(id)}).`)
+      : L(`Víc ${what} neuneseš (max ${this.ammoCap(id)}) – nabij zbraň nebo si vyrob sumku na náboje.`, `You cannot carry more ${what} (max ${this.ammoCap(id)}) – load the gun or craft an ammo pouch.`);
   }
 
   // ------------------------------------------------------------------ stats
@@ -615,8 +658,13 @@ export class Gear {
       desc.append(' — ' + t(d.desc));
       if (GEAR[s.id]) h('button', 'primary', L('Obléct / nasadit', 'Equip'), acts).onclick = () => this.equipFromSlot(this.sel);
       if (HEALS[s.id])
-        h('button', 'primary', L('Použít', 'Use'), acts).onclick = () => {
+        h('button', 'primary', FOOD[s.id] ? L('Sníst', 'Eat') : L('Použít', 'Use'), acts).onclick = () => {
           this.g.combat.heal(s.id);
+          events.emit('inventoryChanged');
+        };
+      else if (FOOD[s.id])
+        h('button', 'primary', `${L('Sníst', 'Eat')} (+${FOOD[s.id]} ${L('sytosti', 'satiety')})`, acts).onclick = () => {
+          this.g.vitals.eat(s.id);
           events.emit('inventoryChanged');
         };
       if (this.canDrop(s.id)) {
@@ -758,10 +806,11 @@ export class Gear {
   }
 
   // ------------------------------------------------------------------ dresser storage
-  openStorage(which: 'dresser' | 'shelf' = 'dresser'): void {
+  openStorage(which: 'dresser' | 'shelf' | 'fridge' = 'dresser', extra?: (acts: HTMLDivElement) => void): void {
     const inv = this.g.state.inventory;
-    const st = which === 'shelf' ? this.shelf : this.storage;
-    const name = which === 'shelf' ? L('Regál', 'Shelf') : L('Komoda', 'Dresser');
+    const st = which === 'shelf' ? this.shelf : which === 'fridge' ? this.fridge : this.storage;
+    const name = which === 'shelf' ? L('Regál', 'Shelf') : which === 'fridge' ? L('Lednice', 'Fridge') : L('Komoda', 'Dresser');
+    const isFood = (id: string) => !!FOOD[id] || !!HEALS[id] || ['meat', 'fish', 'eel', 'catfish', 'amur', 'pike', 'tench', 'venison', 'haremeat', 'pheasantmeat'].includes(id);
     /** move a whole stack (as much as fits) from one inventory to the other */
     const move = (from: Inventory, to: Inventory, i: number) => {
       const s = from.slots[i];
@@ -779,7 +828,7 @@ export class Gear {
       this.g.hud.refresh();
     };
     const render = (el: HTMLDivElement) => {
-      h('h2', '', which === 'shelf' ? L('Regál v dílně', 'Workshop shelf') : L('Komoda v ložnici', 'Bedroom dresser'), el);
+      h('h2', '', which === 'shelf' ? L('Regál v dílně', 'Workshop shelf') : which === 'fridge' ? L('Lednice v kuchyni', 'Kitchen fridge') : L('Komoda v ložnici', 'Bedroom dresser'), el);
       h('p', 'small', L('Klikni na věc = přesunout celý balík na druhou stranu.', 'Click an item = move the whole stack to the other side.'), el).style.cssText = 'font-size:12px;color:var(--ink-dim);margin:0 0 8px';
       const row = h('div', '', undefined, el);
       row.style.cssText = 'display:flex;gap:22px;align-items:flex-start';
@@ -803,11 +852,17 @@ export class Gear {
       col(name, st, inv);
       const acts = h('div', 'acts', undefined, el);
       acts.style.marginTop = '10px';
-      h('button', '', L('Uložit všechny materiály', 'Store all materials'), acts).onclick = () => {
-        inv.slots.forEach((s, i) => s && ITEMS[s.id].category === 'material' && this.canDrop(s.id) && move(inv, st, i));
-      };
+      if (which === 'fridge')
+        h('button', '', L('Uložit všechno jídlo', 'Store all food'), acts).onclick = () => {
+          inv.slots.forEach((s, i) => s && isFood(s.id) && move(inv, st, i));
+        };
+      else
+        h('button', '', L('Uložit všechny materiály', 'Store all materials'), acts).onclick = () => {
+          inv.slots.forEach((s, i) => s && ITEMS[s.id].category === 'material' && this.canDrop(s.id) && move(inv, st, i));
+        };
+      extra?.(acts);
     };
-    this.g.sfx(which === 'shelf' ? 'pickup' : 'drawer');
+    this.g.sfx(which === 'shelf' ? 'pickup' : which === 'fridge' ? 'door' : 'drawer');
     this.g.hud.openCustom('', render);
   }
 
@@ -851,6 +906,7 @@ export class Gear {
           if (r.gives) this.giveOrDrop(r.gives, r.count ?? 1);
           r.effect?.(this.g);
           if (r.once) this.crafted[r.id] = true;
+          if (station === 'kitchen') this.g.achievements.cooked(r.id);
           this.g.sfx(station === 'kitchen' ? 'pour_feed' : 'hammer');
           events.emit('toast', {
             text: `${station === 'kitchen' ? L('Uvařeno', 'Cooked') : L('Vyrobeno', 'Crafted')}: ${L(r.cs, r.en)}${GEAR[r.gives ?? ''] ? L(' – nasaď v inventáři', ' – equip it in the inventory') : ''}`,
@@ -880,13 +936,14 @@ export class Gear {
   }
 
   serialize(): object {
-    return { equip: this.equip, flags: this.flags, crafted: this.crafted, found: this.found, ragsOnLine: this.ragsOnLine, storage: this.storage.slots, shelf: this.shelf.slots };
+    return { equip: this.equip, flags: this.flags, crafted: this.crafted, found: this.found, ragsOnLine: this.ragsOnLine, storage: this.storage.slots, shelf: this.shelf.slots, fridge: this.fridge.slots };
   }
 
-  restore(d: { equip: Gear['equip']; flags: Record<string, boolean>; crafted: Record<string, boolean>; found?: Record<string, boolean>; ragsOnLine?: number; storage?: Gear['storage']['slots']; shelf?: Gear['storage']['slots'] } | undefined): void {
+  restore(d: { equip: Gear['equip']; flags: Record<string, boolean>; crafted: Record<string, boolean>; found?: Record<string, boolean>; ragsOnLine?: number; storage?: Gear['storage']['slots']; shelf?: Gear['storage']['slots']; fridge?: Gear['storage']['slots'] } | undefined): void {
     if (!d) return;
     if (d.storage) this.storage.slots = d.storage;
     if (d.shelf) this.shelf.slots = d.shelf;
+    if (d.fridge) this.fridge.slots = d.fridge;
     this.found = d.found ?? {};
     // older saves: the gloves / pot are already worn or carried → do not spawn them again
     for (const id of ['gloves', 'pot'])
@@ -894,7 +951,7 @@ export class Gear {
     this.syncFinds();
     if (d.ragsOnLine !== undefined) this.ragsOnLine = d.ragsOnLine;
     this.syncLine();
-    this.equip = d.equip;
+    this.equip = { ...this.equip, ...d.equip };
     this.flags = d.flags;
     this.crafted = d.crafted;
     this.apply();

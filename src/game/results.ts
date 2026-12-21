@@ -60,6 +60,7 @@ export function showResults(g: Game): void {
 
   g.music('results');
   setTimeout(() => g.sfx('grade_fanfare'), 600);
+  if (grade === 'A') setTimeout(() => g.achievements.unlock('grade1'), 2500);
 
   const render = (el: HTMLDivElement) => {
     el.classList.add('defence');

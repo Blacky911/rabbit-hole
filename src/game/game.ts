@@ -27,6 +27,10 @@ import { pad, BTN } from '../core/gamepad';
 import { PadNav } from '../ui/padnav';
 import { showResults } from './results';
 import { Tutorial } from './tutorial';
+import { Environment } from './environment';
+import { Vitals } from './vitals';
+import { Achievements } from './achievements';
+import { Wildlife } from './wildlife';
 
 export interface Interactable {
   x: number;
@@ -49,7 +53,7 @@ export class Game {
   readonly hud: Hud;
   readonly dialog: Dialog;
   state: GameState;
-  private sun!: THREE.DirectionalLight;
+  sun!: THREE.DirectionalLight;
   private pickups: Pickup[] = [];
   interactables: Interactable[] = [];
   research!: Research;
@@ -59,17 +63,21 @@ export class Game {
   gear!: Gear;
   nature!: Nature;
   roof!: Roof;
-  private skyU!: { top: { value: THREE.Color }; horizon: { value: THREE.Color } };
+  env!: Environment;
+  vitals!: Vitals;
+  achievements!: Achievements;
+  wildlife!: Wildlife;
+  skyU!: { top: { value: THREE.Color }; horizon: { value: THREE.Color } };
   private stepAcc = 0;
   /** When set, the camera looks here instead of at the player (cutscenes). */
   camFocus: THREE.Vector3 | null = null;
   padNav: PadNav;
   private fadeEl: HTMLDivElement;
-  private hemi!: THREE.HemisphereLight;
+  hemi!: THREE.HemisphereLight;
   private timer = new THREE.Timer();
   private raycaster = new THREE.Raycaster();
   private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  private clouds: THREE.Object3D[] = [];
+  clouds: THREE.Object3D[] = [];
   private tutorial: Tutorial | null = null;
   private stats = { moved: 0, mapOpened: false, picked: false, invOpened: false };
   private lastPos = new THREE.Vector3();
@@ -132,6 +140,10 @@ export class Game {
     this.gear = new Gear(this);
     this.nature = new Nature(this);
     this.roof = new Roof(this);
+    this.env = new Environment(this, this.hud.root);
+    this.vitals = new Vitals(this, uiRoot);
+    this.achievements = new Achievements(this);
+    this.wildlife = new Wildlife(this);
     this.player.floorAt = (x, z, y) => this.garden.floorAt(x, z, y);
     events.on('inventoryChanged', () => {
       this.refreshObjective();
@@ -182,6 +194,9 @@ export class Game {
       tester: this.tester,
       nature: this.nature.serialize(),
       max: this.max.serialize(),
+      env: this.env.serialize(),
+      vitals: this.vitals.serialize(),
+      wild: this.wildlife.serialize(),
     };
     try {
       localStorage.setItem(Game.SAVE_KEY, JSON.stringify(d));
@@ -218,6 +233,9 @@ export class Game {
       this.gear.restore(d.gear);
       this.nature.restore(d.nature);
       this.max.restore(d.max);
+      this.env.restore(d.env);
+      this.vitals.restore(d.vitals);
+      this.wildlife.restore(d.wild);
       this.roof.syncFinds();
       this.player.pos.set(d.pos[0], 0, d.pos[1]);
       this.lastPos.copy(this.player.pos);
@@ -304,32 +322,14 @@ export class Game {
   }
 
   setTimeOfDay(t: 'day' | 'evening' | 'night' | 'dawn'): void {
-    const P = {
-      day: { top: '#5fa8e8', hor: '#e6f0e8', sun: '#ffe9c4', si: 2.6, hi: 0.85, fogN: 70, fogF: 190 },
-      evening: { top: '#3d4f8f', hor: '#f0a46a', sun: '#ff9a5a', si: 1.6, hi: 0.6, fogN: 60, fogF: 170 },
-      night: { top: '#070a18', hor: '#1c2a4a', sun: '#9fb4ff', si: 0.75, hi: 0.32, fogN: 22, fogF: 85 },
-      dawn: { top: '#6c86c4', hor: '#ffc9a1', sun: '#ffd2a8', si: 1.8, hi: 0.7, fogN: 60, fogF: 180 },
-    }[t];
-    this.skyU.top.value.set(P.top);
-    this.skyU.horizon.value.set(P.hor);
-    (this.scene.fog as THREE.Fog).color.set(P.hor);
-    (this.scene.fog as THREE.Fog).near = P.fogN;
-    (this.scene.fog as THREE.Fog).far = P.fogF;
-    this.sun.color.set(P.sun);
-    this.sun.intensity = P.si;
-    this.hemi.intensity = P.hi;
-    this.hemi.color.set(t === 'night' ? '#4a5a9a' : '#cfe8ff');
-    this.hemi.groundColor.set(t === 'night' ? '#101a10' : '#56703f');
-    for (const c of this.clouds) c.visible = t !== 'night';
+    this.env.setOverride(t);
   }
 
-  /** Slight weather/light variation per research day. */
+  /** A new research day: 6:00 and that day's weather. */
   nextMorning(session: number): void {
-    const r = rng(1000 + session);
-    const cloudy = r() < 0.35;
-    this.sun.intensity = cloudy ? 1.4 : 2.4 + r() * 0.4;
-    this.hemi.intensity = cloudy ? 1.05 : 0.85;
-    this.sun.color.set(cloudy ? '#dfe6ee' : '#ffe9c4');
+    this.env.newDay(session);
+    this.vitals.newDay();
+    this.wildlife.newDay();
   }
 
   // ------------------------------------------------------------ setup
@@ -427,6 +427,7 @@ export class Game {
     const m: MapMarker[] = [];
     m.push(...this.research.markers(), ...this.finale.markers());
     m.push({ x: this.max.pos.x, z: this.max.pos.z, k: 'max' });
+    m.push(...this.wildlife.markers());
     if (this.state.phase !== 'boss') {
       const P = this.garden.pier;
       if (this.gear.flags.rod) m.push({ x: P.x2 + 0.45, z: P.z, k: 'fish' }, { x: this.garden.bench.x, z: this.garden.bench.z, k: 'fish' });
@@ -450,7 +451,7 @@ export class Game {
     const skip = this.rig.camera.position.distanceTo(this.player.pos) * 0.9;
     this.raycaster.near = skip;
     this.raycaster.far = 80;
-    const targets = [...this.combat.enemyMeshes(), ...this.rig.occluders];
+    const targets = [...this.combat.enemyMeshes(), ...this.wildlife.meshes(), ...this.rig.occluders];
     const hit = this.raycaster.intersectObjects(targets, true).find((h) => h.object.visible);
     this.raycaster.near = 0;
     if (hit) return hit.point;
@@ -581,6 +582,10 @@ export class Game {
       this.max.update(dt);
       this.nature.update(dt);
       this.combat.update(dt, uiBlocking);
+      this.env.update(dt, !this.dialog.open);
+      this.vitals.update(dt);
+      this.achievements.update(dt);
+      this.wildlife.update(dt);
       this.checkPhaseEnd();
       // footsteps
       const sp = this.player.vel.length();
@@ -603,7 +608,7 @@ export class Game {
     const indoors = this.garden.isInsideHouse(this.player.pos.x, this.player.pos.z, this.player.pos.y);
     this.rig.update(dt, this.player.pos, this.camFocus, indoors);
     // keep the shadow frustum centred on the player
-    this.sun.position.set(this.player.pos.x + 25, 45, this.player.pos.z + 18);
+    this.sun.position.copy(this.player.pos).add(this.env.sunOffset);
     this.sun.target.position.copy(this.player.pos);
 
     this.hud.update(dt, { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw }, this.markers());

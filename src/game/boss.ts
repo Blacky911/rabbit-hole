@@ -4,8 +4,9 @@ import type { BreedData } from '../data/breeds';
 import type { RabbitVisual } from '../entities/rabbits';
 import type { Colliders } from '../world/colliders';
 import type { Region } from '../world/garden';
+import { decorateMutant, type MutantLook } from './mutations';
 
-export type BossState = 'intro' | 'chase' | 'windup' | 'bite' | 'dash' | 'rear' | 'slam' | 'recover' | 'dodge' | 'stunned' | 'dead';
+export type BossState = 'intro' | 'chase' | 'windup' | 'bite' | 'dash' | 'rear' | 'slam' | 'recover' | 'dodge' | 'stunned' | 'special' | 'dead';
 
 export interface BossHooks {
   damagePlayer(amount: number, from: THREE.Vector3, knock: number): void;
@@ -13,6 +14,19 @@ export interface BossHooks {
   sfx(name: string, opts?: { volume?: number; pitch?: number }): void;
   shockwave(x: number, z: number, r: number): void;
   telegraph(from: THREE.Vector3, to: THREE.Vector3, t: number): void;
+  /** red warning disc on the ground (pounce target, earth clod landing) */
+  marker(x: number, z: number, r: number, t: number): void;
+  /** eye beam visual */
+  beam(from: THREE.Vector3, to: THREE.Vector3): void;
+  /** a clod of earth flying from → to in `t` s; hurts within `r` on landing */
+  lob(from: THREE.Vector3, to: THREE.Vector3, t: number, dmg: number, r: number): void;
+  /** frosty breath puff */
+  breath(from: THREE.Vector3, dir: THREE.Vector3): void;
+  /** frozen: slows her and chills her */
+  chill(sec: number): void;
+  /** summon small kits next to this enemy */
+  summon(from: Boss, n: number): void;
+  playerPos(): THREE.Vector3;
 }
 
 /** 0 = giant, 1 = medium (after the first split), 2 = small */
@@ -45,6 +59,16 @@ export class Boss {
   private dodgeChance: number;
   private stompR: number;
   enraged = false;
+  /** breed-specific mutant look */
+  readonly look: MutantLook;
+  /** the medium ones that will burst into small ones */
+  splits = false;
+  private spCd: number;
+  private sp: { target: THREE.Vector3; dir: THREE.Vector3; step: number; start: THREE.Vector3 } = { target: new THREE.Vector3(), dir: new THREE.Vector3(), step: 0, start: new THREE.Vector3() };
+  private summoned = 0;
+  /** cartoon squash (shovel): 1 = flat, springs back */
+  private squashT = 0;
+  private baseScale: THREE.Vector3 | null = null;
   private knock = new THREE.Vector3();
   private stuckT = 0;
 
@@ -71,11 +95,23 @@ export class Boss {
     this.cdMul = breed.id === 'hyla' ? 0.72 : 1;
     this.dodgeChance = breed.id === 'cs' ? 0.35 : 0.08;
     this.stompR = breed.id === 'mb' ? 5.2 : 3.6;
+    this.look = decorateMutant(vis, breed.id);
+    this.spCd = tier === 0 ? 5 + Math.random() * 2 : 4 + Math.random() * 4;
+  }
+
+  /** flattened by a shovel: squashes like a pancake and springs back after a few seconds */
+  squash(): void {
+    if (!this.baseScale) this.baseScale = this.vis.root.scale.clone();
+    this.squashT = 1;
+    if (this.alive && this.state !== 'special') {
+      this.state = 'stunned';
+      this.t = 0;
+    }
   }
 
   /** max HP of one enemy of the given tier (also used to precompute the whole brood's HP bar) */
   static hpFor(breed: BreedData, boost: number, tier: Tier): number {
-    const hpMul = Math.min(1.35, Math.max(0.9, breed.boss.hp));
+    const hpMul = breed.boss.hp;
     return Math.round(TIER_HP[tier] * hpMul * (1 + boost * 0.25));
   }
 
@@ -180,6 +216,7 @@ export class Boss {
     this.t += dt;
     this.biteCd -= dt;
     this.dashCd -= dt;
+    this.spCd -= dt;
     this.stompCd -= dt;
     // knockback decay
     if (this.knock.lengthSq() > 0.001) {
@@ -209,7 +246,9 @@ export class Boss {
           this.moveTowards(d, this.speed, dt);
           speedAnim = Math.min(1, this.speed / 5);
         }
-        if (dist < reach && this.biteCd <= 0) {
+        if (this.tier < 2 && this.spCd <= 0 && this.wantSpecial(dist)) {
+          this.startSpecial(player);
+        } else if (dist < reach && this.biteCd <= 0) {
           this.state = 'windup';
           this.t = 0;
           this.hooks.sfx('mutant_growl', { pitch: 1.2 });
@@ -320,11 +359,237 @@ export class Boss {
           }
         }
         break;
+      case 'special':
+        speedAnim = this.special(dt, player, dist, dir);
+        break;
       case 'dead':
         break;
     }
-    this.vis.root.position.set(this.pos.x, 0, this.pos.z);
+    this.vis.root.position.set(this.pos.x, this.hop, this.pos.z);
     this.vis.root.rotation.y = this.yaw;
     this.vis.update(dt, { speed: speedAnim });
+    this.look.update(dt);
+    // squash & stretch
+    if (this.baseScale) {
+      if (this.squashT > 0) this.squashT = Math.max(0, this.squashT - dt / 2.6);
+      const q = this.squashT;
+      // flat for a moment, then wobbles back up
+      const k = q > 0.75 ? 1 : (q / 0.75) * (1 + Math.sin((1 - q) * 22) * 0.25 * (1 - q));
+      const b = this.baseScale;
+      this.vis.root.scale.set(b.x * (1 + 0.55 * k), b.y * Math.max(0.2, 1 - 0.72 * k), b.z * (1 + 0.55 * k));
+    }
+  }
+
+  // ------------------------------------------------------------------ breed-specific special attacks
+  /** height of a pounce */
+  private hop = 0;
+
+  private wantSpecial(dist: number): boolean {
+    switch (this.breed.id) {
+      case 'hyla':
+      case 'cal':
+        return dist < this.radius + 2.2;
+      case 'nzw':
+        return dist > 4 && dist < 14;
+      case 'bo':
+        return dist < this.radius + 3.5;
+      case 'mb':
+        return dist < 7;
+      case 'cs':
+        return dist > 3.5 && dist < 11;
+      case 'bf':
+        return dist > 5 && dist < 16;
+      case 'vb':
+        return dist < 6.5;
+      case 'ca':
+        return this.tier === 0 && this.summoned < 2 && this.hp < this.maxHp * (this.summoned === 0 ? 0.7 : 0.35);
+    }
+  }
+
+  private startSpecial(player: THREE.Vector3): void {
+    this.state = 'special';
+    this.t = 0;
+    this.sp.step = 0;
+    this.sp.start.copy(this.pos);
+    this.sp.target.copy(player);
+    this.sp.dir.copy(player).sub(this.pos).setY(0).normalize();
+    this.look.charge(true);
+    const id = this.breed.id;
+    if (id === 'nzw') {
+      const to = this.pos.clone().addScaledVector(this.sp.dir, 15);
+      this.hooks.telegraph(this.pos.clone(), to, 0.9);
+      this.hooks.sfx('mutant_growl', { pitch: 1.5, volume: 1 });
+    } else if (id === 'cs') {
+      this.hooks.marker(player.x, player.z, 2.2, 0.95);
+      this.hooks.sfx('mutant_growl', { pitch: 1.3 });
+      this.vis.play('lunge');
+    } else if (id === 'bo' || id === 'mb' || id === 'bf') this.vis.play('stomp');
+    else if (id === 'vb') this.hooks.sfx('mutant_growl', { pitch: 0.6, volume: 1 });
+    else if (id === 'ca') {
+      this.vis.play('roar');
+      this.hooks.sfx('mutant_roar', { pitch: 1.2, volume: 1 });
+    } else this.hooks.sfx('mutant_growl', { pitch: 1.1 });
+  }
+
+  private endSpecial(cd: number): void {
+    this.state = 'recover';
+    this.t = 0;
+    this.hop = 0;
+    this.spCd = cd * this.cdMul * (this.tier === 1 ? 1.6 : 1);
+    this.look.charge(false);
+  }
+
+  private facing(): THREE.Vector3 {
+    return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+  }
+
+  /** returns the run-animation speed */
+  private special(dt: number, player: THREE.Vector3, dist: number, dir: THREE.Vector3): number {
+    const H = this.hooks;
+    const t = this.t;
+    const dm = this.dmgMul;
+    const reach = this.radius + 1.0;
+    switch (this.breed.id) {
+      case 'hyla': {
+        // frenzy: three quick lunging bites
+        this.face(player, dt, 12);
+        const at = [0.15, 0.45, 0.75];
+        if (this.sp.step < 3 && t >= at[this.sp.step]) {
+          this.sp.step++;
+          this.vis.play('lunge');
+          H.sfx('mutant_bite', { pitch: 1 + this.sp.step * 0.1 });
+          if (dist < reach + 0.6) H.damagePlayer(11 * dm, this.pos, 0.6);
+        }
+        this.moveTowards(dir, 4.5, dt);
+        if (t > 1.05) this.endSpecial(6);
+        return 1;
+      }
+      case 'nzw': {
+        // red glare: locks the direction, then an eye beam along it
+        if (t < 0.9) this.face(this.pos.clone().add(this.sp.dir), dt, 10);
+        else if (this.sp.step === 0) {
+          this.sp.step = 1;
+          const from = this.pos.clone().setY(this.radius * 1.3);
+          const to = this.pos.clone().addScaledVector(this.sp.dir, 15).setY(0.9);
+          H.beam(from, to);
+          H.sfx('mutant_roar', { pitch: 1.6, volume: 0.8 });
+          H.shake(0.3);
+          // distance of the player to the beam segment
+          const a = this.pos.clone().setY(0);
+          const ab = this.sp.dir.clone().multiplyScalar(15);
+          const ap = player.clone().setY(0).sub(a);
+          const u = THREE.MathUtils.clamp(ap.dot(ab) / ab.lengthSq(), 0, 1);
+          const d = ap.sub(ab.multiplyScalar(u)).length();
+          if (d < 1.0) H.damagePlayer(26 * dm, this.pos, 1.2);
+        }
+        if (t > 1.3) this.endSpecial(7);
+        return 0;
+      }
+      case 'cal': {
+        // crouch, then spin with the spikes out
+        if (t > 0.35 && t < 1.0) {
+          this.yaw += dt * 20;
+          if (this.sp.step === 0 && dist < this.radius + 2.0) {
+            this.sp.step = 1;
+            H.damagePlayer(20 * dm, this.pos, 2);
+          }
+          if (Math.random() < dt * 10) H.sfx('swing', { pitch: 0.6 });
+        }
+        if (t > 1.15) this.endSpecial(6);
+        return 0;
+      }
+      case 'bo': {
+        // rears up and slams the armoured ears down in front of it
+        this.face(player, dt, t < 0.4 ? 6 : 0);
+        if (t >= 0.6 && this.sp.step === 0) {
+          this.sp.step = 1;
+          const p = this.pos.clone().addScaledVector(this.facing(), this.radius + 1.6);
+          H.shockwave(p.x, p.z, 2.8);
+          H.sfx('mutant_stomp', { volume: 1, pitch: 0.8 });
+          H.shake(0.6);
+          if (Math.hypot(player.x - p.x, player.z - p.z) < 2.8) H.damagePlayer(28 * dm, p, 2);
+        }
+        if (t > 1.15) this.endSpecial(7);
+        return 0;
+      }
+      case 'mb': {
+        // earthquake: three stomps, each ring wider
+        const at = [0.45, 1.05, 1.65];
+        if (this.sp.step < 3 && t >= at[this.sp.step]) {
+          const r = 3 + this.sp.step * 1.8;
+          this.sp.step++;
+          this.vis.play('stomp');
+          H.shockwave(this.pos.x, this.pos.z, r);
+          H.sfx('mutant_stomp', { volume: 1, pitch: 1 - this.sp.step * 0.1 });
+          H.shake(0.5);
+          if (dist < r && dist > r - 2.2) H.damagePlayer(13 * dm, this.pos, 1.2);
+        }
+        if (t > 2.0) this.endSpecial(9);
+        return 0;
+      }
+      case 'cs': {
+        // pounce: leaps high and lands where she stood
+        const T0 = 0.25;
+        const T1 = 0.95;
+        if (t < T0) this.face(this.sp.target, dt, 10);
+        else if (t < T1) {
+          const u = (t - T0) / (T1 - T0);
+          this.pos.lerpVectors(this.sp.start, this.sp.target, u);
+          this.hop = Math.sin(u * Math.PI) * 3.2;
+        } else if (this.sp.step === 0) {
+          this.sp.step = 1;
+          this.hop = 0;
+          H.shockwave(this.pos.x, this.pos.z, 2.2);
+          H.sfx('mutant_stomp', { pitch: 1.2 });
+          H.shake(0.45);
+          if (dist < 2.2) H.damagePlayer(24 * dm, this.pos, 1.6);
+        }
+        if (t > 1.3) this.endSpecial(6);
+        return t > T0 && t < T1 ? 1 : 0;
+      }
+      case 'bf': {
+        // digs in and hurls three clods of earth at her (watch the red discs)
+        this.face(player, dt, 8);
+        const at = [0.6, 0.85, 1.1];
+        if (this.sp.step < 3 && t >= at[this.sp.step]) {
+          this.sp.step++;
+          const to = player.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.2, 0, (Math.random() - 0.5) * 2.2));
+          to.y = 0;
+          const from = this.pos.clone().addScaledVector(this.facing(), this.radius).setY(this.radius);
+          H.lob(from, to, 0.95, 14 * dm, 1.2);
+          H.sfx('swing', { pitch: 0.5, volume: 0.8 });
+        }
+        if (t > 1.4) this.endSpecial(6);
+        return 0;
+      }
+      case 'vb': {
+        // freezing breath in a cone, slowly tracking her
+        if (t > 0.5 && t < 2.0) {
+          this.face(player, dt, 1.6);
+          const f = this.facing();
+          const mouth = this.pos.clone().addScaledVector(f, this.radius * 1.1).setY(this.radius * 1.1);
+          if (Math.random() < dt * 30) H.breath(mouth, f);
+          const ang = Math.acos(THREE.MathUtils.clamp(dir.dot(f), -1, 1));
+          if (dist < 7 && ang < 0.5) {
+            H.chill(2.5);
+            H.damagePlayer(9 * dm, this.pos, 0.15);
+          }
+        } else this.face(player, dt, 5);
+        if (t > 2.2) this.endSpecial(8);
+        return 0;
+      }
+      case 'ca': {
+        // roars, the brood sacs on its back burst – kits pour out
+        if (t >= 1.0 && this.sp.step === 0) {
+          this.sp.step = 1;
+          this.summoned++;
+          this.look.burst?.();
+          H.summon(this, 2);
+          H.shake(0.5);
+        }
+        if (t > 1.4) this.endSpecial(3);
+        return 0;
+      }
+    }
   }
 }

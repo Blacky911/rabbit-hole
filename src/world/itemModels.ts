@@ -346,6 +346,59 @@ export function itemModel(id: string): THREE.Object3D {
       return group(cyl(0.16, 0.1, 0.1, '#f2ece0', 14, { y: 0.05 }), cyl(0.145, 0.145, 0.01, '#e07a2a', 14, { y: 0.095 }), box(0.04, 0.015, 0.04, '#2f7a3a', { y: 0.105, x: 0.05 }), box(0.03, 0.015, 0.03, '#f07c1f', { y: 0.105, x: -0.05, z: 0.03 }));
     case 'rabbitcarrot':
       return dish(group(ball(0.09, '#b0623a', 1, { y: 0.05 }).translateX(-0.03), ...[-0.1, 0, 0.1].map((z) => cone(0.025, 0.12, '#f07c1f', 5, { x: 0.12, y: 0.03, z, rz: Math.PI / 2 }))));
+    // ---- game animals and what is made of them
+    case 'haremeat':
+      return group(cyl(0.16, 0.18, 0.08, '#a8443c', 8, { y: 0.04 }), cyl(0.13, 0.13, 0.082, '#cf6a62', 8, { x: 0.02, y: 0.041 }), cyl(0.03, 0.03, 0.085, '#f2e7d5', 6, { x: -0.06, y: 0.042 }));
+    case 'pheasantmeat':
+      return group(ball(0.13, '#e0a08a', 1, { y: 0.09 }).translateX(0.02), cyl(0.025, 0.02, 0.2, '#e8b8a0', 5, { x: -0.14, y: 0.08, z: 0.06, rz: 1.2 }), cyl(0.025, 0.02, 0.2, '#e8b8a0', 5, { x: -0.14, y: 0.08, z: -0.06, rz: 1.2 }));
+    case 'venison':
+      return group(box(0.38, 0.1, 0.26, '#8a2f2a', { y: 0.05 }), box(0.34, 0.012, 0.22, '#b0504a', { y: 0.1 }), box(0.06, 0.104, 0.27, '#f2e7d5', { x: 0.14, y: 0.05 }));
+    case 'harefur':
+      return group(box(0.42, 0.03, 0.3, '#a08a6a', { y: 0.015 }), box(0.1, 0.03, 0.06, '#8a745a', { x: 0.24, y: 0.015, z: -0.08, ry: 0.4 }), box(0.1, 0.03, 0.06, '#8a745a', { x: 0.24, y: 0.015, z: 0.08, ry: -0.4 }));
+    case 'foxfur':
+      return group(box(0.48, 0.035, 0.3, '#d9752a', { y: 0.017 }), box(0.3, 0.036, 0.14, '#f2ead8', { y: 0.019 }), cyl(0.06, 0.03, 0.4, '#d9752a', 6, { x: -0.42, y: 0.04, rz: Math.PI / 2 }), ball(0.05, '#f2ead8', 0, { x: -0.62, y: 0.04 }));
+    case 'deerhide':
+      return group(box(0.62, 0.03, 0.44, '#a5774a', { y: 0.015 }), ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => box(0.12, 0.03, 0.08, '#8a5f38', { x: sx * 0.33, y: 0.015, z: sz * 0.24, ry: sx * sz * 0.5 }))));
+    case 'feather':
+      return group(...[0, 1, 2].map((k) => group(box(0.04, 0.006, 0.32, '#b8743a', { x: k * 0.06 - 0.06, y: 0.01 + k * 0.006, ry: (k - 1) * 0.25 }), box(0.012, 0.008, 0.34, '#3a2a1a', { x: k * 0.06 - 0.06, y: 0.012 + k * 0.006, ry: (k - 1) * 0.25 }))));
+    case 'furhat': {
+      const dome = ball(0.15, '#c9692a', 1, { y: 0.05 });
+      dome.scale.set(1, 0.8, 1);
+      return group(dome, torus(0.15, 0.035, '#e3a46a', { y: 0.05, rx: Math.PI / 2 }), box(0.04, 0.13, 0.11, '#e3a46a', { x: -0.16, y: 0.0 }), box(0.04, 0.13, 0.11, '#e3a46a', { x: 0.16, y: 0.0 }));
+    }
+    case 'hidecoat':
+      return group(
+        box(0.2, 0.75, 0.09, '#8a5a35', { x: -0.11, y: 0.37 }),
+        box(0.2, 0.75, 0.09, '#8a5a35', { x: 0.11, y: 0.37 }),
+        box(0.1, 0.5, 0.09, '#8a5a35', { x: -0.27, y: 0.47, rz: -0.15 }),
+        box(0.1, 0.5, 0.09, '#8a5a35', { x: 0.27, y: 0.47, rz: 0.15 }),
+        torus(0.1, 0.035, '#d9b98a', { y: 0.76, rx: Math.PI / 2 }),
+        ...[0.2, 0.4, 0.6].map((y) => box(0.03, 0.02, 0.02, '#e8dcc0', { y, z: 0.05 })),
+      );
+    case 'furgloves':
+      return group(
+        ...[-1, 1].map((sd) => {
+          const palm = ball(0.07, '#a08a6a', 1, { x: sd * 0.1, y: 0.05 });
+          palm.scale.set(0.9, 0.6, 1.4);
+          return group(palm, cyl(0.06, 0.06, 0.06, '#e8dcc0', 8, { x: sd * 0.1, y: 0.05, z: -0.1, rx: Math.PI / 2 }));
+        }),
+      );
+    case 'foxscarf':
+      return group(torus(0.14, 0.04, '#d9752a', { y: 0.04, rx: Math.PI / 2 }), box(0.08, 0.04, 0.3, '#d9752a', { x: 0.1, y: 0.04, z: 0.25 }), box(0.082, 0.042, 0.06, '#f2ead8', { x: 0.1, y: 0.04, z: 0.42 }));
+    case 'pouch':
+      return group(box(0.2, 0.16, 0.08, '#7a5a3a', { y: 0.08 }), box(0.21, 0.06, 0.085, '#5a3a1e', { y: 0.15, z: 0.005 }), box(0.03, 0.03, 0.01, '#c9a227', { y: 0.12, z: 0.045 }));
+    case 'bandolier':
+      return group(torus(0.22, 0.025, '#5a3d27', { y: 0.02, rx: Math.PI / 2 }), ...Array.from({ length: 9 }, (_, k) => cyl(0.018, 0.018, 0.07, '#c23b2f', 6, { x: Math.cos(k * 0.35 - 1.4) * 0.22, y: 0.04, z: Math.sin(k * 0.35 - 1.4) * 0.22 })));
+    case 'harestew':
+      return group(cyl(0.17, 0.12, 0.11, '#3a3a3a', 14, { y: 0.055 }), cyl(0.155, 0.155, 0.01, '#9a4a2a', 14, { y: 0.105 }), ...[0, 1, 2].map((k) => box(0.05, 0.03, 0.04, '#f07c1f', { x: Math.cos(k * 2.1) * 0.08, y: 0.115, z: Math.sin(k * 2.1) * 0.08 })));
+    case 'roastpheasant':
+      return dish(group(ball(0.11, '#c98a3a', 1, { y: 0.07 }), ...[-0.12, 0.12].map((z) => ball(0.045, '#c8302a', 0, { x: 0.12, y: 0.04, z }))));
+    case 'pheasantsoup':
+      return group(cyl(0.16, 0.1, 0.1, '#f2ece0', 14, { y: 0.05 }), cyl(0.145, 0.145, 0.01, '#e0b860', 14, { y: 0.095 }), box(0.03, 0.015, 0.03, '#f07c1f', { y: 0.105, x: 0.05 }), box(0.06, 0.006, 0.01, '#4f8a3a', { y: 0.103, x: -0.04 }));
+    case 'venisonsteak':
+      return dish(group(box(0.22, 0.05, 0.14, '#6a2a24', { y: 0.03 }), ...[0, 1, 2, 3].map((k) => ball(0.018, '#c8302a', 0, { x: -0.06 + k * 0.04, y: 0.065, z: 0.02 }))), '#7a1f2a');
+    case 'venisongoulash':
+      return group(cyl(0.17, 0.12, 0.11, '#3a3a3a', 14, { y: 0.055 }), cyl(0.155, 0.155, 0.01, '#8a3a1f', 14, { y: 0.105 }), ...[0, 1, 2, 3].map((k) => box(0.045, 0.035, 0.045, '#5a2018', { x: Math.cos(k * 1.6) * 0.08, y: 0.115, z: Math.sin(k * 1.6) * 0.08 })));
     // ---- pictures for recipes that are upgrades / tools rather than items
     case 'autowater':
       return group(cyl(0.07, 0.07, 0.28, '#bfe3ea', 10, { y: 0.16 }), cyl(0.04, 0.04, 0.04, '#d6dbe0', 8, { y: 0.32 }), cyl(0.012, 0.008, 0.12, '#9aa3a9', 5, { y: 0.0, z: 0.04, rx: 0.6 }), box(0.04, 0.3, 0.02, '#8a6a46', { y: 0.16, z: -0.08 }));

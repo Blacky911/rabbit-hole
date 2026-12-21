@@ -32,6 +32,7 @@ export class Hud {
   keyLabel = 'E';
   private time = 0;
   onResume: (() => void) | null = null;
+  onAchievements: (() => void) | null = null;
   onQuitToMenu: (() => void) | null = null;
 
   constructor(parent: HTMLElement, private inv: () => Inventory, private features: MapFeature[]) {
@@ -282,6 +283,7 @@ export class Hud {
       };
       draw();
     };
+    if (this.onAchievements) h('button', '', L('🏆 Úspěchy', '🏆 Achievements'), btns).onclick = () => this.onAchievements?.();
     tog('music', L('🎵 Hudba: zapnutá', '🎵 Music: on'), L('🎵 Hudba: vypnutá', '🎵 Music: off'));
     tog('sfx', L('🔊 Zvuky: zapnuté', '🔊 Sounds: on'), L('🔇 Zvuky: vypnuté', '🔇 Sounds: off'));
     for (const k of ['menu.controlsText', 'menu.padText'] as const)

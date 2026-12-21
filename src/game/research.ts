@@ -430,6 +430,7 @@ export class Research {
     this.g.player.frozen = false;
     this.g.player.swing = -1;
     this.g.sfx('build_done');
+    this.g.achievements.unlock('hutch');
     events.emit('toast', { text: L('Králíkárna postavena!', 'Hutch built!'), kind: 'good' });
     await this.g.say([
       this.sup(L('Výborně, {name}! Králíkárna vypadá jako z učebnice.', 'Excellent, {name}! The hutch looks textbook-perfect.')),

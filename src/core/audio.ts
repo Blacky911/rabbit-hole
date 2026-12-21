@@ -15,7 +15,8 @@ export type SfxName =
   | 'pistol' | 'shotgun' | 'reload' | 'shell_drop' | 'empty_click' | 'chainsaw_start'
   | 'player_hurt' | 'player_death' | 'heal' | 'keypad' | 'keypad_wrong' | 'safe_open' | 'door' | 'drawer'
   | 'victory_sting' | 'mutation_sting' | 'grade_fanfare' | 'notify'
-  | 'dog_bark' | 'dog_whine' | 'rifle' | 'bow' | 'bow_draw' | 'chew' | 'splash' | 'plop' | 'reel' | 'wood_split';
+  | 'dog_bark' | 'dog_whine' | 'rifle' | 'bow' | 'bow_draw' | 'chew' | 'splash' | 'plop' | 'reel' | 'wood_split'
+  | 'thunder' | 'fox_yelp' | 'pheasant' | 'deer_bark' | 'hare_squeal' | 'achievement' | 'squash' | 'shiver' | 'stomach';
 export type MusicTrack = 'menu' | 'garden' | 'evening' | 'tension' | 'boss' | 'results';
 export type LoopName = 'chainsaw' | 'rain' | 'heartbeat' | 'wind';
 export interface PlayOpts { volume?: number; pitch?: number; /** stereo pan -1..1 */ pan?: number }
@@ -634,6 +635,56 @@ const SFX: Record<SfxName, Sfx> = {
     creak(e, 0.04, 0.18, 300, 120, 0.4);
     noise(e, { t: 0.06, d: 0.2, g: 0.35, ft: 'lowpass', f: 1200 });
     return 0.45;
+  } },
+  thunder: { vol: 1.4, rev: 0.6, vary: 0.15, f: (e) => {
+    // crack + long rolling rumble
+    noise(e, { a: 0.002, d: 0.25, g: 0.7, ft: 'highpass', f: 1500 });
+    noise(e, { t: 0.02, a: 0.05, d: 2.6, g: 1, ft: 'lowpass', f: 380, f2: 90, sweep: 2.2 });
+    for (let i = 0; i < 4; i++) noise(e, { t: 0.4 + i * 0.45 + rand() * 0.2, a: 0.08, d: 0.7, g: 0.5 - i * 0.08, ft: 'lowpass', f: 220 });
+    tone(e, { f: 48, f2: 30, d: 2.2, g: 0.5 });
+    return 3.2;
+  } },
+  fox_yelp: { vol: 0.8, rev: 0.25, vary: 0.12, f: (e) => {
+    for (let i = 0; i < 2; i++) {
+      tone(e, { t: i * 0.26, type: 'sawtooth', f: 900, f2: 1500, d: 0.16, g: 0.35 });
+      noise(e, { t: i * 0.26, d: 0.14, g: 0.2, ft: 'bandpass', f: 1800, q: 3 });
+    }
+    return 0.6;
+  } },
+  pheasant: { vol: 0.8, rev: 0.25, vary: 0.1, f: (e) => {
+    tone(e, { type: 'square', f: 1300, f2: 900, d: 0.12, g: 0.25 });
+    tone(e, { t: 0.14, type: 'square', f: 1250, f2: 820, d: 0.14, g: 0.22 });
+    for (let i = 0; i < 6; i++) noise(e, { t: 0.3 + i * 0.05, d: 0.04, g: 0.35, ft: 'bandpass', f: 600, q: 1 });
+    return 0.7;
+  } },
+  deer_bark: { vol: 0.9, rev: 0.4, vary: 0.1, f: (e) => {
+    tone(e, { type: 'sawtooth', f: 420, f2: 260, d: 0.22, g: 0.4 });
+    noise(e, { d: 0.2, g: 0.3, ft: 'bandpass', f: 700, q: 2 });
+    return 0.4;
+  } },
+  hare_squeal: { vol: 0.7, rev: 0.2, vary: 0.15, f: (e) => {
+    tone(e, { type: 'triangle', f: 1600, f2: 2200, d: 0.18, g: 0.35 });
+    return 0.3;
+  } },
+  achievement: { vol: 0.8, rev: 0.35, f: (e) => {
+    [72, 76, 79, 84].forEach((m, i) => tone(e, { t: i * 0.08, type: 'triangle', f: mtof(m), d: 0.35, g: 0.3 }));
+    return 0.8;
+  } },
+  squash: { vol: 1.0, rev: 0.2, vary: 0.1, f: (e) => {
+    // cartoon "bonk-splat"
+    tone(e, { type: 'sine', f: 380, f2: 90, d: 0.18, g: 0.7 });
+    noise(e, { t: 0.02, d: 0.12, g: 0.5, ft: 'lowpass', f: 900 });
+    tone(e, { t: 0.12, type: 'triangle', f: 220, f2: 520, d: 0.25, g: 0.25 });
+    return 0.45;
+  } },
+  shiver: { vol: 0.5, vary: 0.1, f: (e) => {
+    for (let i = 0; i < 8; i++) noise(e, { t: i * 0.035, d: 0.025, g: 0.4, ft: 'bandpass', f: 2600, q: 4 });
+    return 0.35;
+  } },
+  stomach: { vol: 0.8, vary: 0.15, f: (e) => {
+    tone(e, { type: 'sawtooth', f: 90, f2: 140, d: 0.35, g: 0.25 });
+    tone(e, { t: 0.3, type: 'sawtooth', f: 130, f2: 70, d: 0.4, g: 0.22 });
+    return 0.8;
   } },
   chew: { vol: 1.1, vary: 0.15, f: (e) => {
     for (let i = 0; i < 3; i++) {

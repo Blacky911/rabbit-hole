@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { events } from '../core/events';
 import { L, num } from '../core/L';
-import { refWeight, endAge } from '../data/breeds';
+import { BREEDS, refWeight, endAge, type BreedId } from '../data/breeds';
 import { h } from '../ui/dom';
 import type { Line } from '../ui/dialog';
 import type { MapMarker } from '../ui/map';
@@ -234,8 +234,8 @@ export class Finale {
     if (exemplary && !this.g.gear.found.logReward) {
       this.g.gear.found.logReward = true;
       this.g.gear.dropAt('salve', 2, LAYOUT.shed.x - LAYOUT.shed.w / 2 + 0.6, LAYOUT.shed.z + 0.9, 0.9);
-      this.g.gear.dropAt('shells', 6, LAYOUT.shed.x - LAYOUT.shed.w / 2 + 0.6, LAYOUT.shed.z - 0.5, 0.9);
-      lines.push(this.sup(L('Mimochodem – váš deník je vzorný. Za odměnu jsem vám na ponk v kůlně nechal dvě měsíčkové masti a krabičku broků. Na krysy, samozřejmě.', 'By the way – your logbook is exemplary. As a reward I left two marigold salves and a box of shells on the shed workbench. For the rats, of course.')));
+      this.g.gear.dropAt('pouch', 1, LAYOUT.shed.x - LAYOUT.shed.w / 2 + 0.6, LAYOUT.shed.z - 0.5, 0.9);
+      lines.push(this.sup(L('Mimochodem – váš deník je vzorný. Za odměnu jsem vám na ponk v kůlně nechal dvě měsíčkové masti a starou koženou sumku na náboje. Na krysy, samozřejmě.', 'By the way – your logbook is exemplary. As a reward I left two marigold salves and an old leather ammo pouch on the shed workbench. For the rats, of course.')));
     }
     await this.g.say(lines);
     this.g.state.phase = 'slaughter';
@@ -287,6 +287,7 @@ export class Finale {
         p.swing = -1;
         this.building = false;
         this.tableBuilt = true;
+        this.g.achievements.unlock('table');
         this.g.garden.colliders.addBox(TABLE.x, TABLE.z, 1.8, 0.95);
         this.g.sfx('build_done');
         events.emit('toast', { text: L('Porážkový stůl postaven!', 'Slaughter table built!'), kind: 'good' });
@@ -436,6 +437,7 @@ export class Finale {
     this.g.camFocus = start.clone();
     this.boost = boost;
     this.boss = this.makeEnemy(vis, 0, start);
+    this.boss.look.m = 0;
     this.mutT = 0;
     this.g.state.phase = 'boss';
     this.resetBrood();
@@ -470,12 +472,18 @@ export class Finale {
       sfx: (n, o) => this.g.sfx(n, o),
       shockwave: (x, z, r) => this.g.combat.shockwave(x, z, r),
       telegraph: (f, t, d) => this.g.combat.telegraph(f, t, d),
+      marker: (x, z, r, t) => this.g.combat.marker(x, z, r, t),
+      beam: (f, t) => this.g.combat.beam(f, t),
+      lob: (f, t, s, d, r) => this.g.combat.lob(f, t, s, d, r),
+      breath: (f, d) => this.g.combat.breath(f, d),
+      chill: (s) => this.g.combat.chill(s),
+      summon: (from, n) => this.summonKits(from, n),
+      playerPos: () => this.g.player.pos,
     };
   }
 
-  private makeEnemy(vis: ReturnType<typeof makeRabbit>, tier: Tier, at: THREE.Vector3): Boss {
-    const R = this.g.research.raising!;
-    const e = new Boss(vis, R.breed, this.boost, this.g.garden.colliders, this.g.garden.houseRegion, this.hooks(), tier);
+  private makeEnemy(vis: ReturnType<typeof makeRabbit>, tier: Tier, at: THREE.Vector3, breed = this.g.research.raising!.breed): Boss {
+    const e = new Boss(vis, breed, this.boost, this.g.garden.colliders, this.g.garden.houseRegion, this.hooks(), tier);
     e.pos.copy(at);
     e.onDeath = (b) => this.onEnemyDeath(b);
     return e;
@@ -488,14 +496,15 @@ export class Finale {
     c.enemies = [this.boss!];
     // exactly the HP the children will have (each is rounded on its own), so the bar ends at 0
     const breed = this.g.research.raising!.breed;
-    c.pendingHp = 3 * Boss.hpFor(breed, this.boost, 1) + 6 * Boss.hpFor(breed, this.boost, 2);
+    const S = breed.boss;
+    c.pendingHp = S.mid * Boss.hpFor(breed, this.boost, 1) + S.splitting * S.small * Boss.hpFor(breed, this.boost, 2);
     c.broodMax = this.boss!.maxHp + c.pendingHp;
   }
 
   private spawnTimers: { at: number; parent: Boss }[] = [];
 
   private onEnemyDeath(b: Boss): void {
-    if (b.tier === 2) {
+    if (b.tier === 2 || (b.tier === 1 && !b.splits)) {
       this.g.sfx('rabbit_squeak', { pitch: 0.5 });
       this.g.combat.gore.spray(b.pos.clone().setY(0.5), new THREE.Vector3(0, 1, 0), 40, 4);
       return;
@@ -508,7 +517,8 @@ export class Finale {
   private burst(parent: Boss): void {
     const c = this.g.combat;
     const tier = (parent.tier + 1) as Tier;
-    const n = parent.tier === 0 ? 3 : 2;
+    const S = this.g.research.raising!.breed.boss;
+    const n = parent.tier === 0 ? S.mid : S.small;
     const at = parent.pos.clone();
     parent.vis.root.visible = false;
     c.gore.spray(at.clone().setY(parent.radius), new THREE.Vector3(0, 1, 0), 220, 7, 1.6);
@@ -528,15 +538,53 @@ export class Finale {
       e.yaw = a;
       e.takeKnock(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), 3.5);
       vis.play('roar');
+      if (tier === 1) e.splits = i < S.splitting;
       c.enemies.push(e);
       c.pendingHp = Math.max(0, c.pendingHp - e.maxHp);
     }
     events.emit('toast', { text: L(`Mutant se roztrhl na ${n} menší!`, `The mutant burst into ${n} smaller ones!`), kind: 'bad' });
   }
 
+  /** a fully mutated enemy of any breed (screenshots / tests, later the arena); not part of the fight */
+  preview(breed: BreedId, x: number, z: number, tier: Tier = 0): Boss {
+    const vis = makeRabbit(breed, 77);
+    vis.setGrowth(1);
+    vis.setMutation(1);
+    vis.root.scale.setScalar(TIER_SCALE[tier] * (breed === 'bo' ? 0.85 : breed === 'mb' ? 0.92 : 1));
+    this.g.scene.add(vis.root);
+    const e = new Boss(vis, BREEDS[breed], 0.5, this.g.garden.colliders, this.g.garden.houseRegion, this.hooks(), tier);
+    e.pos.set(x, 0, z);
+    vis.root.position.set(x, 0, z);
+    e.look.update(0);
+    return e;
+  }
+
+  /** Czech Albin: kits pour out of the burst brood sacs (they add to the brood's HP) */
+  private summonKits(from: Boss, n: number): void {
+    const c = this.g.combat;
+    const breed = from.breed;
+    for (let i = 0; i < n; i++) {
+      const vis = makeRabbit(breed.id, 500 + Math.floor(Math.random() * 1000));
+      vis.setGrowth(1);
+      vis.setMutation(1);
+      vis.root.scale.setScalar(TIER_SCALE[2]);
+      this.g.scene.add(vis.root);
+      const a = from.yaw + Math.PI + (i - 0.5) * 1.2;
+      const e = this.makeEnemy(vis, 2, from.pos.clone().add(new THREE.Vector3(Math.sin(a), 0, Math.cos(a)).multiplyScalar(from.radius + 0.4)), breed);
+      e.yaw = a;
+      e.takeKnock(new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), 3);
+      c.enemies.push(e);
+      c.broodMax += e.maxHp;
+    }
+    c.gore.spray(from.pos.clone().setY(from.radius * 1.5), new THREE.Vector3(0, 1, 0), 60, 5, 1.2);
+    this.g.sfx('splat', { pitch: 0.8 });
+    events.emit('toast', { text: L(`Z vaků na zádech vylezla ${n} mláďata!`, `${n} kits crawled out of the sacs on its back!`), kind: 'bad' });
+  }
+
   private startFight(): void {
     this.g.camFocus = null;
     this.g.combat.active = true;
+    this.g.combat.tookHit = false;
     this.g.combat.refreshHud();
     this.g.rig.lockRotate = true;
     this.g.rig.lockZoom = true;
@@ -577,6 +625,7 @@ export class Finale {
   async victory(): Promise<void> {
     if (this.bossKilledAt) return;
     this.bossKilledAt = performance.now();
+    this.g.achievements.beatBreed(this.g.research.raising!.breed.id, !this.g.combat.tookHit);
     this.g.combat.active = false;
     this.g.combat.showBoss(false);
     this.g.music(null);
@@ -631,6 +680,7 @@ export class Finale {
       if (this.mutT >= 0 && this.mutT < 1) {
         this.mutT = Math.min(1, this.mutT + dt / 3);
         this.boss.vis.setMutation(this.mutT);
+        this.boss.look.m = this.mutT;
         this.boss.vis.setGrowth(1.0);
         if (Math.random() < dt * 3) this.g.shake(0.15);
       }
@@ -638,7 +688,10 @@ export class Finale {
       const list = this.g.combat.enemies;
       for (const e of list) {
         if (!frozen) e.update(dt, this.g.player.pos, !this.g.player.dead);
-        else e.vis.update(dt, { speed: 0 });
+        else {
+          e.vis.update(dt, { speed: 0 });
+          e.look.update(dt);
+        }
       }
       // keep the brood from overlapping
       for (let i = 0; i < list.length; i++)

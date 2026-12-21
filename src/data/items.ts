@@ -97,10 +97,37 @@ export const ITEMS: Record<string, ItemDef> = {
   fishsoup: def('fishsoup', 'consumable', 5, '#d9a55a', '♨'),
   vegsoup: def('vegsoup', 'consumable', 5, '#e07a2a', '♨'),
   rabbitcarrot: def('rabbitcarrot', 'consumable', 5, '#b0623a', '♨'),
+  // game from the garden (hunting) and what is made of it
+  haremeat: def('haremeat', 'material', 10, '#a8443c', '◆'),
+  harefur: def('harefur', 'material', 10, '#a08a6a', '◍'),
+  foxfur: def('foxfur', 'material', 10, '#d9752a', '◍'),
+  pheasantmeat: def('pheasantmeat', 'material', 10, '#c86a5a', '◆'),
+  feather: def('feather', 'material', 30, '#b8743a', '⸙'),
+  venison: def('venison', 'material', 10, '#8a2f2a', '◆'),
+  deerhide: def('deerhide', 'material', 10, '#a5774a', '▰'),
+  furhat: def('furhat', 'upgrade', 1, '#d9752a', '⌒'),
+  hidecoat: def('hidecoat', 'upgrade', 1, '#8a5a35', '▣'),
+  furgloves: def('furgloves', 'upgrade', 1, '#a08a6a', '✊'),
+  foxscarf: def('foxscarf', 'upgrade', 1, '#d9752a', '∾'),
+  pouch: def('pouch', 'upgrade', 1, '#7a5a3a', '▤'),
+  bandolier: def('bandolier', 'upgrade', 1, '#5a3d27', '⫽'),
+  harestew: def('harestew', 'consumable', 5, '#9a4a2a', '♨'),
+  roastpheasant: def('roastpheasant', 'consumable', 5, '#c98a3a', '♨'),
+  pheasantsoup: def('pheasantsoup', 'consumable', 5, '#e0b860', '♨'),
+  venisonsteak: def('venisonsteak', 'consumable', 5, '#7a2a24', '♨'),
+  venisongoulash: def('venisongoulash', 'consumable', 5, '#8a3a1f', '♨'),
 };
 
 /** Consumables that restore HP (key H uses the best fit). */
-export const HEALS: Record<string, number> = { carpveg: 55, eeltomato: 60, smokedeel: 50, catgoulash: 80, amurkale: 60, pikeherb: 55, tenchbaked: 40, fishsoup: 65, vegsoup: 35, rabbitcarrot: 70, salve: 60, goulash: 50, strudel: 45, pie: 40, friedfish: 35, soup: 30, bandage: 25 };
+export const HEALS: Record<string, number> = { harestew: 60, roastpheasant: 65, pheasantsoup: 40, venisonsteak: 85, venisongoulash: 75, carpveg: 55, eeltomato: 60, smokedeel: 50, catgoulash: 80, amurkale: 60, pikeherb: 55, tenchbaked: 40, fishsoup: 65, vegsoup: 35, rabbitcarrot: 70, salve: 60, goulash: 50, strudel: 45, pie: 40, friedfish: 35, soup: 30, bandage: 25 };
+
+/** Satiety (hunger bar) each food gives. Dishes also heal (HEALS). */
+export const FOOD: Record<string, number> = {
+  apple: 8, berries: 5, honey: 10, carrot: 6, tomato: 5, kale: 4,
+  goulash: 45, rabbitcarrot: 55, friedfish: 35, pie: 35, strudel: 40, soup: 30, carpveg: 45, eeltomato: 45, smokedeel: 40,
+  catgoulash: 60, amurkale: 45, pikeherb: 45, tenchbaked: 35, fishsoup: 50, vegsoup: 35,
+  harestew: 55, roastpheasant: 55, pheasantsoup: 40, venisonsteak: 60, venisongoulash: 65,
+};
 
 /** Materials required for the 3-box hutch. */
 export const HUTCH_RECIPE: Record<string, number> = {

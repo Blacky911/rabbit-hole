@@ -318,6 +318,7 @@ export class Max {
         f.state = 'carry';
         f.t = 0;
         this.dog.wag();
+        g.achievements.unlock('max');
       } else if (f.t > 14) {
         this.fetch = null;
         this.restToys();

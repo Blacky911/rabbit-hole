@@ -24,7 +24,8 @@ export class Nature {
   private pickedFlowers = new Set<number>();
   private pickedBushes = new Set<number>();
   private hivesTaken = new Set<number>();
-  private wormsTaken = false;
+  /** digs in the compost today (3 per day) */
+  private wormDigs = 0;
   /** dirty bedding dumped on the compost (2 loads ripen into one batch of compost overnight) */
   compostLoad = 0;
   /** batches of ripe compost waiting in the heap */
@@ -93,11 +94,13 @@ export class Nature {
       x: COMPOST.x + 1.8,
       z: COMPOST.z + 1.5,
       radius: 1.4,
-      label: () => L('Prohrabat kompost (žížaly)', 'Dig in the compost (worms)'),
-      enabled: () => !this.wormsTaken,
+      label: () => L(`Prohrabat kompost – žížaly (${3 - this.wormDigs}× dnes)`, `Dig in the compost – worms (${3 - this.wormDigs}× today)`),
+      enabled: () => this.wormDigs < 3,
       act: () => {
-        if (this.give('worm', 3) === 0) return;
-        this.wormsTaken = true;
+        // a well-fed heap (dirty bedding dumped on it) is full of worms
+        const n = 4 + Math.floor(Math.random() * 3) + (this.compostLoad > 0 || this.compostRipe > 0 ? 2 : 0);
+        if (this.give('worm', n) === 0) return;
+        this.wormDigs++;
         g.sfx('pickup', { pitch: 0.8 });
       },
     });
@@ -482,6 +485,7 @@ export class Nature {
         return;
       }
       this.pickApple(i, k);
+      if (k >= 3) g.achievements.unlock('apple');
       this.appleCd = 0.6;
       return;
     }
@@ -502,7 +506,7 @@ export class Nature {
     this.pickedFlowers.clear();
     this.pickedBushes.clear();
     this.hivesTaken.clear();
-    this.wormsTaken = false;
+    this.wormDigs = 0;
     this.sync();
   }
 
@@ -519,7 +523,7 @@ export class Nature {
       flowers: [...this.pickedFlowers],
       bushes: [...this.pickedBushes],
       hives: [...this.hivesTaken],
-      worms: this.wormsTaken,
+      worms: this.wormDigs,
       compost: this.compostLoad,
       ripe: this.compostRipe,
       fertDays: this.fertDays,
@@ -532,7 +536,7 @@ export class Nature {
 
   restore(
     d:
-      | { flowers: number[]; bushes: number[]; hives: number[]; worms: boolean; compost: number; fert?: boolean; ripe?: number; fertDays?: number; tomatoes?: number[]; appleMask?: number[]; bales?: number[]; splits?: number }
+      | { flowers: number[]; bushes: number[]; hives: number[]; worms: boolean | number; compost: number; fert?: boolean; ripe?: number; fertDays?: number; tomatoes?: number[]; appleMask?: number[]; bales?: number[]; splits?: number }
       | undefined,
   ): void {
     if (!d) return;
@@ -545,7 +549,7 @@ export class Nature {
     this.pickedFlowers = new Set(d.flowers);
     this.pickedBushes = new Set(d.bushes);
     this.hivesTaken = new Set(d.hives);
-    this.wormsTaken = d.worms;
+    this.wormDigs = d.worms === true ? 3 : d.worms === false ? 0 : d.worms;
     this.compostLoad = d.compost;
     this.sync();
   }

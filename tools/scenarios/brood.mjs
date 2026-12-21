@@ -17,7 +17,8 @@ export default async function (page, out) {
   for (let i = 0; i < 12; i++) { await page.keyboard.press('Space'); await page.waitForTimeout(300); }
   await page.waitForFunction(() => window.__game.dialog.open, null, { timeout: 90000 });
   await space(6);
-  const order = ['hyla', 'nzw', 'cal', 'bo', 'mb', 'cs'];
+  const order = ['hyla', 'nzw', 'cal', 'bo', 'mb', 'cs', 'bf', 'vb', 'ca'];
+  await page.screenshot({ path: `${out}/f00b-breeds.png` });
   await page.click(`.bcard:nth-child(${order.indexOf(breed) + 1})`);
   await page.click('.foot button.primary');
   await page.waitForFunction(() => window.__game.dialog.open, null, { timeout: 60000 });

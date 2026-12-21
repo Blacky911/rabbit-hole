@@ -20,6 +20,8 @@ export const MARKER_KINDS = {
   food: { color: '#d9545c', shape: 'square', cs: 'Kuchyň', en: 'Kitchen' },
   fish: { color: '#7fd4ff', shape: 'square', cs: 'Rybaření', en: 'Fishing' },
   ladder: { color: '#d9b27a', shape: 'square', cs: 'Žebřík na střechu', en: 'Ladder to the roof' },
+  game: { color: '#e8a04a', shape: 'diamond', cs: 'Zvěř (lov)', en: 'Game (hunting)' },
+  carcass: { color: '#b0302a', shape: 'square', cs: 'Úlovek ke zpracování', en: 'Kill to process' },
 } as const;
 export type MarkerKind = keyof typeof MARKER_KINDS;
 

@@ -334,6 +334,8 @@ export class Player {
   readonly radius = 0.35;
   walkSpeed = 4.2;
   runSpeed = 7.2;
+  /** hunger / cold slow her down */
+  speedMul = 1;
   private phase = 0;
   private moveAmt = 0;
   /** 0..1 attack swing progress, <0 when idle. */
@@ -838,6 +840,47 @@ export class Player {
       g.rotation.x = -0.18;
       put('head', this.headGroup, g);
     }
+    else if (head === 'furhat') {
+      // fox-fur ushanka: round crown, folded front, ear flaps
+      const g = new THREE.Group();
+      const fur = mat('#c9692a', 0.95);
+      const dome = mesh(new THREE.SphereGeometry(0.122, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), fur);
+      dome.scale.set(1, 0.95, 1.08);
+      g.add(dome);
+      g.add(mesh(new THREE.TorusGeometry(0.118, 0.028, 6, 22), mat('#e3a46a', 1)).rotateX(Math.PI / 2));
+      for (const sd of [-1, 1]) {
+        const flap = mesh(new THREE.BoxGeometry(0.035, 0.11, 0.09), mat('#e3a46a', 1), sd * 0.118, -0.05, 0.0);
+        flap.rotation.z = sd * 0.12;
+        g.add(flap);
+      }
+      g.position.set(0, 0.045, -0.005);
+      g.rotation.x = -0.1;
+      put('head', this.headGroup, g);
+    }
+    if (eq.body === 'hidecoat') {
+      // deerskin coat: longer than the vest, closed, with a fur collar
+      const coat = new Shell(
+        [
+          [-0.16, 0.16, 0.1, 0.1],
+          [-0.06, 0.15, 0.095, 0.094],
+          [0.0, 0.134, 0.09, 0.089],
+          [0.07, 0.121, 0.086, 0.086, 0.002],
+          [0.15, 0.132, 0.09, 0.091, 0.006],
+          [0.22, 0.15, 0.096, 0.097, 0.01, 0.022],
+          [0.275, 0.161, 0.098, 0.098, 0.01, 0.038],
+          [0.33, 0.167, 0.095, 0.097, 0.006, 0.014],
+          [0.375, 0.17, 0.086, 0.09],
+        ],
+        4,
+      );
+      const g = new THREE.Group();
+      g.add(mesh(coat.geometry(30), new THREE.MeshStandardMaterial({ color: '#8a5a35', roughness: 0.85, side: THREE.DoubleSide })));
+      const collar = mesh(new THREE.TorusGeometry(0.075, 0.026, 6, 20), mat('#d9b98a', 1), 0, 0.385, 0.005);
+      collar.rotation.x = Math.PI / 2;
+      g.add(collar);
+      for (const y of [-0.08, 0.02, 0.12, 0.22]) g.add(mesh(new THREE.BoxGeometry(0.03, 0.012, 0.012), mat('#e8dcc0'), 0, y, 0.1 + (y > 0.2 ? 0.004 : 0)));
+      put('body', this.torso, g);
+    }
     if (eq.body === 'vest') {
       // a leather shell slightly larger than the torso, open at the neck
       const vest = new Shell(
@@ -857,6 +900,15 @@ export class Player {
       for (const y of [0.08, 0.16, 0.24]) g.add(mesh(new THREE.SphereGeometry(0.008, 6, 4), mat('#d9cfc0'), 0, y, 0.09 + (y > 0.2 ? 0.006 : 0)));
       put('body', this.torso, g);
     }
+    if (eq.hands === 'furgloves')
+      for (const hnd of this.hands) {
+        const g = new THREE.Group();
+        const palm = mesh(new THREE.SphereGeometry(1, 10, 8), mat('#a08a6a', 0.95), 0, -0.05, 0.003);
+        palm.scale.set(0.025, 0.062, 0.043);
+        g.add(palm);
+        g.add(mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.055, 10), mat('#e8dcc0', 1), 0, 0.008, 0));
+        put('hands', hnd, g);
+      }
     if (eq.hands === 'gloves')
       for (const hnd of this.hands) {
         const g = new THREE.Group();
@@ -884,6 +936,39 @@ export class Player {
         g.add(mesh(new THREE.BoxGeometry(0.022, 0.2, 0.01), mat('#5a3a1e'), sd * 0.085, 0.3, 0.088));
       }
       put('back', this.torso, g);
+    }
+    if (eq.charm === 'foxscarf') {
+      const g = new THREE.Group();
+      const ring = mesh(new THREE.TorusGeometry(0.068, 0.03, 6, 18), mat('#d9752a', 0.95), 0, 0.39, 0.0);
+      ring.rotation.x = Math.PI / 2 - 0.15;
+      g.add(ring);
+      const end = mesh(new THREE.BoxGeometry(0.05, 0.16, 0.025), mat('#d9752a', 0.95), 0.04, 0.31, 0.095);
+      end.rotation.z = 0.15;
+      g.add(end);
+      g.add(mesh(new THREE.BoxGeometry(0.052, 0.035, 0.027), mat('#f2ead8', 1), 0.052, 0.225, 0.097));
+      put('charm', this.torso, g);
+    }
+    if (eq.belt === 'pouch' || eq.belt === 'bandolier') {
+      const g = new THREE.Group();
+      g.add(mesh(new THREE.BoxGeometry(0.06, 0.07, 0.07), mat(eq.belt === 'pouch' ? '#7a5a3a' : '#5a3d27'), 0.135, -0.005, 0.03));
+      g.add(mesh(new THREE.BoxGeometry(0.064, 0.025, 0.074), mat('#5a3a1e'), 0.135, 0.03, 0.03));
+      if (eq.belt === 'bandolier') {
+        // diagonal strap with shells across the chest
+        const strap = mesh(new THREE.BoxGeometry(0.04, 0.48, 0.012), mat('#5a3d27'), 0, 0.19, 0.104);
+        strap.rotation.z = 0.62;
+        g.add(strap);
+        const back = mesh(new THREE.BoxGeometry(0.04, 0.48, 0.012), mat('#5a3d27'), 0, 0.19, -0.1);
+        back.rotation.z = -0.62;
+        g.add(back);
+        for (let k = 0; k < 6; k++) {
+          const sh = mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.032, 6), mat('#c23b2f'), 0, 0, 0);
+          const tt = (k - 2.5) * 0.055;
+          sh.position.set(-Math.sin(0.62) * tt, 0.19 + Math.cos(0.62) * tt, 0.113);
+          sh.rotation.z = 0.62;
+          g.add(sh);
+        }
+      }
+      put('belt', this.torso, g);
     }
     if (eq.charm === 'luckypaw') {
       const g = new THREE.Group();
@@ -919,7 +1004,7 @@ export class Player {
     if (fwd < 0.6) running = false;
     // strafing is a bit slower, back-pedalling much slower
     const dirMul = fwd >= 0.6 ? 1 : fwd > -0.3 ? 0.85 : 0.6;
-    const speed = (running ? this.runSpeed : this.walkSpeed) * (running ? 1 : Math.max(0.35, analog)) * dirMul;
+    const speed = (running ? this.runSpeed : this.walkSpeed) * (running ? 1 : Math.max(0.35, analog)) * dirMul * this.speedMul;
     let mx = 0;
     let mz = 0;
     if (len > 0) {

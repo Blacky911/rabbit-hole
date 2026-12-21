@@ -18,7 +18,7 @@ export interface RabbitVisual {
   radius(): number;
 }
 
-const FUR: Record<BreedId, string> = { nzw: '#f4f4f0', cal: '#f4f4f0', bo: '#8a7f72', mb: '#7f8ea3', cs: '#f4f4f0', hyla: '#f4f4f0' };
+const FUR: Record<BreedId, string> = { nzw: '#f4f4f0', cal: '#f4f4f0', bo: '#8a7f72', mb: '#7f8ea3', cs: '#f4f4f0', hyla: '#f4f4f0', bf: '#d38a45', vb: '#5b687c', ca: '#fbfbf8' };
 
 function placeholder(breed: BreedId): RabbitVisual {
   const root = new THREE.Group();

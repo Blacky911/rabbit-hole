@@ -237,7 +237,10 @@ export class Fishing {
           g.sfx(run.res.junk ? 'pickup' : 'splash', { volume: 0.5, pitch: 1.4 });
           const name = t(ITEMS[run.res.id!].name);
           if (run.res.junk) events.emit('toast', { text: L(`Místo ryby jsi vytáhla ${run.res.junk[0]}. Aspoň něco: +1× ${name}`, `Instead of a fish you pulled out ${run.res.junk[1]}. Better than nothing: +1× ${name}`), kind: 'info' });
-          else events.emit('toast', { text: `🎣 ${L('Zabral', 'Caught')}: ${name}!`, kind: 'good' });
+          else {
+            events.emit('toast', { text: `🎣 ${L('Zabral', 'Caught')}: ${name}!`, kind: 'good' });
+            g.achievements.caughtFish(run.res.id!);
+          }
         }
         break;
       }
