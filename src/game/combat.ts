@@ -5,7 +5,9 @@ import { L } from '../core/L';
 import { h } from '../ui/dom';
 import { HOUSE_SPOTS } from '../world/garden';
 import { itemModel } from '../world/itemModels';
-import { FOOD, HEALS } from '../data/items';
+import { FOOD, HEALS, ITEMS } from '../data/items';
+import { t } from '../core/i18n';
+import { ARROWS } from './gear';
 import { box, cyl, drawerModel, group } from '../world/lowpoly';
 import type { Boss } from './boss';
 import type { Game } from './game';
@@ -31,6 +33,8 @@ const css = `
 .bossbar .track { position:relative; height:18px; border-radius:9px; background:rgba(255,255,255,0.1); overflow:hidden; margin-top:5px; }
 .bossbar .num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:900 12px var(--display, sans-serif); color:#fff; text-shadow:0 1px 2px #000, 0 0 4px #000; }
 .bossbar .fill { height:100%; background:linear-gradient(90deg,#7a0a10,#c4161c,#ff3b30); transition:width .1s; }
+.drawbar { position:absolute; left:50%; top:calc(50% + 26px); width:90px; height:7px; transform:translateX(-50%); border-radius:4px; background:rgba(0,0,0,.45); border:1px solid rgba(255,255,255,.35); overflow:hidden; }
+.drawbar .fill { height:100%; width:0; }
 .wbar { position:absolute; bottom:16px; left:50%; transform:translateX(-50%); display:flex; gap:5px; padding:6px; }
 .wslot { width:58px; height:58px; border-radius:8px; border:1px solid var(--line); background:rgba(255,255,255,0.05); position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:10.5px; text-align:center; line-height:1.1; }
 .wslot.on { border-color:var(--accent); background:rgba(255,207,74,0.15); }
@@ -53,6 +57,16 @@ interface WorldPickup {
   taken: boolean;
   visible: () => boolean;
 }
+
+/** seconds for a full bow draw */
+const DRAW_FULL = 1.1;
+/** arrow kinds: damage multiplier against mutants / game animals */
+const ARROW_VS: Record<string, { enemy: number; game: number }> = {
+  arrow: { enemy: 0.85, game: 0.85 },
+  arrowhunt: { enemy: 0.5, game: 1.4 },
+  arrowwar: { enemy: 1.6, game: 1.2 },
+};
+const ARROW_TAG: Record<string, string> = { arrow: '·', arrowhunt: '🌿', arrowwar: '⚔' };
 
 export class Combat {
   readonly gore: Gore;
@@ -119,6 +133,10 @@ export class Combat {
     boss.style.display = 'none';
     const wbar = h('div', 'panel wbar', undefined, root);
     wbar.style.display = 'none';
+    // bow draw meter under the crosshair
+    this.drawBar = h('div', 'drawbar', undefined, root);
+    this.drawFill = h('div', 'fill', undefined, this.drawBar);
+    this.drawBar.style.display = 'none';
     this.ui = { root, hp, hpTxt, perks, boss, bossFill, bossNm, bossTr, wbar, vign, splats };
     // ammo taken from storage / crafted arrows etc. must show in the weapon bar right away
     events.on('inventoryChanged', () => this.refreshHud());
@@ -132,6 +150,7 @@ export class Combat {
     return {
       owned: this.owned,
       mag: this.mag,
+      arrows: [this.arrowType, this.nocked],
       taken: this.pickups.map((p) => p.taken),
       safeOpen: this.safeOpen,
       drawerOpen: this.drawerOpen,
@@ -143,7 +162,8 @@ export class Combat {
     };
   }
 
-  restore(d: { owned: WeaponId[]; mag: Record<string, number>; taken: boolean[]; safeOpen: boolean; drawerOpen: boolean; crateOpen?: boolean; v?: number; code: string; armor: number; crit: number }): void {
+  restore(d: { owned: WeaponId[]; mag: Record<string, number>; arrows?: string[]; taken: boolean[]; safeOpen: boolean; drawerOpen: boolean; crateOpen?: boolean; v?: number; code: string; armor: number; crit: number }): void {
+    if (d.arrows) [this.arrowType, this.nocked] = d.arrows;
     this.owned = d.owned;
     this.mag = { ...this.mag, ...d.mag };
     // saves before v0.10 had a (removed) chainsaw spot at index 13
@@ -464,9 +484,51 @@ export class Combat {
     this.refreshHud();
   }
 
-  private ammoOf(id: WeaponId): number {
+  /** arrow kind picked for the bow (R cycles) and the kind on the string */
+  arrowType = 'arrow';
+  nocked = 'arrow';
+  /** seconds the bow has been drawn (0 = not drawing) */
+  private drawT = 0;
+  private bowPower = 1;
+  private drawBar!: HTMLDivElement;
+  private drawFill!: HTMLDivElement;
+
+  /** ammo item a gun takes (the bow: the picked arrow kind; out of it → any other kind she has) */
+  private ammoItemOf(id: WeaponId): string | undefined {
     const def = WEAPONS[id];
-    return def.ammoItem ? this.g.state.inventory.count(def.ammoItem) : 0;
+    if (id !== 'bow') return def.ammoItem;
+    const inv = this.g.state.inventory;
+    if (inv.count(this.arrowType) <= 0) {
+      const other = ARROWS.find((a) => inv.count(a) > 0);
+      if (other) this.arrowType = other;
+    }
+    return this.arrowType;
+  }
+
+  private ammoOf(id: WeaponId): number {
+    const a = this.ammoItemOf(id);
+    return a ? this.g.state.inventory.count(a) : 0;
+  }
+
+  /** R with the bow: switch to the next arrow kind she carries (the nocked arrow goes back to the quiver) */
+  private cycleArrows(): void {
+    const inv = this.g.state.inventory;
+    const have = ARROWS.filter((a) => inv.count(a) > 0 || (this.mag.bow > 0 && this.nocked === a));
+    if (have.length < 2) {
+      events.emit('toast', { text: L('Jiný druh šípů nemáš – lovecké a útočné vyrobíš v dílně.', 'No other kind of arrows – craft hunting and war arrows at the workbench.'), kind: 'info' });
+      return;
+    }
+    const next = have[(have.indexOf(this.mag.bow > 0 ? this.nocked : this.arrowType) + 1) % have.length];
+    if (this.mag.bow > 0) {
+      // back into the quiver (or onto the ground when the quiver is full)
+      this.g.gear.giveOrDrop(this.nocked, 1);
+      this.mag.bow = 0;
+    }
+    this.arrowType = next;
+    this.drawT = 0;
+    this.reloadT = 0; // a reload in progress would still put the old kind on the string
+    events.emit('toast', { text: `🏹 ${t(ITEMS[next].name)} (${inv.count(next)})`, kind: 'info' });
+    this.reload();
   }
 
   private reload(): void {
@@ -477,6 +539,7 @@ export class Combat {
     const need = def.magazine! - this.mag[id];
     if (need <= 0 || this.ammoOf(id) <= 0) return;
     this.reloadT = id === 'shotgun' ? def.reload! * Math.min(need, this.ammoOf(id)) + 0.3 : def.reload!;
+    if (id === 'bow') this.nocked = this.ammoItemOf(id)!;
     this.g.sfx(id === 'bow' ? 'bow_draw' : 'reload');
   }
 
@@ -538,6 +601,11 @@ export class Combat {
     const p = this.g.player;
     const bow = id === 'bow';
     p.recoil = id === 'shotgun' ? 1 : id === 'vz58' ? 0.35 : bow ? 0.25 : 0.5;
+    // bow: draw strength (a quick tap 0.45×, a full draw 1.2×) and the arrow kind
+    const arrow = bow ? this.nocked : '';
+    const drawMul = bow ? 0.45 + 0.75 * this.bowPower : 1;
+    const vsEnemy = bow ? (ARROW_VS[arrow]?.enemy ?? 1) : 1;
+    const vsGame = bow ? (ARROW_VS[arrow]?.game ?? 1) : 1;
     this.g.sfx(id === 'vz58' ? 'rifle' : id === 'bow' ? 'bow' : id);
     if (!bow) this.g.shake(id === 'shotgun' ? 0.35 : id === 'vz58' ? 0.08 : 0.12);
     if (id === 'shotgun') setTimeout(() => this.g.sfx('shell_drop'), 350);
@@ -594,13 +662,13 @@ export class Combat {
         if (enemy) {
           const falloff = id === 'shotgun' ? Math.max(0.35, 1 - hit.distance / def.range) : 1;
           const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : dir.clone().negate();
-          this.damageEnemy(enemy, def.damage * falloff, hit.object, hit.point, n, dir, id, i < 3 || id !== 'shotgun');
+          this.damageEnemy(enemy, def.damage * falloff * drawMul * vsEnemy, hit.object, hit.point, n, dir, id, i < 3 || id !== 'shotgun');
           stuckIn = hit.object;
           anyHit = true;
           if (id === 'shotgun' && hit.distance < 3 && i === 0) this.screenSplat(6);
         } else if (this.g.wildlife.ownerOf(hit.object)) {
           const falloff = id === 'shotgun' ? Math.max(0.35, 1 - hit.distance / def.range) : 1;
-          this.g.wildlife.hit(this.g.wildlife.ownerOf(hit.object)!, def.damage * falloff, hit.point, dir, id);
+          this.g.wildlife.hit(this.g.wildlife.ownerOf(hit.object)!, def.damage * falloff * drawMul * vsGame, hit.point, dir, id, arrow);
           stuckIn = hit.object;
           anyHit = true;
         } else this.gore.spray(hit.point, dir.clone().negate(), 0, 0); // wall hit: no blood
@@ -893,7 +961,7 @@ export class Combat {
       if (i < 10) h('span', 'k', String((i + 1) % 10), s);
       h('span', '', weaponName(id), s);
       const def = WEAPONS[id];
-      if (def.kind === 'gun') h('span', 'a', `${this.mag[id]}/${this.ammoOf(id)}`, s);
+      if (def.kind === 'gun') h('span', 'a', `${this.mag[id]}/${this.ammoOf(id)}${id === 'bow' ? ` ${ARROW_TAG[this.mag.bow > 0 ? this.nocked : this.arrowType] ?? ''}` : ''}`, s);
     });
   }
 
@@ -935,7 +1003,10 @@ export class Combat {
         const n = (i + (inp.wheel > 0 ? 1 : -1) + this.owned.length) % this.owned.length;
         this.equip(this.owned[n]);
       }
-      if (inp.wasPressed('KeyR')) this.reload();
+      if (inp.wasPressed('KeyR')) {
+        if (this.current === 'bow') this.cycleArrows();
+        else this.reload();
+      }
       if (inp.wasPressed('KeyH')) this.heal();
       // dash
       if (this.active && inp.wasPressed('Space') && this.dashCd <= 0) {
@@ -949,7 +1020,30 @@ export class Combat {
       // attack
       const id = this.current;
       const auto = id === 'pistol' || id === 'vz58';
-      if ((inp.mouseClicked || (auto && inp.mouseDown)) && this.cd <= 0 && this.reloadT <= 0) this.attack();
+      if (id === 'bow' && this.mag.bow > 0) {
+        // hold to draw the bow, release to shoot: the longer the draw, the harder the hit
+        if (inp.mouseDown && this.cd <= 0 && this.reloadT <= 0) {
+          if (this.drawT === 0) this.g.sfx('bow_draw', { volume: 0.7 });
+          this.drawT = Math.min(DRAW_FULL, this.drawT + dt);
+        } else if (this.drawT > 0 && !inp.mouseDown) {
+          this.bowPower = Math.min(1, this.drawT / DRAW_FULL);
+          this.drawT = 0;
+          this.attack();
+        } else if (inp.mouseClicked && this.cd <= 0 && this.reloadT <= 0) {
+          // a tap shorter than one frame: a weak shot
+          this.bowPower = 0;
+          this.attack();
+        }
+      } else if ((inp.mouseClicked || (auto && inp.mouseDown)) && this.cd <= 0 && this.reloadT <= 0) this.attack();
+    } else this.drawT = 0;
+    // draw meter + the arm pulled back a bit
+    const drawing = this.drawT > 0 && this.current === 'bow';
+    this.drawBar.style.display = drawing ? 'block' : 'none';
+    if (drawing) {
+      const k = this.drawT / DRAW_FULL;
+      this.drawFill.style.width = `${Math.round(k * 100)}%`;
+      this.drawFill.style.background = k >= 1 ? '#3fbf4a' : '#ffcf4a';
+      p.recoil = -0.15 * k;
     }
     if (this.dashT > 0) {
       this.dashT -= dt;
@@ -975,7 +1069,7 @@ export class Combat {
         const def = WEAPONS[this.current];
         const need = def.magazine! - this.mag[this.current];
         const n = Math.min(need, this.ammoOf(this.current));
-        this.g.state.inventory.remove(def.ammoItem!, n);
+        this.g.state.inventory.remove(this.current === 'bow' ? this.nocked : def.ammoItem!, n);
         this.mag[this.current] += n;
         this.refreshHud();
       }

@@ -66,6 +66,8 @@ interface Animal {
   alert?: number;
   /** seconds without real progress (stuck on a corner) */
   stuckT?: number;
+  /** hit by a war arrow: half the loot */
+  spoiled?: boolean;
 }
 
 /** how long an animal watches a crouched player before it bolts */
@@ -274,8 +276,10 @@ export class Wildlife {
   }
 
   /** a shot / swing hit an animal */
-  hit(a: Animal, dmg: number, point: THREE.Vector3, dir: THREE.Vector3, weapon: WeaponId): void {
+  hit(a: Animal, dmg: number, point: THREE.Vector3, dir: THREE.Vector3, weapon: WeaponId, arrow = ''): void {
     if (a.state === 'dead') return;
+    // barbed war arrows tear the pelt and the meat
+    if (arrow === 'arrowwar') a.spoiled = true;
     // sneaking up crouched on an animal that has not bolted yet: a clean, double hit
     if (this.g.player.crouched && a.state !== 'flee' && a.state !== 'fly') {
       dmg *= 2;
@@ -363,10 +367,14 @@ export class Wildlife {
     }
     const K = KINDS[a.kind];
     const got: string[] = [];
-    for (const [id, n] of Object.entries(K.drops)) {
+    for (const [id, n0] of Object.entries(K.drops)) {
+      const n = a.spoiled ? Math.floor(n0 / 2) : n0;
+      if (n <= 0) continue;
       g.gear.giveOrDrop(id, n);
       got.push(`${n}× ${t(ITEMS[id].name)}`);
     }
+    if (a.spoiled) got.push(L('(roztrhané útočným šípem – méně kořisti)', '(torn by a war arrow – less loot)'));
+    if (!got.length) got.push(L('nic použitelného', 'nothing usable'));
     g.sfx('hit_cut');
     g.combat.gore.spray(a.pos.clone().setY(0.2), new THREE.Vector3(0, 1, 0), 8, 2, 0.6);
     events.emit('toast', { text: `${L(K.cs, K.en)}: ${got.join(', ')}`, kind: 'good' });

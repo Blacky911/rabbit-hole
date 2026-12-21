@@ -103,10 +103,10 @@ Zkouškové zrušeno (21. 12.).
 - [x] v0.14.1: zplacatělý mutant (lopata) se nehýbe ani neútočí, dokud se nevrátí do tvaru (zruší i rozběhnutý speciální útok); zplacatělá zvěř leží.
 - [x] v0.14.1: přikrčení – Ctrl / C (ovladač: stisk pravé páčky) přepíná, Mezerník vstane; pomalejší chůze, bez běhu; zvěř si hráčky všimne až na 30 % vzdálenosti a nejdřív se zarazí a kouká (1,6 s), tichý zásah nevyplašeného zvířete = dvojnásobné poškození.
 - [x] v0.14.1: AI zvěře – obcházení budov přes rohy (společný `game/pathing.ts` s mutanty v Přežití, dům vč. žebříku), klouzání po zdi domu, detekce zaseknutí (nový cíl / ostrá otočka při útěku).
-- [ ] Modulární batohy (víc typů, rozšiřitelné o pouche), toulec se šípy jako součást výbavy.
-- [ ] Opasek jako základ + pouche na něj (nosnost podle pouchí; materiál podle četnosti zvěře), pouzdro na nohu (+2 místa); každá výbava zpomaluje.
-- [ ] Dýmák a rybářský prut jako skutečné předměty v inventáři (model + místo).
-- [ ] Luk: natahování (delší držení = větší poškození); typy šípů – základní, lovecký (zvěř bez poškození kořisti, slabý na mutanty), útočný (silný na mutanty, méně kořisti ze zvěře).
+- [x] v0.15.0: modulární nošení – batohy (pytel 4 místa/1 úchyt, kožený vak 6/2, srnčí krosna 8/3) a opasky (provazový 2 úchyty, kožený 3, lovecký pás 4 + vlastní nábojovnice) mají úchyty na moduly: hadrová kapsička +1, zaječí kapsa +2, velká srnčí brašna +4, sumka na náboje (+1 zásobník / 4 broky), toulec (+20 šípů). Materiál podle četnosti zvěře (zajíc → malé věci, liška → toulec, srnka → velké). Úchyty pod postavou v inventáři (klik / přetažení / ovladač), moduly se při výměně batohu přesunou.
+- [x] v0.15.0: nový slot Noha – stehenní brašna (+2) / srnčí (+3); všechno vybavení má hmotnost a zpomaluje (1,5 % za kg, max 30 %), v inventáři „⚖ výbava x kg · rychlost −y %“. Vše vidět i na postavě (krosna, toulec přes záda, kapsy, brašna na stehně).
+- [x] v0.15.0: dýmák a rybářský prut jsou předměty (model, místo v inventáři); staré savy je dostanou do inventáře, sumka-opasek → provazový opasek se sumkou, vak → + zaječí kapsa.
+- [x] v0.15.0: luk se natahuje (drž útok, ukazatel pod zaměřovačem; ťuknutí 0,45×, plný nátah 1,1 s = 1,2×); šípy základní (0,85× na vše), lovecké (zvěř 1,4×, mutanti 0,5×, celá kořist), útočné (mutanti 1,6×, zvěř 1,2×, poloviční kořist); R / X přepíná druh, všechny druhy sdílí limit toulce.
 
 ## Fáze 5 – rezerva (22.–23. 12.)
 - [ ] Opravy z dalšího hraní, balanc, kontrola ovladače.

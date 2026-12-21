@@ -63,7 +63,8 @@ const GEAR_SLOTS: { slot: EquipSlot; cs: string; en: string; items: string[] }[]
   { slot: 'body', cs: 'Tělo', en: 'Body', items: ['vest', 'hidecoat'] },
   { slot: 'hands', cs: 'Ruce', en: 'Hands', items: ['gloves', 'furgloves'] },
   { slot: 'charm', cs: 'Talisman', en: 'Charm', items: ['luckypaw', 'foxscarf'] },
-  { slot: 'belt', cs: 'Opasek', en: 'Belt', items: ['pouch', 'bandolier'] },
+  // a belt comes with its mounts full of ammo pouches (and a quiver when the bow is taken)
+  { slot: 'belt', cs: 'Opasek', en: 'Belt', items: ['leatherbelt', 'bandolier'] },
 ];
 /** where the fight starts: the player on the lawn south of the hutch, the mutant towards the house */
 const PLAYER_AT = new THREE.Vector3(0, 0, 14);
@@ -131,6 +132,8 @@ export class Arena {
       /* corrupted storage – defaults */
     }
     this.prefs.weapons = this.prefs.weapons.filter((w) => w in WEAPONS).slice(0, MAX_WEAPONS);
+    // the ammo pouch used to be a belt
+    if (this.prefs.gear.belt === 'pouch') this.prefs.gear.belt = 'leatherbelt';
     if (!(this.prefs.breed in BREEDS)) this.prefs.breed = STARTER;
   }
 
@@ -402,6 +405,9 @@ export class Arena {
       this.applyScene();
       // loadout: gear first (belt pouches raise the ammo limit), then a full ammo supply and the dishes
       for (const s of GEAR_SLOTS) g.gear.equip[s.slot] = P.gear[s.slot] ?? null;
+      const belt = g.gear.equip.belt;
+      const n = belt ? GEAR[belt].mounts ?? 0 : 0;
+      g.gear.mods = { back: [], belt: Array.from({ length: n }, (_, k) => (P.weapons.includes('bow') && k === n - 1 ? 'quiver' : 'pouch')) };
       g.gear.apply();
       const inv = g.state.inventory;
       inv.slots = new Array(inv.size).fill(null);

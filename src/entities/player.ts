@@ -794,6 +794,39 @@ export class Player {
   }
 
   /** Show worn equipment on the body (ids from the gear slots). */
+  /** a module (pocket, ammo pouch, quiver…) to hang on a belt or a pack; built facing +Z */
+  private moduleMesh(
+    id: string,
+    mat: (c: string, rough?: number) => THREE.Material,
+    mesh: (g: THREE.BufferGeometry, m: THREE.Material, x?: number, y?: number, z?: number) => THREE.Mesh,
+    onBelt: boolean,
+  ): THREE.Group {
+    const g = new THREE.Group();
+    if (id === 'quiver') {
+      const h = onBelt ? 0.34 : 0.42;
+      const tube = mesh(new THREE.CylinderGeometry(0.035, 0.03, h, 8), mat('#7a4a2a'), 0, onBelt ? -h / 2 + 0.06 : 0, 0);
+      g.add(tube);
+      for (let k = 0; k < 4; k++) {
+        const top = (onBelt ? 0.06 : h / 2) + 0.06;
+        g.add(mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.14, 4), mat('#c9a46b'), (k - 1.5) * 0.012, top, (k % 2) * 0.012 - 0.006));
+        g.add(mesh(new THREE.BoxGeometry(0.003, 0.04, 0.025), mat(k % 2 ? '#4f8a3a' : '#d23b2a'), (k - 1.5) * 0.012, top + 0.06, (k % 2) * 0.012 - 0.006));
+      }
+      if (onBelt) g.rotation.x = 0.15;
+      return g;
+    }
+    const size: Record<string, [number, number, number, string]> = {
+      clothpocket: [0.05, 0.055, 0.03, '#b9a27a'],
+      pocket: [0.06, 0.065, 0.04, '#a08a6a'],
+      bigpouch: [0.085, 0.085, 0.05, '#8a6a46'],
+      pouch: [0.06, 0.07, 0.05, '#7a5a3a'],
+    };
+    const [w, hh, d, c] = size[id] ?? [0.05, 0.05, 0.04, '#7a5a3a'];
+    g.add(mesh(new THREE.BoxGeometry(w, hh, d), mat(c), 0, 0, d / 2));
+    g.add(mesh(new THREE.BoxGeometry(w * 1.04, hh * 0.32, d * 1.06), mat('#5a3a1e'), 0, hh * 0.36, d / 2));
+    if (id === 'pouch') for (let k = 0; k < 3; k++) g.add(mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.02, 5), mat('#c23b2f'), (k - 1) * 0.015, hh * 0.55, d * 0.6));
+    return g;
+  }
+
   setGear(eq: Record<string, string | null>): void {
     const key = JSON.stringify(eq);
     if (key === this.gearKey) return;
@@ -921,9 +954,15 @@ export class Player {
         g.add(mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.05, 10), mat('#8a5a25'), 0, 0.005, 0));
         put('hands', hnd, g);
       }
-    if (eq.back === 'sack' || eq.back === 'bag') {
+    if (eq.back === 'sack' || eq.back === 'bag' || eq.back === 'framepack') {
       const g = new THREE.Group();
-      if (eq.back === 'sack') {
+      if (eq.back === 'framepack') {
+        // wooden frame poles + a deerskin bag lashed on, taller than the other packs
+        for (const sd of [-1, 1]) g.add(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.52, 6), mat('#7a5634'), sd * 0.11, 0.24, -0.2));
+        g.add(mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.24, 6).rotateZ(Math.PI / 2), mat('#7a5634'), 0, 0.47, -0.2));
+        g.add(mesh(new THREE.BoxGeometry(0.22, 0.3, 0.13), mat('#8a6a46'), 0, 0.24, -0.165));
+        g.add(mesh(new THREE.BoxGeometry(0.225, 0.08, 0.135), mat('#6e4628'), 0, 0.36, -0.163));
+      } else if (eq.back === 'sack') {
         g.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.26, 10), mat('#a68b5b'), 0, 0.2, -0.17));
         g.add(mesh(new THREE.ConeGeometry(0.1, 0.07, 10), mat('#a68b5b'), 0, 0.365, -0.17));
       } else {
@@ -951,10 +990,14 @@ export class Player {
       g.add(mesh(new THREE.BoxGeometry(0.052, 0.035, 0.027), mat('#f2ead8', 1), 0.052, 0.225, 0.097));
       put('charm', this.torso, g);
     }
-    if (eq.belt === 'pouch' || eq.belt === 'bandolier') {
+    if (eq.belt) {
+      // the belt round the waist
       const g = new THREE.Group();
-      g.add(mesh(new THREE.BoxGeometry(0.06, 0.07, 0.07), mat(eq.belt === 'pouch' ? '#7a5a3a' : '#5a3d27'), 0.135, -0.005, 0.03));
-      g.add(mesh(new THREE.BoxGeometry(0.064, 0.025, 0.074), mat('#5a3a1e'), 0.135, 0.03, 0.03));
+      const ring = mesh(new THREE.TorusGeometry(0.122, eq.belt === 'ropebelt' ? 0.009 : 0.012, 5, 28), mat(eq.belt === 'ropebelt' ? '#c9a46b' : eq.belt === 'bandolier' ? '#5a3d27' : '#6e4628'), 0, -0.012, 0);
+      ring.rotation.x = Math.PI / 2;
+      ring.scale.set(1, 0.66, 1);
+      g.add(ring);
+      if (eq.belt !== 'ropebelt') g.add(mesh(new THREE.BoxGeometry(0.04, 0.03, 0.01), mat('#d9a62c', 0.4), 0, -0.012, 0.083));
       if (eq.belt === 'bandolier') {
         // diagonal strap with shells across the chest
         const strap = mesh(new THREE.BoxGeometry(0.04, 0.48, 0.012), mat('#5a3d27'), 0, 0.19, 0.104);
@@ -971,7 +1014,57 @@ export class Player {
           g.add(sh);
         }
       }
+      // modules on the belt: hips first, then the back of the belt
+      const spots: [number, number, number][] = [
+        [-0.13, 0.0, 0.02],
+        [0.13, 0.0, 0.02],
+        [-0.085, -0.075, -1],
+        [0.085, -0.075, -1],
+      ];
+      (eq.mt ?? '').split(',').forEach((m, k) => {
+        if (!m || !spots[k]) return;
+        const [x, z, f] = spots[k];
+        const o = this.moduleMesh(m, mat, mesh, true);
+        o.position.set(x, -0.03, z);
+        o.rotation.y = f < 0 ? Math.PI : x < 0 ? -Math.PI / 2 : Math.PI / 2;
+        g.add(o);
+      });
       put('belt', this.torso, g);
+    }
+    // modules on the backpack: on its sides and under it
+    if (eq.back && eq.mb) {
+      const g = new THREE.Group();
+      const spots: [number, number, number][] = [
+        [-0.15, 0.2, -0.17],
+        [0.15, 0.2, -0.17],
+        [0, 0.06, -0.24],
+      ];
+      eq.mb.split(',').forEach((m, k) => {
+        if (!m || !spots[k]) return;
+        const [x, y, z] = spots[k];
+        const o = this.moduleMesh(m, mat, mesh, false);
+        o.position.set(x, y, z);
+        if (m === 'quiver') {
+          // across the back, arrows over the shoulder
+          o.position.set(x * 0.6, 0.27, -0.25);
+          o.rotation.z = x <= 0 ? -0.45 : 0.45;
+        } else o.rotation.y = x < 0 ? -Math.PI / 2 : x > 0 ? Math.PI / 2 : Math.PI;
+        g.add(o);
+      });
+      put('backmods', this.torso, g);
+    }
+    // thigh bag on the right leg, strapped round the thigh
+    if (eq.leg === 'legbag' || eq.leg === 'deerlegbag') {
+      const g = new THREE.Group();
+      const c = eq.leg === 'legbag' ? '#7a5a3a' : '#8a6a46';
+      g.add(mesh(new THREE.BoxGeometry(0.035, 0.14, 0.1), mat(c), -0.088, -0.17, 0.005));
+      g.add(mesh(new THREE.BoxGeometry(0.038, 0.045, 0.104), mat('#5a3a1e'), -0.09, -0.115, 0.005));
+      for (const y of [-0.13, -0.22]) {
+        const st = mesh(new THREE.TorusGeometry(0.072, 0.006, 4, 16), mat('#3a2414'), 0, y, 0);
+        st.rotation.x = Math.PI / 2;
+        g.add(st);
+      }
+      put('leg', this.legR, g);
     }
     if (eq.charm === 'luckypaw') {
       const g = new THREE.Group();

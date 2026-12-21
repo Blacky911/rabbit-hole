@@ -11,12 +11,16 @@ export class Inventory {
   slots: (Slot | null)[];
   /** carry limit per item (ammo without a pouch…); null = only the stack sizes limit it */
   cap: ((id: string) => number) | null = null;
+  /** items sharing one carry limit (all kinds of arrows) */
+  group: ((id: string) => string[] | null) | null = null;
   constructor(size: number) {
     this.slots = new Array(size).fill(null);
   }
 
   private capLeft(id: string): number {
-    return this.cap ? Math.max(0, this.cap(id) - this.count(id)) : Infinity;
+    if (!this.cap) return Infinity;
+    const ids = this.group?.(id) ?? [id];
+    return Math.max(0, this.cap(id) - ids.reduce((n, x) => n + this.count(x), 0));
   }
 
   get size(): number {

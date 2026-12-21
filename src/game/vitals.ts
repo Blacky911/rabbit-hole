@@ -148,7 +148,7 @@ export class Vitals {
       else this.warm = Math.max(0, this.warm - (12 - f) * 0.035 * dt);
     }
     // effects
-    let mul = 1;
+    let mul = g.gear.speedMul();
     if (this.food < 20) mul *= 0.88;
     if (this.warm < 25) mul *= 0.9;
     if (g.combat.slowT > 0) mul *= 0.55;

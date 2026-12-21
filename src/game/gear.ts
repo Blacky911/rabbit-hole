@@ -13,36 +13,65 @@ import { itemModel } from '../world/itemModels';
 import type { Game } from './game';
 import { FEEDS } from './raising';
 
-export type EquipSlot = 'head' | 'body' | 'hands' | 'back' | 'charm' | 'belt';
-export const SLOTS: EquipSlot[] = ['head', 'body', 'hands', 'back', 'charm', 'belt'];
+export type EquipSlot = 'head' | 'body' | 'hands' | 'back' | 'charm' | 'belt' | 'leg';
+export const SLOTS: EquipSlot[] = ['head', 'body', 'hands', 'back', 'charm', 'belt', 'leg'];
+/** carriers with mounts for modules (pouches) */
+export type Carrier = 'back' | 'belt';
+export const CARRIERS: Carrier[] = ['back', 'belt'];
+/** every kind of arrow (they share one carry limit) */
+export const ARROWS = ['arrow', 'arrowhunt', 'arrowwar'];
 
 interface GearDef {
-  slot: EquipSlot;
+  /** 'mod' = a module hung on a mount of a backpack or a belt */
+  slot: EquipSlot | 'mod';
+  /** kg – everything worn slows her down */
+  weight: number;
+  /** mounts for modules (backpacks, belts) */
+  mounts?: number;
+  /** extra arrows carried (quiver, bandolier) */
+  arrows?: number;
   armor?: number; // damage multiplier (0.7 = −30 %)
   melee?: number; // melee damage multiplier
   crit?: number; // crit chance
   slots?: number; // extra inventory slots
   warm?: number; // warmth (each point = +3 °C felt)
-  ammo?: number; // carried ammo multiplier (magazines)
+  ammo?: number; // extra magazines / shell loads carried
 }
 
 /** Wearable items and what they do. */
 export const GEAR: Record<string, GearDef> = {
-  pot: { slot: 'head', armor: 0.88 },
-  cap: { slot: 'head', armor: 0.82, warm: 1 },
-  furhat: { slot: 'head', armor: 0.85, warm: 3 },
-  wreath: { slot: 'head', crit: 0.1 },
-  vest: { slot: 'body', armor: 0.72, warm: 1 },
-  hidecoat: { slot: 'body', armor: 0.62, warm: 4 },
-  gloves: { slot: 'hands', melee: 1.25, warm: 1 },
-  furgloves: { slot: 'hands', melee: 1.2, warm: 2 },
-  sack: { slot: 'back', slots: 4 },
-  bag: { slot: 'back', slots: 8 },
-  luckypaw: { slot: 'charm', crit: 0.15 },
-  foxscarf: { slot: 'charm', crit: 0.05, warm: 2 },
-  pouch: { slot: 'belt', ammo: 2 },
-  bandolier: { slot: 'belt', ammo: 3 },
+  pot: { slot: 'head', armor: 0.88, weight: 1.2 },
+  cap: { slot: 'head', armor: 0.82, warm: 1, weight: 0.3 },
+  furhat: { slot: 'head', armor: 0.85, warm: 3, weight: 0.4 },
+  wreath: { slot: 'head', crit: 0.1, weight: 0.05 },
+  vest: { slot: 'body', armor: 0.72, warm: 1, weight: 1.5 },
+  hidecoat: { slot: 'body', armor: 0.62, warm: 4, weight: 2.5 },
+  gloves: { slot: 'hands', melee: 1.25, warm: 1, weight: 0.2 },
+  furgloves: { slot: 'hands', melee: 1.2, warm: 2, weight: 0.3 },
+  // backpacks: slots + mounts for modules
+  sack: { slot: 'back', slots: 4, mounts: 1, weight: 0.4 },
+  bag: { slot: 'back', slots: 6, mounts: 2, weight: 0.8 },
+  framepack: { slot: 'back', slots: 8, mounts: 3, weight: 2 },
+  luckypaw: { slot: 'charm', crit: 0.15, weight: 0.05 },
+  foxscarf: { slot: 'charm', crit: 0.05, warm: 2, weight: 0.2 },
+  // belts: only mounts (the bandolier also carries some ammo itself)
+  ropebelt: { slot: 'belt', mounts: 2, weight: 0.1 },
+  leatherbelt: { slot: 'belt', mounts: 3, weight: 0.3 },
+  bandolier: { slot: 'belt', mounts: 4, ammo: 1, arrows: 10, weight: 0.6 },
+  // thigh bags
+  legbag: { slot: 'leg', slots: 2, weight: 0.4 },
+  deerlegbag: { slot: 'leg', slots: 3, weight: 0.6 },
+  // modules for the mounts
+  clothpocket: { slot: 'mod', slots: 1, weight: 0.1 },
+  pocket: { slot: 'mod', slots: 2, weight: 0.2 },
+  bigpouch: { slot: 'mod', slots: 4, weight: 0.5 },
+  pouch: { slot: 'mod', ammo: 1, weight: 0.3 },
+  quiver: { slot: 'mod', arrows: 20, weight: 0.4 },
 };
+
+/** speed lost per kg of worn gear (capped) */
+const SLOW_PER_KG = 0.015;
+const MAX_SLOW = 0.3;
 
 const SLOT_NAME: Record<EquipSlot, [string, string]> = {
   head: ['Hlava', 'Head'],
@@ -51,9 +80,10 @@ const SLOT_NAME: Record<EquipSlot, [string, string]> = {
   back: ['Záda', 'Back'],
   charm: ['Talisman', 'Charm'],
   belt: ['Opasek', 'Belt'],
+  leg: ['Noha', 'Leg'],
 };
 
-const SLOT_GLYPH: Record<EquipSlot, string> = { head: '⛑️', body: '👕', hands: '🧤', back: '🎒', charm: '🍀', belt: '🎯' };
+const SLOT_GLYPH: Record<EquipSlot, string> = { head: '⛑️', body: '👕', hands: '🧤', back: '🎒', charm: '🍀', belt: '🎯', leg: '🦵' };
 
 /** slot box positions inside the 330×380 doll panel (next to the matching body part) */
 const DOLL_POS: Record<EquipSlot, { x: number; y: number }> = {
@@ -63,6 +93,7 @@ const DOLL_POS: Record<EquipSlot, { x: number; y: number }> = {
   back: { x: 250, y: 130 },
   hands: { x: 8, y: 250 },
   belt: { x: 250, y: 250 },
+  leg: { x: 8, y: 340 },
 };
 
 /** simple drawn silhouette (Pajonado: long hair, T-shirt, jeans, boots) + leader lines to the slots */
@@ -84,8 +115,10 @@ const DOLL_SVG = `<svg viewBox="0 0 330 380" width="330" height="380" aria-hidde
   <g fill="#3fb6d8" opacity=".9"><path d="M152 118 h26 l-4 5 h-18 Z M155 126 h20 l-4 5 h-12 Z M159 134 h12 l-3 5 h-6 Z M162 142 h6 l-3 6 Z"/></g>
 </svg>`;
 
+type DragFrom = { inv: number } | { eq: EquipSlot } | { mnt: [Carrier, number] };
+
 export type Station = 'bench' | 'kitchen';
-type RecipeGroup = 'farm' | 'gear' | 'heal' | 'tools' | 'food';
+type RecipeGroup = 'farm' | 'gear' | 'carry' | 'heal' | 'tools' | 'food';
 
 export interface Recipe {
   id: string;
@@ -108,6 +141,7 @@ export interface Recipe {
 const GROUP_NAME: Record<RecipeGroup, [string, string]> = {
   farm: ['Pro králíky', 'For the rabbits'],
   gear: ['Vybavení na sebe', 'Wearables'],
+  carry: ['Batohy, opasky a moduly', 'Packs, belts & modules'],
   heal: ['Léčení', 'Healing'],
   tools: ['Nástroje a zbraně', 'Tools & weapons'],
   food: ['Jídlo (životy + sytost)', 'Food (HP + satiety)'],
@@ -119,8 +153,21 @@ export const RECIPES: Recipe[] = [
   { id: 'autowater', station: 'bench', group: 'farm', cs: 'Automatická napáječka', en: 'Automatic drinker', descCs: 'Láhve s napáječkou do všech boxů – králíci mají vodu pořád, kbelíky odpadají.', descEn: 'Drinking bottles in every box – the rabbits always have water, no more buckets.', need: { plank: 1, scrap: 2 }, once: true, icon: 'autowater', effect: (g) => { g.gear.flags.autowater = true; g.research.syncVisuals(); } },
   { id: 'hayrack', station: 'bench', group: 'farm', cs: 'Žlab na seno', en: 'Hay rack', descCs: 'Méně rozházeného sena: seno má o 30 % vyšší krmnou hodnotu.', descEn: 'Less wasted hay: hay feed value +30%.', need: { plank: 1, rope: 1 }, once: true, icon: 'hayrack', effect: (g) => (g.gear.flags.hayrack = true) },
   // ---- workbench: wearables
-  { id: 'sack', station: 'bench', group: 'gear', gives: 'sack', once: true, cs: 'Pytlový batoh', en: 'Burlap backpack', descCs: 'Na záda: +4 místa v inventáři.', descEn: 'Back slot: +4 inventory slots.', need: { cloth: 2, rope: 1 } },
-  { id: 'bag', station: 'bench', group: 'gear', gives: 'bag', once: true, cs: 'Kožený vak', en: 'Leather bag', descCs: 'Na záda: +8 míst v inventáři.', descEn: 'Back slot: +8 inventory slots.', need: { skin: 1, cloth: 1 } },
+  { id: 'sack', station: 'bench', group: 'carry', gives: 'sack', once: true, cs: 'Pytlový batoh', en: 'Burlap backpack', descCs: 'Na záda: +4 místa, 1 úchyt pro modul. 0,4 kg.', descEn: 'Back: +4 slots, 1 mount for a module. 0.4 kg.', need: { cloth: 2, rope: 1 } },
+  { id: 'bag', station: 'bench', group: 'carry', gives: 'bag', once: true, cs: 'Kožený vak', en: 'Leather bag', descCs: 'Na záda: +6 míst, 2 úchyty pro moduly. 0,8 kg.', descEn: 'Back: +6 slots, 2 mounts for modules. 0.8 kg.', need: { skin: 1, cloth: 1 } },
+  { id: 'bagfur', station: 'bench', group: 'carry', gives: 'bag', once: true, cs: 'Kožený vak (ze zaječích kožešin)', en: 'Leather bag (hare furs)', descCs: 'Stejný vak ze dvou zaječích kožešin.', descEn: 'The same bag from two hare furs.', need: { harefur: 2, cloth: 1 } },
+  { id: 'framepack', station: 'bench', group: 'carry', gives: 'framepack', once: true, cs: 'Srnčí krosna', en: 'Deerskin frame pack', descCs: 'Na záda: +8 míst, 3 úchyty. Dřevěná kostra, srnčí kůže – těžká (2 kg).', descEn: 'Back: +8 slots, 3 mounts. Wooden frame, deerskin – heavy (2 kg).', need: { deerhide: 1, plank: 2, rope: 1 } },
+  { id: 'ropebelt', station: 'bench', group: 'carry', gives: 'ropebelt', once: true, cs: 'Provazový opasek', en: 'Rope belt', descCs: 'Opasek se 2 úchyty pro moduly (kapsy, sumky, toulec). 0,1 kg.', descEn: 'Belt with 2 mounts for modules (pockets, pouches, quiver). 0.1 kg.', need: { rope: 2 } },
+  { id: 'leatherbelt', station: 'bench', group: 'carry', gives: 'leatherbelt', once: true, cs: 'Kožený opasek', en: 'Leather belt', descCs: 'Opasek se 3 úchyty, přezka ze šrotu. 0,3 kg.', descEn: 'Belt with 3 mounts, a scrap buckle. 0.3 kg.', need: { harefur: 1, scrap: 1 } },
+  { id: 'leatherbelt2', station: 'bench', group: 'carry', gives: 'leatherbelt', once: true, cs: 'Kožený opasek (z králičí kůže)', en: 'Leather belt (rabbit skin)', descCs: 'Stejný opasek z kůže z porážky.', descEn: 'The same belt from a slaughter skin.', need: { skin: 1, scrap: 1 } },
+  { id: 'legbag', station: 'bench', group: 'carry', gives: 'legbag', once: true, cs: 'Stehenní brašna', en: 'Thigh bag', descCs: 'Na nohu jako motorkáři: +2 místa. 0,4 kg.', descEn: 'On the leg, biker style: +2 slots. 0.4 kg.', need: { harefur: 1, rope: 1 } },
+  { id: 'legbag2', station: 'bench', group: 'carry', gives: 'legbag', once: true, cs: 'Stehenní brašna (z králičí kůže)', en: 'Thigh bag (rabbit skin)', descCs: 'Stejná brašna z kůže z porážky.', descEn: 'The same bag from a slaughter skin.', need: { skin: 1, rope: 1 } },
+  { id: 'deerlegbag', station: 'bench', group: 'carry', gives: 'deerlegbag', once: true, cs: 'Srnčí stehenní brašna', en: 'Deerskin thigh bag', descCs: 'Na nohu: +3 místa. 0,6 kg.', descEn: 'On the leg: +3 slots. 0.6 kg.', need: { deerhide: 1, scrap: 1 } },
+  // modules (as many as you like – they hang on the mounts of packs and belts)
+  { id: 'clothpocket', station: 'bench', group: 'carry', gives: 'clothpocket', cs: 'Hadrová kapsička', en: 'Rag pocket', descCs: 'Modul: +1 místo. 0,1 kg.', descEn: 'Module: +1 slot. 0.1 kg.', need: { cloth: 2 } },
+  { id: 'pocket', station: 'bench', group: 'carry', gives: 'pocket', cs: 'Zaječí kapsa', en: 'Hare-fur pocket', descCs: 'Modul: +2 místa. Zajíců je na zahradě nejvíc. 0,2 kg.', descEn: 'Module: +2 slots. Hares are the commonest game. 0.2 kg.', need: { harefur: 1 } },
+  { id: 'bigpouch', station: 'bench', group: 'carry', gives: 'bigpouch', cs: 'Velká srnčí brašna', en: 'Big deerskin pouch', descCs: 'Modul: +4 místa. Srnky chodí málokdy. 0,5 kg.', descEn: 'Module: +4 slots. Deer come rarely. 0.5 kg.', need: { deerhide: 1, rope: 1 } },
+  { id: 'quiver', station: 'bench', group: 'carry', gives: 'quiver', cs: 'Liščí toulec', en: 'Fox-fur quiver', descCs: 'Modul: +20 šípů (bez toulce jen 10). Na batohu ho nosíš na zádech, na opasku u boku. 0,4 kg.', descEn: 'Module: +20 arrows (only 10 without). On a pack it sits on your back, on a belt at your hip. 0.4 kg.', need: { foxfur: 1, rope: 1 } },
   { id: 'vest', station: 'bench', group: 'gear', gives: 'vest', once: true, cs: 'Kožená vesta', en: 'Leather vest', descCs: 'Na tělo: o 28 % menší zranění.', descEn: 'Body: 28% less damage.', need: { skin: 1, bones: 1 } },
   { id: 'cap', station: 'bench', group: 'gear', gives: 'cap', once: true, cs: 'Kožená čepice', en: 'Leather cap', descCs: 'Na hlavu: o 18 % menší zranění (lepší než hrnec).', descEn: 'Head: 18% less damage (better than the pot).', need: { skin: 1, cloth: 1 } },
   { id: 'luckypaw', station: 'bench', group: 'gear', gives: 'luckypaw', once: true, cs: 'Tlapka pro štěstí', en: 'Lucky paw', descCs: 'Talisman: +15 % šance na kritický zásah (×2).', descEn: 'Charm: +15% critical hit chance (×2).', need: { paw: 2 } },
@@ -130,20 +177,21 @@ export const RECIPES: Recipe[] = [
   { id: 'furhat', station: 'bench', group: 'gear', gives: 'furhat', once: true, cs: 'Liščí ušanka', en: 'Fox fur hat', descCs: 'Na hlavu: teplo +3, o 15 % menší zranění.', descEn: 'Head: warmth +3, 15% less damage.', need: { foxfur: 1, harefur: 1 } },
   { id: 'foxscarf', station: 'bench', group: 'gear', gives: 'foxscarf', once: true, cs: 'Liščí šála', en: 'Fox scarf', descCs: 'Talisman: teplo +2, +5 % kritický zásah.', descEn: 'Charm: warmth +2, +5% critical hits.', need: { foxfur: 1, cloth: 1 } },
   { id: 'hidecoat', station: 'bench', group: 'gear', gives: 'hidecoat', once: true, cs: 'Srnčí kabát', en: 'Deerskin coat', descCs: 'Na tělo: teplo +4, o 38 % menší zranění, déšť tolik nepromočí.', descEn: 'Body: warmth +4, 38% less damage, rain soaks you less.', need: { deerhide: 2, rope: 1 } },
-  { id: 'pouch', station: 'bench', group: 'gear', gives: 'pouch', once: true, cs: 'Sumka na náboje', en: 'Ammo pouch', descCs: 'Na opasek: uneseš 2 zásobníky navíc (34× 9 mm, 60× 7,62), 8 broků, 20 šípů. Bez ní jen 1 zásobník / 4 broky / 10 šípů.', descEn: 'Belt: carry 2 spare magazines (34× 9 mm, 60× 7.62), 8 shells, 20 arrows. Without it only 1 magazine / 4 shells / 10 arrows.', need: { harefur: 1, rope: 1 } },
-  { id: 'pouchskin', station: 'bench', group: 'gear', gives: 'pouch', once: true, cs: 'Sumka na náboje (z králičí kůže)', en: 'Ammo pouch (rabbit skin)', descCs: 'Stejná sumka, jen z kůže z porážky.', descEn: 'The same pouch, made from a slaughter skin.', need: { skin: 1, rope: 1 } },
-  { id: 'bandolier', station: 'bench', group: 'gear', gives: 'bandolier', once: true, cs: 'Lovecký pás s nábojovnicí', en: 'Hunting bandolier', descCs: 'Na opasek: 3 zásobníky, 12 broků, 30 šípů.', descEn: 'Belt: 3 magazines, 12 shells, 30 arrows.', need: { deerhide: 1, rope: 1, scrap: 1 } },
+  { id: 'pouch', station: 'bench', group: 'carry', gives: 'pouch', cs: 'Sumka na náboje', en: 'Ammo pouch', descCs: 'Modul: +1 zásobník (17× 9 mm, 30× 7,62) a +4 broky. Bez sumek uneseš jen 1 zásobník / 4 broky. 0,3 kg.', descEn: 'Module: +1 magazine (17× 9 mm, 30× 7.62) and +4 shells. Without pouches only 1 magazine / 4 shells. 0.3 kg.', need: { harefur: 1, rope: 1 } },
+  { id: 'pouchskin', station: 'bench', group: 'carry', gives: 'pouch', cs: 'Sumka na náboje (z králičí kůže)', en: 'Ammo pouch (rabbit skin)', descCs: 'Stejná sumka, jen z kůže z porážky.', descEn: 'The same pouch, made from a slaughter skin.', need: { skin: 1, rope: 1 } },
+  { id: 'bandolier', station: 'bench', group: 'carry', gives: 'bandolier', once: true, cs: 'Lovecký pás s nábojovnicí', en: 'Hunting bandolier', descCs: 'Opasek se 4 úchyty a nábojovnicí přes hruď: sám nese +1 zásobník / 4 broky a +10 šípů. 0,6 kg.', descEn: 'Belt with 4 mounts and a cartridge loop: carries +1 magazine / 4 shells and +10 arrows itself. 0.6 kg.', need: { deerhide: 1, rope: 1, scrap: 1 } },
   // ---- workbench: healing
   { id: 'bandage', station: 'bench', group: 'heal', gives: 'bandage', cs: 'Obvaz', en: 'Bandage', descCs: 'Doplní 25 životů (klávesa H / Y).', descEn: 'Restores 25 HP (key H / Y).', need: { cloth: 1 } },
   { id: 'herbbandage', station: 'bench', group: 'heal', gives: 'bandage', count: 2, cs: 'Bylinné obvazy (2×)', en: 'Herbal bandages (2×)', descCs: 'Hadr napuštěný heřmánkem vydá na dva obvazy.', descEn: 'A rag soaked in chamomile makes two bandages.', need: { cloth: 1, herbs: 1 } },
   { id: 'salve', station: 'bench', group: 'heal', gives: 'salve', cs: 'Měsíčková mast', en: 'Marigold salve', descCs: 'Doplní 60 životů.', descEn: 'Restores 60 HP.', need: { herbs: 2, honey: 1 } },
   // ---- workbench: tools & weapons
-  { id: 'smoker', station: 'bench', group: 'tools', once: true, cs: 'Dýmák na včely', en: 'Bee smoker', descCs: 'Včely tě při vybírání medu nepoštípou a dají 2× víc medu.', descEn: 'The bees will not sting you and give twice the honey.', need: { scrap: 1, cloth: 1 }, icon: 'smoker', effect: (g) => (g.gear.flags.smoker = true) },
-  { id: 'rod', station: 'bench', group: 'tools', once: true, cs: 'Rybářský prut', en: 'Fishing rod', descCs: 'Na ryby v jezírku – kapr, lín, amur, štika, úhoř, sumec (návnada: žížaly z kompostu). Chytá se z mola, z lavičky i ze břehu.', descEn: 'For the pond fish – carp, tench, grass carp, pike, eel, catfish (bait: worms from the compost). Fish from the pier, the bench or the shore.', need: { rope: 1, scrap: 1 }, icon: 'rod', effect: (g) => (g.gear.flags.rod = true) },
+  { id: 'smoker', station: 'bench', group: 'tools', gives: 'smoker', cs: 'Dýmák na včely', en: 'Bee smoker', descCs: 'Předmět do batohu: včely tě při vybírání medu nepoštípou a dají 2× víc medu.', descEn: 'Carried item: the bees will not sting you and give twice the honey.', need: { scrap: 1, cloth: 1 } },
+  { id: 'rod', station: 'bench', group: 'tools', gives: 'rod', cs: 'Rybářský prut', en: 'Fishing rod', descCs: 'Předmět do batohu: ryby v jezírku – kapr, lín, amur, štika, úhoř, sumec (návnada: žížaly z kompostu). Z mola, z lavičky i ze břehu.', descEn: 'Carried item: the pond fish – carp, tench, grass carp, pike, eel, catfish (bait: worms from the compost). From the pier, the bench or the shore.', need: { rope: 1, scrap: 1 } },
   { id: 'nailbat', station: 'bench', group: 'tools', once: true, cs: 'Klacek s hřebíky', en: 'Nail bat', descCs: 'Zbraň: 16 poškození, tři krvavé díry.', descEn: 'Weapon: 16 damage, three bloody holes.', need: { scrap: 2, plank: 1 }, icon: 'w:nailbat', effect: (g) => g.combat.give('nailbat') },
-  { id: 'arrows', station: 'bench', group: 'tools', gives: 'arrow', count: 6, cs: 'Šípy (6×)', en: 'Arrows (6×)', descCs: 'Do luku (opřený v kůlně u jižní stěny). Násady z prkna, hroty ze šrotu.', descEn: 'For the bow (it leans on the shed’s south wall). Shafts from a plank, heads from scrap.', need: { plank: 1, scrap: 1 } },
-  { id: 'arrows2', station: 'bench', group: 'tools', gives: 'arrow', count: 6, cs: 'Šípy z polínek (6×)', en: 'Arrows from firewood (6×)', descCs: 'Násady naštípeš z polínek od špalku, hroty ze šrotu.', descEn: 'Shafts split from firewood, heads from scrap.', need: { firewood: 2, scrap: 1 } },
-  { id: 'arrows3', station: 'bench', group: 'tools', gives: 'arrow', count: 8, cs: 'Šípy s pérovou letkou (8×)', en: 'Feather-fletched arrows (8×)', descCs: 'Bažantí pera na letky, násady z polínek, hroty ze šrotu.', descEn: 'Pheasant feather fletching, firewood shafts, scrap heads.', need: { feather: 2, firewood: 1, scrap: 1 } },
+  { id: 'arrows', station: 'bench', group: 'tools', gives: 'arrow', count: 6, cs: 'Základní šípy (6×)', en: 'Basic arrows (6×)', descCs: 'Do luku (opřený v kůlně u jižní stěny). Průměrné na zvěř i mutanty. Násady z prkna, hroty ze šrotu.', descEn: 'For the bow (it leans on the shed’s south wall). So-so on game and mutants. Shafts from a plank, heads from scrap.', need: { plank: 1, scrap: 1 } },
+  { id: 'arrows2', station: 'bench', group: 'tools', gives: 'arrow', count: 6, cs: 'Základní šípy z polínek (6×)', en: 'Basic arrows from firewood (6×)', descCs: 'Násady naštípeš z polínek od špalku, hroty ze šrotu.', descEn: 'Shafts split from firewood, heads from scrap.', need: { firewood: 2, scrap: 1 } },
+  { id: 'arrows3', station: 'bench', group: 'tools', gives: 'arrowhunt', count: 8, cs: 'Lovecké šípy (8×)', en: 'Hunting arrows (8×)', descCs: 'Bažantí pera na letky, úzké hroty: na zvěř o 40 % silnější a kořist nepoškodí. Na mutanty poloviční.', descEn: 'Pheasant feather fletching, narrow heads: 40% stronger on game and the loot stays whole. Half damage on mutants.', need: { feather: 2, firewood: 1, scrap: 1 } },
+  { id: 'arrowwar', station: 'bench', group: 'tools', gives: 'arrowwar', count: 5, cs: 'Útočné šípy (5×)', en: 'War arrows (5×)', descCs: 'Ostnaté hroty z kostí a šrotu: na mutanty o 60 % silnější, zvěř ale rozervou (poloviční kořist).', descEn: 'Barbed bone-and-scrap heads: 60% stronger on mutants, but they tear game apart (half the loot).', need: { scrap: 2, firewood: 1, bones: 1 } },
   // ---- kitchen: what you grow (beds, greenhouse) can go to the rabbits – or into a stronger meal
   { id: 'goulash', station: 'kitchen', group: 'food', gives: 'goulash', cs: 'Králičí guláš', en: 'Rabbit goulash', descCs: 'Doplní 50 životů.', descEn: 'Restores 50 HP.', need: { meat: 1 } },
   { id: 'rabbitcarrot', station: 'kitchen', group: 'food', gives: 'rabbitcarrot', cs: 'Králík na mrkvi', en: 'Rabbit with carrots', descCs: 'Doplní 70 životů. Mrkev ze záhonu.', descEn: 'Restores 70 HP. Carrots from the beds.', need: { meat: 1, carrot: 2 } },
@@ -182,7 +230,9 @@ interface Drop {
 }
 
 export class Gear {
-  equip: Record<EquipSlot, string | null> = { head: null, body: null, hands: null, back: null, charm: null, belt: null };
+  equip: Record<EquipSlot, string | null> = { head: null, body: null, hands: null, back: null, charm: null, belt: null, leg: null };
+  /** modules hung on the mounts of the worn backpack / belt */
+  mods: Record<Carrier, (string | null)[]> = { back: [], belt: [] };
   flags: Record<string, boolean> = {};
   crafted: Record<string, boolean> = {};
   private drops: Drop[] = [];
@@ -197,6 +247,7 @@ export class Gear {
 
   constructor(private g: Game) {
     g.state.inventory.cap = (id) => this.ammoCap(id);
+    g.state.inventory.group = (id) => (ARROWS.includes(id) ? ARROWS : null);
     g.interactables.push({
       x: BENCH.x,
       z: BENCH.z,
@@ -373,17 +424,41 @@ export class Gear {
   // ------------------------------------------------------------------ ammo carrying
   /** how many of an ammo item she can carry (one spare magazine / 4 shells / 10 arrows, ×2 pouch, ×3 bandolier) */
   ammoCap(id: string): number {
-    const base: Record<string, number> = { ammo9: 17, ammo762: 30, shells: 4, arrow: 10 };
+    if (ARROWS.includes(id)) return 10 + this.worn().reduce((n, w) => n + (GEAR[w].arrows ?? 0), 0);
+    const base: Record<string, number> = { ammo9: 17, ammo762: 30, shells: 4 };
     if (!(id in base)) return Infinity;
-    const belt = this.equip.belt ? GEAR[this.equip.belt].ammo ?? 1 : 1;
-    return base[id] * belt;
+    return base[id] * (1 + this.worn().reduce((n, w) => n + (GEAR[w].ammo ?? 0), 0));
   }
 
   ammoFullMsg(id: string): string {
-    const what = id === 'shells' ? L('broků', 'shells') : id === 'arrow' ? L('šípů', 'arrows') : L('nábojů', 'rounds');
-    return this.equip.belt === 'bandolier'
-      ? L(`Víc ${what} už neuneseš (max ${this.ammoCap(id)}).`, `You cannot carry more ${what} (max ${this.ammoCap(id)}).`)
-      : L(`Víc ${what} neuneseš (max ${this.ammoCap(id)}) – nabij zbraň nebo si vyrob sumku na náboje.`, `You cannot carry more ${what} (max ${this.ammoCap(id)}) – load the gun or craft an ammo pouch.`);
+    const arrows = ARROWS.includes(id);
+    const what = id === 'shells' ? L('broků', 'shells') : arrows ? L('šípů (všech druhů dohromady)', 'arrows (all kinds together)') : L('nábojů', 'rounds');
+    return arrows
+      ? L(`Víc ${what} neuneseš (max ${this.ammoCap(id)}) – toulec na batoh nebo opasek přidá 20.`, `You cannot carry more ${what} (max ${this.ammoCap(id)}) – a quiver on a pack or belt adds 20.`)
+      : L(`Víc ${what} neuneseš (max ${this.ammoCap(id)}) – nabij zbraň nebo pověs na opasek či batoh sumku na náboje.`, `You cannot carry more ${what} (max ${this.ammoCap(id)}) – load the gun or hang an ammo pouch on a belt or pack.`);
+  }
+
+  /** everything worn: equipped items + modules on the mounts */
+  worn(): string[] {
+    const out: string[] = [];
+    for (const sl of SLOTS) if (this.equip[sl]) out.push(this.equip[sl]!);
+    for (const c of CARRIERS) for (const m of this.mods[c]) if (m) out.push(m);
+    return out;
+  }
+
+  /** carried tool (rod, smoker) */
+  has(id: string): boolean {
+    return this.g.state.inventory.count(id) > 0;
+  }
+
+  /** total weight of worn gear (kg) */
+  weight(): number {
+    return this.worn().reduce((n, w) => n + (GEAR[w]?.weight ?? 0), 0);
+  }
+
+  /** walking speed multiplier from the gear weight */
+  speedMul(): number {
+    return 1 - Math.min(MAX_SLOW, this.weight() * SLOW_PER_KG);
   }
 
   // ------------------------------------------------------------------ stats
@@ -392,27 +467,100 @@ export class Gear {
     c.armor = 1;
     c.crit = 0.05;
     c.meleeMul = 1;
-    let extra = 0;
-    for (const s of SLOTS) {
-      const id = this.equip[s];
-      if (!id) continue;
+    for (const c0 of CARRIERS) {
+      const n = this.equip[c0] ? GEAR[this.equip[c0]!].mounts ?? 0 : 0;
+      this.mods[c0] = Array.from({ length: n }, (_, k) => this.mods[c0][k] ?? null);
+    }
+    for (const id of this.worn()) {
       const d = GEAR[id];
       if (d.armor) c.armor *= d.armor;
       if (d.melee) c.meleeMul *= d.melee;
       if (d.crit) c.crit += d.crit;
-      if (d.slots) extra += d.slots;
     }
     FEEDS.hay.equiv = this.flags.hayrack ? 0.72 : 0.55;
-    this.g.player.setGear(this.equip);
+    this.g.player.setGear({ ...this.equip, mb: this.mods.back.join(','), mt: this.mods.belt.join(',') });
     const inv = this.g.state.inventory;
-    const want = 12 + extra;
+    const want = this.sizeFor(this.equip, this.mods);
     if (inv.size < want) inv.grow(want - inv.size);
     c.refreshHud();
   }
 
-  /** inventory size for a given set of worn items */
-  private sizeFor(equip: Record<EquipSlot, string | null>): number {
-    return 12 + SLOTS.reduce((n, sl) => n + (equip[sl] ? GEAR[equip[sl]!].slots ?? 0 : 0), 0);
+  /** inventory size for a given set of worn items and modules */
+  private sizeFor(equip: Record<EquipSlot, string | null>, mods: Record<Carrier, (string | null)[]>): number {
+    let n = 12;
+    for (const sl of SLOTS) if (equip[sl]) n += GEAR[equip[sl]!].slots ?? 0;
+    for (const c of CARRIERS) for (const m of mods[c]) if (m) n += GEAR[m].slots ?? 0;
+    return n;
+  }
+
+  /** Change the worn gear in one go: `take` = inventory slot one piece comes from, `give` = items going back to
+   *  the inventory. Everything has to fit, otherwise nothing changes. */
+  private change(equip: Record<EquipSlot, string | null>, mods: Record<Carrier, (string | null)[]>, take: number, give: string[], failMsg: string): boolean {
+    const inv = this.g.state.inventory;
+    const snapshot = inv.slots.map((x) => (x ? { ...x } : null));
+    if (take >= 0) {
+      const s = inv.slots[take]!;
+      s.count -= 1;
+      if (s.count <= 0) inv.slots[take] = null;
+    }
+    const fail = () => {
+      inv.slots = snapshot;
+      events.emit('toast', { text: failMsg, kind: 'bad' });
+      return false;
+    };
+    if (!this.fitInventory(this.sizeFor(equip, mods))) return fail();
+    for (const id of give) {
+      const k = take >= 0 && !inv.slots[take] ? take : inv.slots.indexOf(null);
+      if (k < 0) return fail();
+      inv.slots[k] = { id, count: 1 };
+    }
+    this.equip = equip;
+    this.mods = mods;
+    this.sel = -1;
+    this.apply();
+    this.g.sfx('ui_click');
+    events.emit('inventoryChanged');
+    return true;
+  }
+
+  private copyMods(): Record<Carrier, (string | null)[]> {
+    return { back: [...this.mods.back], belt: [...this.mods.belt] };
+  }
+
+  /** hang a module from inventory slot `i` on a mount (a given one, or the first free; ammo pouches and quivers
+   *  prefer the belt, pockets the pack) */
+  attachMod(i: number, carrier?: Carrier, k?: number): boolean {
+    const inv = this.g.state.inventory;
+    const s = inv.slots[i];
+    if (!s || GEAR[s.id]?.slot !== 'mod') return false;
+    const mods = this.copyMods();
+    let at: [Carrier, number] | null = carrier !== undefined && k !== undefined && k < mods[carrier].length ? [carrier, k] : null;
+    if (!at) {
+      const pref: Carrier[] = s.id === 'pouch' || s.id === 'quiver' ? ['belt', 'back'] : ['back', 'belt'];
+      for (const c of pref) {
+        const f = mods[c].indexOf(null);
+        if (f >= 0) {
+          at = [c, f];
+          break;
+        }
+      }
+    }
+    if (!at) {
+      events.emit('toast', { text: L('Nemáš volný úchyt – nasaď batoh nebo opasek (větší má víc úchytů), nebo nějaký modul sundej.', 'No free mount – wear a pack or a belt (bigger ones have more mounts) or take a module off.'), kind: 'bad' });
+      return false;
+    }
+    const prev = mods[at[0]][at[1]];
+    mods[at[0]][at[1]] = s.id;
+    return this.change({ ...this.equip }, mods, i, prev ? [prev] : [], L('Věci by se nevešly – nejdřív něco vyndej.', 'Your things would not fit – take something out first.'));
+  }
+
+  /** take a module off a mount (back into the inventory) */
+  detachMod(c: Carrier, k: number): boolean {
+    const id = this.mods[c][k];
+    if (!id) return false;
+    const mods = this.copyMods();
+    mods[c][k] = null;
+    return this.change({ ...this.equip }, mods, -1, [id], L('Věci by se bez té kapsy nevešly – nejdřív něco vyndej.', 'Your things would not fit without that pocket – take something out first.'));
   }
 
   /** Resize the inventory to `size`, keeping items in place where possible and moving the ones from
@@ -435,58 +583,40 @@ export class Gear {
 
   private equipFromSlot(i: number): void {
     const inv = this.g.state.inventory;
-    const s = inv.slots[i];
-    if (!s || !GEAR[s.id]) return;
-    const id = s.id;
-    const slot = GEAR[id].slot;
-    const prev = this.equip[slot];
-    const snapshot = inv.slots.map((x) => (x ? { ...x } : null));
-    // take the new item out of its slot; the old one (if any) goes into the freed slot
-    s.count -= 1;
-    if (s.count <= 0) inv.slots[i] = null;
-    if (prev) {
-      if (!inv.slots[i]) inv.slots[i] = { id: prev, count: 1 };
-      else if (!inv.slots.includes(null)) {
-        inv.slots = snapshot;
-        events.emit('toast', { text: L('Inventář je plný – udělej místo pro to, co sundáváš.', 'Inventory full – make room for what you take off.'), kind: 'bad' });
-        return;
-      } else inv.slots[inv.slots.indexOf(null)] = { id: prev, count: 1 };
-    }
-    const after = { ...this.equip, [slot]: id };
-    // swapping backpacks: just has to fit into the new size (any free slots will do)
-    const packs = !!(GEAR[id].slots || (prev && GEAR[prev].slots));
-    if (packs && !this.fitInventory(this.sizeFor(after))) {
-      inv.slots = snapshot;
-      events.emit('toast', { text: L('Věci by se do menšího batohu nevešly – nejdřív něco vyndej.', 'Your things would not fit the smaller pack – take something out first.'), kind: 'bad' });
+    const s0 = inv.slots[i];
+    if (!s0 || !GEAR[s0.id]) return;
+    const id = s0.id;
+    const d = GEAR[id];
+    if (d.slot === 'mod') {
+      this.attachMod(i);
       return;
     }
-    this.equip[slot] = id;
-    this.sel = -1;
-    this.apply();
-    this.g.sfx('ui_click');
-    events.emit('inventoryChanged');
+    const slot = d.slot;
+    const prev = this.equip[slot];
+    const equip = { ...this.equip, [slot]: id };
+    const mods = this.copyMods();
+    const give = prev ? [prev] : [];
+    if (slot === 'back' || slot === 'belt') {
+      // the modules move over to the new pack / belt; what does not fit goes into the inventory
+      const cur = mods[slot].filter((m): m is string => !!m);
+      const n = d.mounts ?? 0;
+      mods[slot] = Array.from({ length: n }, (_, k) => cur[k] ?? null);
+      give.push(...cur.slice(n));
+    }
+    this.change(equip, mods, i, give, L('Věci by se nevešly – nejdřív něco vyndej.', 'Your things would not fit – take something out first.'));
   }
 
-  /** Take off a worn item (into slot `to` if given and empty). Returns false if not possible. */
-  private unequip(slot: EquipSlot, to = -1): boolean {
+  /** Take off a worn item (its modules come off too). Returns false if not possible. */
+  private unequip(slot: EquipSlot): boolean {
     const id = this.equip[slot];
     if (!id) return false;
-    const inv = this.g.state.inventory;
-    const snapshot = inv.slots.map((x) => (x ? { ...x } : null));
-    const after = { ...this.equip, [slot]: null };
-    // a backpack shrinks the inventory; the item itself needs a slot too
-    if ((GEAR[id].slots && !this.fitInventory(this.sizeFor(after))) || !inv.slots.includes(null)) {
-      inv.slots = snapshot;
-      events.emit('toast', { text: L('Věci by se bez batohu nevešly – nejdřív něco vyndej.', 'Your things would not fit without the pack – take something out first.'), kind: 'bad' });
-      return false;
+    const mods = this.copyMods();
+    const give = [id];
+    if (slot === 'back' || slot === 'belt') {
+      give.push(...mods[slot].filter((m): m is string => !!m));
+      mods[slot] = [];
     }
-    this.equip[slot] = null;
-    if (to >= 0 && to < inv.size && !inv.slots[to]) inv.slots[to] = { id, count: 1 };
-    else inv.slots[inv.slots.indexOf(null)] = { id, count: 1 };
-    this.apply();
-    this.g.sfx('ui_click');
-    events.emit('inventoryChanged');
-    return true;
+    return this.change({ ...this.equip, [slot]: null }, mods, -1, give, L('Věci by se bez toho nevešly – nejdřív něco vyndej.', 'Your things would not fit without it – take something out first.'));
   }
 
   /** Move / merge / swap two inventory slots. */
@@ -515,10 +645,10 @@ export class Gear {
   }
 
   // ------------------------------------------------------------------ drag & drop
-  private drag: { from: { inv: number } | { eq: EquipSlot }; id: string; x0: number; y0: number; ghost: HTMLElement | null } | null = null;
+  private drag: { from: DragFrom; id: string; x0: number; y0: number; ghost: HTMLElement | null } | null = null;
   private swallowClick = false;
 
-  private startDrag(e: PointerEvent, from: { inv: number } | { eq: EquipSlot }, id: string): void {
+  private startDrag(e: PointerEvent, from: DragFrom, id: string): void {
     if (e.button !== 0) return;
     this.drag = { from, id, x0: e.clientX, y0: e.clientY, ghost: null };
     const move = (ev: PointerEvent) => {
@@ -554,30 +684,53 @@ export class Gear {
     window.addEventListener('pointerup', up);
   }
 
-  private dropTarget(x: number, y: number): { el: HTMLElement; inv?: number; eq?: EquipSlot; out?: boolean } | null {
+  private dropTarget(x: number, y: number): { el: HTMLElement; inv?: number; eq?: EquipSlot; mnt?: [Carrier, number]; out?: boolean } | null {
     const el = document.elementFromPoint(x, y) as HTMLElement | null;
-    const t = el?.closest<HTMLElement>('[data-inv],[data-eq]');
-    if (t) return { el: t, inv: t.dataset.inv !== undefined ? +t.dataset.inv : undefined, eq: t.dataset.eq as EquipSlot | undefined };
+    const t = el?.closest<HTMLElement>('[data-inv],[data-eq],[data-mnt]');
+    if (t) {
+      const m = t.dataset.mnt?.split(':');
+      return { el: t, inv: t.dataset.inv !== undefined ? +t.dataset.inv : undefined, eq: t.dataset.eq as EquipSlot | undefined, mnt: m ? [m[0] as Carrier, +m[1]] : undefined };
+    }
     if (!el?.closest('.window')) return { el: document.body, out: true };
     return null;
   }
 
-  private finishDrag(from: { inv: number } | { eq: EquipSlot }, id: string, x: number, y: number): void {
+  private finishDrag(from: DragFrom, id: string, x: number, y: number): void {
     const tg = this.dropTarget(x, y);
     document.querySelectorAll('.drop-ok').forEach((e) => e.classList.remove('drop-ok'));
     if (!tg) return;
     const inv = this.g.state.inventory;
+    const nope = () => events.emit('toast', { text: L('Tohle sem nepatří.', 'That does not go there.'), kind: 'bad' });
     if ('inv' in from) {
       if (tg.inv !== undefined) this.moveSlot(from.inv, tg.inv);
-      else if (tg.eq) {
-        if (GEAR[id]?.slot === tg.eq) this.equipFromSlot(from.inv);
-        else events.emit('toast', { text: L('Tohle sem nepatří.', 'That does not go there.'), kind: 'bad' });
+      else if (tg.mnt) {
+        if (GEAR[id]?.slot === 'mod') this.attachMod(from.inv, tg.mnt[0], tg.mnt[1]);
+        else nope();
+      } else if (tg.eq) {
+        if (GEAR[id]?.slot === tg.eq || (GEAR[id]?.slot === 'mod' && (tg.eq === 'back' || tg.eq === 'belt'))) {
+          if (GEAR[id].slot === 'mod') this.attachMod(from.inv, tg.eq as Carrier);
+          else this.equipFromSlot(from.inv);
+        } else nope();
       } else if (tg.out) {
         if (this.canDrop(id)) this.drop(from.inv, inv.slots[from.inv]?.count ?? 1);
         else events.emit('toast', { text: L('Kladivo budeš ještě potřebovat.', 'You will still need the hammer.'), kind: 'bad' });
       }
+    } else if ('mnt' in from) {
+      const [c, k] = from.mnt;
+      if (tg.mnt && (tg.mnt[0] !== c || tg.mnt[1] !== k)) {
+        // move a module to another mount (swap with whatever hangs there)
+        const mods = this.copyMods();
+        const other = mods[tg.mnt[0]][tg.mnt[1]] ?? null;
+        mods[tg.mnt[0]][tg.mnt[1]] = id;
+        mods[c][k] = other;
+        this.change({ ...this.equip }, mods, -1, [], '');
+      } else if (tg.inv !== undefined) this.detachMod(c, k);
+      else if (tg.out && this.detachMod(c, k) && inv.remove(id, 1)) {
+        this.dropItem(id, 1);
+        events.emit('inventoryChanged');
+      }
     } else {
-      if (tg.inv !== undefined) this.unequip(from.eq, tg.inv);
+      if (tg.inv !== undefined) this.unequip(from.eq);
       else if (tg.out && this.unequip(from.eq) && inv.remove(id, 1)) {
         this.dropItem(id, 1);
         events.emit('inventoryChanged');
@@ -592,19 +745,24 @@ export class Gear {
     el.classList.add('invwin');
     const h2 = h('h2', '', undefined, el);
     h('span', '', t('hud.inventory'), h2);
-    h('small', '', `[I] ${t('hud.close')}`, h2);
+    const kg = this.weight();
+    const slow = Math.round((1 - this.speedMul()) * 100);
+    const wt = h('small', 'weight', `⚖ ${L('výbava', 'gear')} ${kg.toFixed(1).replace('.', L(',', '.'))} kg${slow ? ` · ${L('rychlost', 'speed')} −${slow} %` : ''} · [I] ${t('hud.close')}`, h2);
+    wt.title = L('Každý kus výbavy něco váží a zpomaluje chůzi i běh.', 'Every piece of gear weighs something and slows walking and running.');
     const wrap = h('div', 'inv-wrap', undefined, el);
     // ---- paper doll: silhouette with equipment slots beside the body parts
-    const doll = h('div', 'doll', undefined, wrap);
+    const dollCol = h('div', 'doll-col', undefined, wrap);
+    const doll = h('div', 'doll', undefined, dollCol);
     doll.innerHTML = DOLL_SVG;
     const selId = this.sel >= 0 ? inv.slots[this.sel]?.id : undefined;
+    const selMod = !!selId && GEAR[selId]?.slot === 'mod';
     for (const s of SLOTS) {
       const id = this.equip[s];
       const pos = DOLL_POS[s];
       const box = h('div', 'doll-slot', undefined, doll);
       box.style.left = `${pos.x}px`;
       box.style.top = `${pos.y}px`;
-      const slot = h('div', `slot interactive${id ? '' : ' empty'}${selId && GEAR[selId]?.slot === s ? ' drop-hint' : ''}`, undefined, box);
+      const slot = h('div', `slot interactive${id ? '' : ' empty'}${(selId && GEAR[selId]?.slot === s) || (selMod && id && (GEAR[id].mounts ?? 0) > 0) ? ' drop-hint' : ''}`, undefined, box);
       slot.dataset.eq = s;
       if (id) iconEl(id, slot);
       else h('div', 'ph', SLOT_GLYPH[s], slot);
@@ -614,6 +772,7 @@ export class Gear {
       slot.onclick = () => {
         if (this.swallowClick) return;
         if (selId && GEAR[selId]?.slot === s) this.equipFromSlot(this.sel);
+        else if (selMod && (s === 'back' || s === 'belt')) this.attachMod(this.sel, s);
         else if (id) this.unequip(s);
       };
       slot.addEventListener('mouseenter', () => {
@@ -623,6 +782,39 @@ export class Gear {
         desc.append(' — ' + t(ITEMS[id].desc));
       });
     }
+    // ---- mounts of the worn pack and belt: modules (pockets, pouches, quiver)
+    const mounts = h('div', 'mounts', undefined, dollCol);
+    let anyMount = false;
+    for (const c of CARRIERS) {
+      const carrier = this.equip[c];
+      if (!carrier || !this.mods[c].length) continue;
+      anyMount = true;
+      const row = h('div', 'mrow', undefined, mounts);
+      h('span', 'mlbl', `${t(ITEMS[carrier].name)}`, row);
+      this.mods[c].forEach((m, k) => {
+        const ms = h('div', `slot interactive mslot${m ? '' : ' empty'}${selMod ? ' drop-hint' : ''}`, undefined, row);
+        ms.dataset.mnt = `${c}:${k}`;
+        if (m) {
+          iconEl(m, ms);
+          ms.title = `${t(ITEMS[m].name)} – ${L('klik = sundat, nebo přetáhni', 'click = take off, or drag')}`;
+          ms.addEventListener('pointerdown', (e) => this.startDrag(e, { mnt: [c, k] }, m));
+          ms.addEventListener('mouseenter', () => {
+            desc.innerHTML = '';
+            h('b', '', t(ITEMS[m].name), desc);
+            desc.append(' — ' + t(ITEMS[m].desc));
+          });
+        } else {
+          h('div', 'ph', '＋', ms);
+          ms.title = L('Volný úchyt – sem pověs modul (kapsu, sumku, toulec)', 'Free mount – hang a module here (pocket, pouch, quiver)');
+        }
+        ms.onclick = () => {
+          if (this.swallowClick) return;
+          if (selMod) this.attachMod(this.sel, c, k);
+          else if (m) this.detachMod(c, k);
+        };
+      });
+    }
+    if (!anyMount) h('div', 'mhint', L('Batoh a opasek mají úchyty na moduly – kapsy, sumky na náboje, toulec.', 'Packs and belts have mounts for modules – pockets, ammo pouches, a quiver.'), mounts);
     // ---- grid
     const right = h('div', 'inv-right', undefined, wrap);
     const grid = h('div', 'inv-grid', undefined, right);
@@ -656,7 +848,8 @@ export class Gear {
       desc.innerHTML = '';
       h('b', '', t(d.name), desc);
       desc.append(' — ' + t(d.desc));
-      if (GEAR[s.id]) h('button', 'primary', L('Obléct / nasadit', 'Equip'), acts).onclick = () => this.equipFromSlot(this.sel);
+      if (GEAR[s.id]) h('button', 'primary', GEAR[s.id].slot === 'mod' ? L('Pověsit na batoh / opasek', 'Hang on pack / belt') : L('Obléct / nasadit', 'Equip'), acts).onclick = () => this.equipFromSlot(this.sel);
+      if (GEAR[s.id]) h('span', 'small', `${GEAR[s.id].weight.toFixed(2).replace(/0$/, '').replace('.', L(',', '.'))} kg`, acts).style.cssText = 'align-self:center;color:var(--ink-dim)';
       if (HEALS[s.id])
         h('button', 'primary', FOOD[s.id] ? L('Sníst', 'Eat') : L('Použít', 'Use'), acts).onclick = () => {
           this.g.combat.heal(s.id);
@@ -871,7 +1064,8 @@ export class Gear {
     const inv = this.g.state.inventory;
     const render = (el: HTMLDivElement) => {
       h('h2', '', station === 'bench' ? L('Dílna', 'Workbench') : L('Kuchyň – sporák', 'Kitchen – stove'), el);
-      const list = RECIPES.filter((r) => r.station === station);
+      const order = Object.keys(GROUP_NAME);
+      const list = RECIPES.filter((r) => r.station === station).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
       const wrap = h('div', 'craft-list', undefined, el);
       wrap.style.cssText = 'max-height:62vh;overflow-y:auto;padding-right:6px;min-width:560px';
       let lastGroup = '';
@@ -936,10 +1130,10 @@ export class Gear {
   }
 
   serialize(): object {
-    return { equip: this.equip, flags: this.flags, crafted: this.crafted, found: this.found, ragsOnLine: this.ragsOnLine, storage: this.storage.slots, shelf: this.shelf.slots, fridge: this.fridge.slots };
+    return { equip: this.equip, mods: this.mods, flags: this.flags, crafted: this.crafted, found: this.found, ragsOnLine: this.ragsOnLine, storage: this.storage.slots, shelf: this.shelf.slots, fridge: this.fridge.slots };
   }
 
-  restore(d: { equip: Gear['equip']; flags: Record<string, boolean>; crafted: Record<string, boolean>; found?: Record<string, boolean>; ragsOnLine?: number; storage?: Gear['storage']['slots']; shelf?: Gear['storage']['slots']; fridge?: Gear['storage']['slots'] } | undefined): void {
+  restore(d: { equip: Gear['equip']; mods?: Gear['mods']; flags: Record<string, boolean>; crafted: Record<string, boolean>; found?: Record<string, boolean>; ragsOnLine?: number; storage?: Gear['storage']['slots']; shelf?: Gear['storage']['slots']; fridge?: Gear['storage']['slots'] } | undefined): void {
     if (!d) return;
     if (d.storage) this.storage.slots = d.storage;
     if (d.shelf) this.shelf.slots = d.shelf;
@@ -952,8 +1146,23 @@ export class Gear {
     if (d.ragsOnLine !== undefined) this.ragsOnLine = d.ragsOnLine;
     this.syncLine();
     this.equip = { ...this.equip, ...d.equip };
+    this.mods = { back: [...(d.mods?.back ?? [])], belt: [...(d.mods?.belt ?? [])] };
     this.flags = d.flags;
     this.crafted = d.crafted;
+    // older saves (before modular carrying): the ammo pouch was a belt, the leather bag had 8 slots,
+    // the rod and the smoker were invisible upgrades
+    if (!d.mods) {
+      if (this.equip.belt === 'pouch') {
+        this.equip.belt = 'ropebelt';
+        this.mods.belt = ['pouch', null];
+      }
+      if (this.equip.back === 'bag') this.mods.back = ['pocket', null];
+    }
+    for (const id of ['rod', 'smoker'])
+      if (this.flags[id]) {
+        delete this.flags[id];
+        if (this.g.state.inventory.add(id, 1) < 1) this.storage.add(id, 1);
+      }
     this.apply();
     this.g.research.syncVisuals();
   }

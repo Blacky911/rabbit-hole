@@ -172,6 +172,21 @@ export function itemModel(id: string): THREE.Object3D {
         cyl(0.052, 0.052, 0.03, '#d23b2a', 7, { x: -0.15, y: 0.06, rz: Math.PI / 2 }),
       );
     case 'arrow':
+    case 'arrowhunt':
+    case 'arrowwar': {
+      // a bundle of three arrows; fletching colour = type, war arrows have big barbed heads
+      const fl = id === 'arrowhunt' ? '#4f8a3a' : id === 'arrowwar' ? '#1d1d1d' : '#d23b2a';
+      const head = id === 'arrowwar' ? '#3d4045' : '#9aa3a9';
+      return group(
+        ...[-0.05, 0, 0.05].flatMap((z, i) => [
+          cyl(0.008, 0.008, 0.62, '#c9a46b', 4, { x: 0, y: 0.02 + i * 0.012, z, rz: Math.PI / 2 }),
+          cone(id === 'arrowwar' ? 0.035 : 0.018, id === 'arrowwar' ? 0.09 : 0.06, head, 4, { x: 0.34, y: 0.02 + i * 0.012, z, rz: -Math.PI / 2 }),
+          box(0.09, 0.004, 0.04, fl, { x: -0.27, y: 0.03 + i * 0.012, z }),
+          box(0.09, 0.04, 0.004, fl, { x: -0.27, y: 0.03 + i * 0.012, z }),
+        ]),
+      );
+    }
+    case 'quiver':
       // leather quiver with fletched arrows sticking out
       return group(
         cyl(0.07, 0.06, 0.42, '#7a4a2a', 8, { y: 0.21, rz: 0.12 }),
@@ -385,6 +400,35 @@ export function itemModel(id: string): THREE.Object3D {
       );
     case 'foxscarf':
       return group(torus(0.14, 0.04, '#d9752a', { y: 0.04, rx: Math.PI / 2 }), box(0.08, 0.04, 0.3, '#d9752a', { x: 0.1, y: 0.04, z: 0.25 }), box(0.082, 0.042, 0.06, '#f2ead8', { x: 0.1, y: 0.04, z: 0.42 }));
+    case 'framepack':
+      // wooden frame with a deerskin bag lashed on
+      return group(
+        ...[-0.16, 0.16].map((x) => cyl(0.018, 0.018, 0.62, '#7a5634', 5, { x, y: 0.31 })),
+        ...[0.08, 0.5].map((y) => cyl(0.014, 0.014, 0.34, '#7a5634', 5, { y, rz: Math.PI / 2 })),
+        box(0.3, 0.34, 0.16, '#8a6a46', { y: 0.32, z: 0.06 }),
+        box(0.31, 0.1, 0.17, '#6e4628', { y: 0.46, z: 0.06 }),
+        torus(0.06, 0.012, '#c9a46b', { y: 0.2, z: 0.15 }),
+      );
+    case 'ropebelt':
+      return group(torus(0.2, 0.018, '#c9a46b', { y: 0.02, rx: Math.PI / 2 }), box(0.05, 0.03, 0.12, '#b8925a', { x: 0.2, y: 0.02, ry: 0.3 }));
+    case 'leatherbelt':
+      return group(torus(0.2, 0.022, '#6e4628', { y: 0.02, rx: Math.PI / 2 }), box(0.07, 0.05, 0.02, '#d9a62c', { z: 0.2, y: 0.02 }), box(0.04, 0.03, 0.025, '#3a2414', { z: 0.2, y: 0.02 }));
+    case 'legbag':
+    case 'deerlegbag': {
+      const c = id === 'legbag' ? '#7a5a3a' : '#8a6a46';
+      return group(
+        box(0.18, 0.24, 0.07, c, { y: 0.12 }),
+        box(0.185, 0.07, 0.075, '#5a3a1e', { y: 0.21, z: 0.003 }),
+        ...[0.06, 0.2].map((y) => box(0.3, 0.025, 0.02, '#3a2414', { y, z: -0.04 })),
+        box(0.03, 0.03, 0.01, '#c9a227', { y: 0.18, z: 0.04 }),
+      );
+    }
+    case 'clothpocket':
+      return group(box(0.14, 0.12, 0.05, '#b9a27a', { y: 0.06 }), box(0.145, 0.04, 0.055, '#a9926a', { y: 0.11 }));
+    case 'pocket':
+      return group(box(0.16, 0.14, 0.06, '#a08a6a', { y: 0.07 }), box(0.165, 0.05, 0.065, '#e8dcc0', { y: 0.13 }), box(0.025, 0.025, 0.01, '#c9a227', { y: 0.1, z: 0.035 }));
+    case 'bigpouch':
+      return group(box(0.26, 0.2, 0.1, '#8a6a46', { y: 0.1 }), box(0.265, 0.07, 0.105, '#6e4628', { y: 0.18 }), ...[-0.07, 0.07].map((x) => box(0.03, 0.03, 0.01, '#c9a227', { x, y: 0.15, z: 0.055 })));
     case 'pouch':
       return group(box(0.2, 0.16, 0.08, '#7a5a3a', { y: 0.08 }), box(0.21, 0.06, 0.085, '#5a3a1e', { y: 0.15, z: 0.005 }), box(0.03, 0.03, 0.01, '#c9a227', { y: 0.12, z: 0.045 }));
     case 'bandolier':

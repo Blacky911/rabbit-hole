@@ -85,7 +85,7 @@ export class Nature {
         x: hv.x,
         z: hv.z + 0.9,
         radius: 1.1,
-        label: () => (g.gear.flags.smoker ? L('Úl – vybrat med (dýmák)', 'Beehive – take honey (smoker)') : L('Úl – vybrat med', 'Beehive – take honey')),
+        label: () => (g.gear.has('smoker') ? L('Úl – vybrat med (dýmák)', 'Beehive – take honey (smoker)') : L('Úl – vybrat med', 'Beehive – take honey')),
         enabled: () => !this.hivesTaken.has(i),
         act: () => this.takeHoney(i),
       }),
@@ -207,7 +207,7 @@ export class Nature {
       x: bn.x - 0.5,
       z: bn.z + 0.01,
       radius: 1.3,
-      label: () => (g.gear.flags.rod ? `${L('Rybařit z lavičky', 'Fish from the bench')} (${L('žížaly', 'worms')}: ${g.state.inventory.count('worm')})` : L('Rybařit z lavičky (chybí prut)', 'Fish from the bench (no rod)')),
+      label: () => (g.gear.has('rod') ? `${L('Rybařit z lavičky', 'Fish from the bench')} (${L('žížaly', 'worms')}: ${g.state.inventory.count('worm')})` : L('Rybařit z lavičky (chybí prut)', 'Fish from the bench (no rod)')),
       enabled: () => this.seated && !this.fishing.busy,
       act: () => this.fishing.start(true),
     });
@@ -272,7 +272,7 @@ export class Nature {
       z: P.z,
       y: P.y,
       radius: 1.2,
-      label: () => (g.gear.flags.rod ? `${L('Rybařit z mola', 'Fish from the pier')} (${L('žížaly', 'worms')}: ${g.state.inventory.count('worm')})` : L('Molo – na ryby potřebuješ prut', 'Pier – you need a rod to fish')),
+      label: () => (g.gear.has('rod') ? `${L('Rybařit z mola', 'Fish from the pier')} (${L('žížaly', 'worms')}: ${g.state.inventory.count('worm')})` : L('Molo – na ryby potřebuješ prut', 'Pier – you need a rod to fish')),
       enabled: () => calm() && free(),
       act: () => this.fishing.start(false),
     });
@@ -291,7 +291,7 @@ export class Nature {
         return shore().z;
       },
       radius: 1.0,
-      label: () => (g.gear.flags.rod ? `${L('Rybařit ze břehu', 'Fish from the shore')} (${L('žížaly', 'worms')}: ${g.state.inventory.count('worm')})` : L('Jezírko – na ryby potřebuješ prut', 'Pond – you need a rod to fish')),
+      label: () => (g.gear.has('rod') ? `${L('Rybařit ze břehu', 'Fish from the shore')} (${L('žížaly', 'worms')}: ${g.state.inventory.count('worm')})` : L('Jezírko – na ryby potřebuješ prut', 'Pond – you need a rod to fish')),
       enabled: () => calm() && free() && g.player.pos.y < 0.1 && shore().d < POND.r + 1.4,
       act: () => this.fishing.start(false),
     });
@@ -331,7 +331,7 @@ export class Nature {
     g.combat.hideHeld(true);
     g.rig.yaw = -bn.yaw; // look over her shoulder at the pond
     events.emit('toast', {
-      text: g.gear.flags.rod
+      text: g.gear.has('rod')
         ? L('Sedíš u jezírka. Klid ti vrací síly. Můžeš rybařit přímo z lavičky.', 'You sit by the pond. The calm restores your strength. You can fish right from the bench.')
         : L('Sedíš u jezírka. Klid ti vrací síly. (S prutem by se tu dalo rybařit.)', 'You sit by the pond. The calm restores your strength. (With a rod you could fish from here.)'),
       kind: 'good',
@@ -436,7 +436,7 @@ export class Nature {
   }
 
   private takeHoney(i: number): void {
-    const smoker = !!this.g.gear.flags.smoker;
+    const smoker = !!this.g.gear.has('smoker');
     if (this.give('honey', smoker ? 2 : 1) === 0) return;
     this.hivesTaken.add(i);
     if (!smoker) {

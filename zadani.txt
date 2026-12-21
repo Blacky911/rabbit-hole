@@ -1,9 +1,0 @@
-Chtel bych PC hru. Mela by byt pro studenta zootechniky, ktery ma bakalarskou praci v oblasti jatecne vyteznosti kraliku.
-
-Moje napady/predstavy:
--hratelne na webu (unity?), hratelne idealne i na mobilu ale neni to nutne
--lowpoly
--hrac ma inventar a chodi po zahrade a sbira ruzne veci, ze ktrerych si pak vyrobi kralikarnu (k tem vecem ho muze navadet mapka)
--pak si hrac vybere plemeno kralika, na kterem chce delat vyzkum
--musi ho krmit (krmivo musi nekde shanet - zase inventar), zapisovat kolik krmiva kralikovi dal a prubezne kralika vazit a zapisovat jeho hmotnost (toto se musi udelat alespon desetkrat - hmotnost krmiva a prirustky vyhledej k danym plemenum v odbornych studiich)
--po minimalne deseti iteracich, kdy kralika krmi a vazi, musi vzit kralika na porazku. Ale kralik se bude branit a muze hraci zpusobit damage (takze tam musi byt i HP bar). Kralici zmutuji v krvelacne bestie (ale porad jsou zachovane hlavni vizualni znaky plemen) Hrac musi mit se cim branit (neco na zemi - klacek, sekera, nuz?). Uvnitr zahrady, kde se to odehrava je dum, ten ma u vstupu trezor s logem brokovnice a v nem brokovnici - nejsilnejsi zbran ze vsech dostupnych.

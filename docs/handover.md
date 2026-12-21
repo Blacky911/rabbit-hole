@@ -6,7 +6,7 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
 - Repo: https://github.com/Blacky911/rabbit-hole (větev `main`, push = GitHub Actions deploy na Pages)
 - Živá verze: https://blacky911.github.io/rabbit-hole/ (verze + datum + commit na úvodní obrazovce a v pauze)
 - Termín dárku: 23. 12. 2026
-- Zadání a data: `zadani.txt`, `docs/data-plemena.md`, plán: `docs/roadmap.md`
+- Zadání a data: `zadani.txt` (jen lokálně, není v repu), `docs/data-plemena.md`, plán: `docs/roadmap.md`
 
 ## Jak se pracuje (zavedený postup – dodržet)
 1. Uživatel posílá číslované seznamy připomínek (česky). Vše opravit/dodělat, nic nevynechat.
@@ -32,7 +32,7 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
 - Headless běží pomalu (dt je omezeno na 0,05 s) – čekat přes `waitForFunction`/smyčky, ne pevné pauzy.
 - Regresní sada: `full`, `full` s TESTER=1, `finalday`, `elders` (občas flaky – zopakovat; totéž `padtest` a `full` při souběhu více testů – pouštět testy po jednom), `inv`, `save`, `r6`, `r7`, `r8`, `r8fetch`,
   `r8scene`, `r9`, `r9reload`, `r10env`, `r10hunt`, `r10mutants`, `r10specials`, `brood` pro všech 9 plemen, `node tools/padtest.mjs <url> <out>`,
-  `node tools/padarena.mjs <url> <out>` (aréna jen gamepadem), `MODE=survival survival` (Přežití: pravidla, krmení, opravy, 3 noci, útěk, zabití, reload, konec hry, smrt hladem), `node tools/padsurv.mjs <url> <out>` (Přežití gamepadem), `SIDE=<0-3> MODE=survival survdbg` (ladění cesty mutanta od plotu), `MODE=survival squash` (lopata), `MODE=survival crouch` (přikrčení, plachost zvěře, obcházení budov), `FROM=x,z TO=x,z KIND=deer MODE=survival wilddbg` (trasa zvířete), `MODE=free farm` (farma: start, krmení, noci, vrh, křížení, odstav, prodej, rozbor, reload), `node tools/padfarm.mjs <url> <out>` (farma gamepadem), `MODE=arena arena` a `MODE=arena ARENA_ALL=1 arena` (aréna; `MODE=<režim>` v `shot.mjs` klikne na kartu režimu, `ARENA_ALL` zaškrtne testery).
+  `node tools/padarena.mjs <url> <out>` (aréna jen gamepadem), `MODE=survival survival` (Přežití: pravidla, krmení, opravy, 3 noci, útěk, zabití, reload, konec hry, smrt hladem), `node tools/padsurv.mjs <url> <out>` (Přežití gamepadem), `SIDE=<0-3> MODE=survival survdbg` (ladění cesty mutanta od plotu), `MODE=survival squash` (lopata), `MODE=survival crouch` (přikrčení, plachost zvěře, obcházení budov), `MODE=survival gear2` (moduly, váha, migrace, luk a šípy), `MODE=survival gearlook` (výbava na postavě), `FROM=x,z TO=x,z KIND=deer MODE=survival wilddbg` (trasa zvířete), `MODE=free farm` (farma: start, krmení, noci, vrh, křížení, odstav, prodej, rozbor, reload), `node tools/padfarm.mjs <url> <out>` (farma gamepadem), `MODE=arena arena` a `MODE=arena ARENA_ALL=1 arena` (aréna; `MODE=<režim>` v `shot.mjs` klikne na kartu režimu, `ARENA_ALL` zaškrtne testery).
 - Ladicí přístup v prohlížeči: `window.__game` (instance `Game`).
 
 ## Architektura (src/)
@@ -55,6 +55,10 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
   obcházení budov přes rohy `route()`), `onRaid()` hryže plot/králíkárnu (`GNAW`), `eat()` = sežraný králík, `endNight('dawn'|'fled'|'killed')` → `morning()`
   (hlad králíků, balíček munice, nový králík každé 3 noci, nové místo na plotě `side`), `gameOver()` + žebříček `rh.survival.best`, save `d.survival`.
   `Colliders.resolve(..., limit=false)` pro mutanty mimo plot.
+- `game/pathing.ts` – obcházení budov přes rohy (`route`, `BLOCKS` = dům vč. žebříku, kůlna, stodola, skleník) pro mutanty v Přežití i zvěř.
+- Výbava (v0.15.0): `GEAR[id]` má `weight`, `mounts` (batohy/opasky), `slot: 'mod'` = modul na úchyt; `gear.mods = { back, belt }`, `gear.change()` mění výbavu atomicky
+  (vše se musí vejít), `attachMod/detachMod`, `weight()/speedMul()` (Vitals násobí rychlost), `ammoCap` (sumky, toulce, pás), `Inventory.group` = šípy sdílí limit.
+  Luk: `combat.arrowType/nocked`, `drawT` (natahování), `ARROW_VS` (násobky na mutanty/zvěř), `wildlife.hit(..., arrow)` → `spoiled` = poloviční kořist.
 - `game/game.ts` – scéna, smyčka `frame()`, interaktivní místa (`interactables`, `nearestInteractable`), ukládání (`save/load`, klíč `rh.save.v1`),
   mapa/markery, `setTimeOfDay` (override pro finále), `nextMorning(session)`.
 - `game/research.ts` + `raising.ts` – příběh: stavba králíkárny, výběr plemene, výkrm po obdobích, deník, spánek. `setCycles()` = počet období.

@@ -54,6 +54,7 @@ export default async function (page, out) {
   const am = await g(() => {
     const gm = window.__game; const inv = gm.state.inventory;
     const a = inv.add('ammo9', 40); const s = inv.add('shells', 10);
+    inv.add('ropebelt', 1); gm.gear.equipFromSlot(inv.slots.findIndex((x) => x?.id === 'ropebelt'));
     inv.add('pouch', 1); gm.gear.equipFromSlot(inv.slots.findIndex((x) => x?.id === 'pouch'));
     const a2 = inv.add('ammo9', 40); const s2 = inv.add('shells', 10);
     gm.combat.give('pistol'); gm.combat.give('shotgun');

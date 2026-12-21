@@ -200,7 +200,7 @@ export default async function (page, out) {
 
   // ---------------------------------------------------------------- pier + fishing
   const P = await g(() => window.__game.garden.pier);
-  await g(() => { const gm = window.__game; gm.gear.flags.rod = true; gm.state.inventory.add('worm', 20); });
+  await g(() => { const gm = window.__game; gm.state.inventory.add('rod', 1); gm.state.inventory.add('worm', 20); });
   await at(P.x1 + 1.2, P.z, Math.PI / 2);
   // walk west along the pier
   await page.keyboard.down('KeyW');

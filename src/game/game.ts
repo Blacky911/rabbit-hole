@@ -468,7 +468,7 @@ export class Game {
     m.push(...this.wildlife.markers());
     if (this.state.phase !== 'boss') {
       const P = this.garden.pier;
-      if (this.gear.flags.rod) m.push({ x: P.x2 + 0.45, z: P.z, k: 'fish' }, { x: this.garden.bench.x, z: this.garden.bench.z, k: 'fish' });
+      if (this.gear.has('rod')) m.push({ x: P.x2 + 0.45, z: P.z, k: 'fish' }, { x: this.garden.bench.x, z: this.garden.bench.z, k: 'fish' });
       m.push({ x: this.garden.ladder.footX, z: this.garden.ladder.z, k: 'ladder' });
     }
     if (this.state.phase === 'raise') for (const p of this.gear.scrapMarkers()) m.push({ x: p.x, z: p.z, k: 'junk' });

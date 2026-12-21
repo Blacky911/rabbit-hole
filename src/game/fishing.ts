@@ -80,7 +80,7 @@ export class Fishing {
   start(seated = false): boolean {
     const g = this.g;
     const inv = g.state.inventory;
-    if (!g.gear.flags.rod) {
+    if (!g.gear.has('rod')) {
       events.emit('toast', { text: L('Na ryby potřebuješ prut (vyrobíš v dílně) a žížaly (kompost).', 'To fish you need a rod (workbench) and worms (compost).'), kind: 'info' });
       return false;
     }
