@@ -28,7 +28,7 @@ easter egg s autem a lovem lukem, házení hračky Maxovi.
 - [x] Test → commit → nasazení.
 
 ## Mezikolo – připomínky po fázi 2 (19. 12.)
-- [x] Lopata opřená o venkovní stěnu kůlny, kosa o stěnu stodoly; kladivo a motorová pila na ponku.
+- [x] Lopata opřená o venkovní stěnu kůlny, kosa o stěnu stodoly; kladivo na ponku (motorová pila z kola 9 odstraněna).
 - [x] Sekera zaseknutá ostřím dolů (a správně natočená i v ruce).
 - [x] SA vz. 58 v otevírací vojenské bedně ve stodole.
 - [x] Ikony nábojů: 9 mm = krabička s krátkými náboji, 7,62 = plechovka s dlouhými.

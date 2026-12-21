@@ -172,6 +172,9 @@ export function createDog(): DogRig {
         const front = i < 2;
         const off = i === 0 || i === 3 ? 0 : Math.PI;
         l.rotation.x = Math.sin(ph + off) * 0.6 * sp;
+        // every pose below is layered on top of this base, so reset the full transform each frame
+        l.position.y = 0.42;
+        l.position.z = front ? 0.28 : -0.27;
         if (!front) {
           // sitting: hips drop with the rump, hind legs fold forward along the ground
           l.position.y = 0.42 - sitAmt * 0.16;
@@ -194,7 +197,10 @@ export function createDog(): DogRig {
       // tail wag
       wagT = Math.max(0, wagT - dt);
       tail.rotation.z = Math.sin(t * (wagT > 0 ? 30 : 6)) * (wagT > 0 ? 0.6 : 0.15);
-      ears.forEach((e, i) => (e.rotation.x = Math.sin(t * 3 + i) * 0.05 + sp * 0.3));
+      ears.forEach((e, i) => {
+        e.rotation.x = Math.sin(t * 3 + i) * 0.05 + sp * 0.3;
+        e.rotation.z = (i === 0 ? -1 : 1) * 0.5;
+      });
       if (barkT >= 0) {
         barkT += dt;
         const k = Math.sin(Math.min(1, barkT / 0.25) * Math.PI);

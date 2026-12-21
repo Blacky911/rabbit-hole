@@ -37,7 +37,8 @@ export const HOUSE_SPOTS = {
   sleep: { x: HX + 4.8, z: HZ - 2.05 },
   /** nightstand west of the bed; its drawer (pistol) slides out towards +z */
   nightstand: { x: HX + 3.4, z: HZ - 4.62 },
-  safe: { x: HX + 6.55, z: HZ - 2.4 },
+  /** gun safe in the bedroom's south-west corner (door facing north) – well away from the bed */
+  safe: { x: HX + 3.62, z: HZ + 1.32 },
   dresser: { x: HX + 5.3, z: HZ + 1.45 },
 };
 

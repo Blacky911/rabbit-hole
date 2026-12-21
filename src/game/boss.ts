@@ -59,8 +59,7 @@ export class Boss {
     readonly tier: Tier = 0,
   ) {
     const b = breed.boss;
-    const hpMul = Math.min(1.35, Math.max(0.9, b.hp));
-    this.maxHp = Math.round(TIER_HP[tier] * hpMul * (1 + boost * 0.25));
+    this.maxHp = Boss.hpFor(breed, boost, tier);
     this.hp = this.maxHp;
     this.speed = (tier === 0 ? 4.2 : tier === 1 ? 5.0 : 6.2) * b.speed;
     this.dmgMul = b.damage * (1 + boost * 0.2) * TIER_DMG[tier];
@@ -72,6 +71,12 @@ export class Boss {
     this.cdMul = breed.id === 'hyla' ? 0.72 : 1;
     this.dodgeChance = breed.id === 'cs' ? 0.35 : 0.08;
     this.stompR = breed.id === 'mb' ? 5.2 : 3.6;
+  }
+
+  /** max HP of one enemy of the given tier (also used to precompute the whole brood's HP bar) */
+  static hpFor(breed: BreedData, boost: number, tier: Tier): number {
+    const hpMul = Math.min(1.35, Math.max(0.9, breed.boss.hp));
+    return Math.round(TIER_HP[tier] * hpMul * (1 + boost * 0.25));
   }
 
   get radius(): number {

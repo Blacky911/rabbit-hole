@@ -11,7 +11,7 @@ import { HOUSE_SPOTS, LAYOUT, PROP_ZONES } from '../world/garden';
 import { HUTCH, hutchPoint } from '../world/hutch';
 import { box, cyl, group } from '../world/lowpoly';
 import { nailGame } from '../ui/nailgame';
-import { Boss, TIER_HP, TIER_SCALE, type BossHooks, type Tier } from './boss';
+import { Boss, TIER_SCALE, type BossHooks, type Tier } from './boss';
 import { makeRabbit } from '../entities/rabbits';
 import { Pickup } from '../entities/pickup';
 import type { Game } from './game';
@@ -149,7 +149,7 @@ export class Finale {
       radius: 1.8,
       label: () => L('Jít spát', 'Go to sleep'),
       enabled: () => phase() === 'evening',
-      act: () => this.night(),
+      act: () => this.confirmSleep(),
     });
   }
 
@@ -216,7 +216,7 @@ export class Finale {
     this.mutantIdx = R.mutantIndex();
     const m = R.rabbits[this.mutantIdx];
     const acc = R.accuracy(true);
-    this.g.combat.chainsawUnlocked = acc.total > 0 && acc.correct / acc.total >= 0.85;
+    const exemplary = acc.total > 0 && acc.correct / acc.total >= 0.85;
     const lines: Line[] = [
       this.sup(L('Výkrm je u konce, {name}! Máte kompletní růstovou křivku. Teď to nejdůležitější – jatečný rozbor.', 'Fattening is complete, {name}! You have a full growth curve. Now the most important part – the carcass analysis.')),
       this.sup(
@@ -231,8 +231,12 @@ export class Finale {
         ),
       ),
     ];
-    if (this.g.combat.chainsawUnlocked)
-      lines.push(this.sup(L('Mimochodem – váš deník je vzorný. Za odměnu jsem vám v kůlně nechal dárek. Brm brm.', 'By the way – your logbook is exemplary. As a reward I left you a present in the shed. Vroom vroom.')));
+    if (exemplary && !this.g.gear.found.logReward) {
+      this.g.gear.found.logReward = true;
+      this.g.gear.dropAt('salve', 2, LAYOUT.shed.x - LAYOUT.shed.w / 2 + 0.6, LAYOUT.shed.z + 0.9, 0.9);
+      this.g.gear.dropAt('shells', 6, LAYOUT.shed.x - LAYOUT.shed.w / 2 + 0.6, LAYOUT.shed.z - 0.5, 0.9);
+      lines.push(this.sup(L('Mimochodem – váš deník je vzorný. Za odměnu jsem vám na ponk v kůlně nechal dvě měsíčkové masti a krabičku broků. Na krysy, samozřejmě.', 'By the way – your logbook is exemplary. As a reward I left two marigold salves and a box of shells on the shed workbench. For the rats, of course.')));
+    }
     await this.g.say(lines);
     this.g.state.phase = 'slaughter';
     this.g.refreshObjective();
@@ -382,6 +386,24 @@ export class Finale {
     this.g.save();
   }
 
+  /** going to bed starts the night – ask first, so it can not happen by accident */
+  private confirmSleep(): void {
+    const g = this.g;
+    g.hud.openCustom('', (el) => {
+      h('h2', '', `🛏 ${L('Jít spát?', 'Go to sleep?')}`, el);
+      h('p', 'small', L('Den tím skončí. Máš vyrobené vybavení, uvařené jídlo a sebrané, co potřebuješ?', 'This ends the day. Have you crafted your gear, cooked food and picked up everything you need?'), el).style.cssText = 'max-width:380px;color:var(--ink-dim)';
+      const b = h('div', 'btns', undefined, el);
+      b.style.cssText = 'display:flex;gap:8px;margin-top:10px';
+      const no = h('button', '', L('Ještě ne', 'Not yet'), b);
+      no.onclick = () => g.hud.closeWindow();
+      const yes = h('button', 'primary', L('Ano, jít spát', 'Yes, go to sleep'), b);
+      yes.onclick = () => {
+        g.hud.closeWindow();
+        void this.night();
+      };
+    });
+  }
+
   private async night(): Promise<void> {
     const R = this.g.research.raising!;
     const m = R.rabbits[this.mutantIdx];
@@ -464,8 +486,9 @@ export class Finale {
     const c = this.g.combat;
     for (const e of c.enemies) if (e !== this.boss) this.g.scene.remove(e.vis.root);
     c.enemies = [this.boss!];
-    const mul = this.boss!.maxHp / TIER_HP[0];
-    c.pendingHp = Math.round((3 * TIER_HP[1] + 6 * TIER_HP[2]) * mul);
+    // exactly the HP the children will have (each is rounded on its own), so the bar ends at 0
+    const breed = this.g.research.raising!.breed;
+    c.pendingHp = 3 * Boss.hpFor(breed, this.boost, 1) + 6 * Boss.hpFor(breed, this.boost, 2);
     c.broodMax = this.boss!.maxHp + c.pendingHp;
   }
 
@@ -641,8 +664,12 @@ export class Finale {
             this.burst(t.parent);
           }
         }
-      if (this.g.state.phase === 'boss' && this.g.combat.active && !this.spawnTimers.length && this.g.combat.alive.length === 0 && this.g.combat.pendingHp <= 0)
+      // the fight is won once nothing is alive and nothing is about to burst – never wait for the
+      // HP-bar bookkeeping (pendingHp), so a rounding leftover can not block the ending
+      if (this.g.state.phase === 'boss' && this.g.combat.active && !this.spawnTimers.length && this.g.combat.alive.length === 0) {
+        this.g.combat.pendingHp = 0;
         this.victory();
+      }
     }
   }
 
@@ -650,18 +677,18 @@ export class Finale {
     const ph = this.g.state.phase;
     const m: MapMarker[] = [];
     if (this.tableWanted()) {
-      for (const p of this.parts) if (!p.taken) m.push({ x: p.pt.x, z: p.pt.z, color: '#ffcf4a' });
-      if (this.parts.every((p) => p.taken)) m.push({ x: TABLE.x, z: TABLE.z, color: '#ffcf4a', big: true });
+      for (const p of this.parts) if (!p.taken) m.push({ x: p.pt.x, z: p.pt.z, k: 'part' });
+      if (this.parts.every((p) => p.taken)) m.push({ x: TABLE.x, z: TABLE.z, k: 'goal', big: true });
     } else if ((ph === 'slaughter' && this.results.length < 2) || (ph === 'raise' && this.tableBuilt && this.g.research.eldersDue()))
-      m.push({ x: TABLE.x, z: TABLE.z, color: '#ffcf4a', big: true });
+      m.push({ x: TABLE.x, z: TABLE.z, k: 'goal', big: true });
     if (ph === 'evening') {
-      m.push({ x: BENCH.x, z: BENCH.z, color: '#ffcf4a' });
-      if (this.g.state.inventory.count('meat')) m.push({ x: KITCHEN.x, z: KITCHEN.z, color: '#d9545c' });
-      m.push({ x: BED.x, z: BED.z, color: '#ffffff', big: true });
+      m.push({ x: BENCH.x, z: BENCH.z, k: 'goal' });
+      if (this.g.state.inventory.count('meat')) m.push({ x: KITCHEN.x, z: KITCHEN.z, k: 'food' });
+      m.push({ x: BED.x, z: BED.z, k: 'sleep', big: true });
     }
     if (ph === 'boss') {
-      for (const e of this.g.combat.alive) m.push({ x: e.pos.x, z: e.pos.z, color: '#ff3b30', big: e.tier === 0 });
-      if (!this.g.combat.safeOpen) m.push({ x: HOUSE_SPOTS.safe.x, z: HOUSE_SPOTS.safe.z, color: '#ffcf4a' });
+      for (const e of this.g.combat.alive) m.push({ x: e.pos.x, z: e.pos.z, k: 'enemy', big: e.tier === 0 });
+      if (!this.g.combat.safeOpen) m.push({ x: HOUSE_SPOTS.safe.x, z: HOUSE_SPOTS.safe.z, k: 'goal' });
     }
     return m;
   }

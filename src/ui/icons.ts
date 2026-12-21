@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { ITEMS } from '../data/items';
 import { itemModel } from '../world/itemModels';
+import { weaponModel, type WeaponId } from '../game/weapons';
 
 const SIZE = 96;
 const cache = new Map<string, string>();
@@ -31,7 +32,7 @@ export function itemIcon(id: string): string | null {
   if (hit !== undefined) return hit;
   try {
     if (!renderer) setup();
-    const obj = itemModel(id);
+    const obj = id.startsWith('w:') ? weaponModel(id.slice(2) as WeaponId) : itemModel(id);
     const box = new THREE.Box3().setFromObject(obj);
     const c = box.getCenter(new THREE.Vector3());
     const r = box.getSize(new THREE.Vector3()).length() / 2 || 0.3;

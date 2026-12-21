@@ -21,7 +21,7 @@ export type WoundType =
   | 'holeBig'
   | 'saw';
 
-export type WeaponId = 'stick' | 'nailbat' | 'rake' | 'hammer' | 'shovel' | 'pitchfork' | 'knife' | 'shears' | 'axe' | 'scythe' | 'bow' | 'pistol' | 'vz58' | 'shotgun' | 'chainsaw';
+export type WeaponId = 'stick' | 'nailbat' | 'rake' | 'hammer' | 'shovel' | 'pitchfork' | 'knife' | 'shears' | 'axe' | 'scythe' | 'bow' | 'pistol' | 'vz58' | 'shotgun';
 
 export interface WeaponDef {
   id: WeaponId;
@@ -61,10 +61,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   pistol: { id: 'pistol', cs: 'Pistole', en: 'Pistol', kind: 'gun', damage: 25, range: 30, arc: 0, cooldown: 0.3, wound: 'holeSmall', knockback: 0.2, magazine: 8, ammoItem: 'ammo9', pellets: 1, spread: 0.03, reload: 1.2, color: '#2e3236' },
   vz58: { id: 'vz58', cs: 'SA vz. 58', en: 'SA vz. 58', kind: 'gun', damage: 35, range: 35, arc: 0, cooldown: 0.105, wound: 'holeMid', knockback: 0.25, magazine: 30, ammoItem: 'ammo762', pellets: 1, spread: 0.045, reload: 2.0, color: '#4a4f3a' },
   shotgun: { id: 'shotgun', cs: 'Brokovnice', en: 'Shotgun', kind: 'gun', damage: 10, range: 16, arc: 0, cooldown: 0.9, wound: 'holeBig', knockback: 2.2, magazine: 2, ammoItem: 'shells', pellets: 9, spread: 0.16, reload: 1.6, color: '#5a3d27' },
-  chainsaw: { id: 'chainsaw', cs: 'Motorová pila', en: 'Chainsaw', kind: 'saw', damage: 10, range: 1.6, arc: 0.6, cooldown: 0.09, wound: 'saw', knockback: 0.05, color: '#f07c1f' },
 };
 
-export const WEAPON_ORDER: WeaponId[] = ['stick', 'nailbat', 'rake', 'hammer', 'shovel', 'pitchfork', 'knife', 'shears', 'axe', 'scythe', 'bow', 'pistol', 'vz58', 'shotgun', 'chainsaw'];
+export const WEAPON_ORDER: WeaponId[] = ['stick', 'nailbat', 'rake', 'hammer', 'shovel', 'pitchfork', 'knife', 'shears', 'axe', 'scythe', 'bow', 'pistol', 'vz58', 'shotgun'];
 
 /** How each melee weapon is swung (player animation). */
 export function swingStyle(id: WeaponId): SwingStyle {
@@ -176,12 +175,6 @@ export function weaponModel(id: WeaponId): THREE.Group {
         cyl(0.022, 0.022, 0.65, '#2e3236', 6, { y: 0.03, x: 0.04, z: 0.35, rx: Math.PI / 2 }),
         box(0.06, 0.05, 0.25, '#6e4b2c', { y: -0.02, z: 0.2 }),
       );
-    case 'chainsaw':
-      return group(
-        box(0.14, 0.18, 0.3, '#f07c1f', { y: 0, z: -0.05 }),
-        box(0.03, 0.08, 0.65, '#9aa3a9', { y: 0, z: 0.42 }),
-        box(0.05, 0.03, 0.15, '#222', { y: 0.12, z: -0.08 }),
-      );
   }
 }
 
@@ -195,11 +188,11 @@ const BARN = LAYOUT.barn;
 const HOUSE = LAYOUT.house;
 /** workbench in the shed (west wall): top at y 0.9 */
 export const BENCH = { x: SHED.x - SHED.w / 2 + 0.6, z: SHED.z, y: 0.9 };
-/** rifle crate in the barn, against the east wall */
-export const CRATE = { x: BARN.x + BARN.w / 2 - 0.65, z: BARN.z + 0.4, w: 0.55, d: 1.2, h: 0.45 };
+/** rifle crate in the barn, against the east wall in the south-east corner (where a lone hay bale used to be) */
+export const CRATE = { x: BARN.x + BARN.w / 2 - 0.65, z: BARN.z + 3.0, w: 0.55, d: 1.2, h: 0.45 };
 
 /** Where each weapon lies in the garden. */
-export const WEAPON_SPOTS: { id: WeaponId; x: number; z: number; rot: number; y?: number; place?: WeaponPlacement; hidden?: 'drawer' | 'safe' | 'secret' | 'crate' }[] = [
+export const WEAPON_SPOTS: { id: WeaponId; x: number; z: number; rot: number; y?: number; place?: WeaponPlacement; hidden?: 'drawer' | 'safe' | 'crate' }[] = [
   { id: 'stick', x: 3.5, z: -1.5, rot: 0.4 },
   { id: 'rake', x: LAYOUT.beds.x - LAYOUT.beds.w / 2 - 1.2, z: LAYOUT.beds.z + 1.5, rot: 1.2 },
   // leaning on the outside of the shed's sunny south wall (seen from the garden)
@@ -213,8 +206,7 @@ export const WEAPON_SPOTS: { id: WeaponId; x: number; z: number; rot: number; y?
   // hunting bow leaning on the inside of the shed's south wall, a quiver of arrows next to it
   { id: 'bow', x: SHED.x - 1.0, z: SHED.z + SHED.d / 2 - 0.2, rot: 0, place: 'lean' },
   { id: 'pistol', x: HOUSE_SPOTS.nightstand.x, z: HOUSE_SPOTS.nightstand.z + 0.34, rot: 1.3, y: 0.36, hidden: 'drawer' }, // in the pulled-out nightstand drawer
-  { id: 'shotgun', x: HOUSE_SPOTS.safe.x, z: HOUSE_SPOTS.safe.z, rot: -Math.PI / 2, hidden: 'safe' },
-  { id: 'chainsaw', x: BENCH.x, z: BENCH.z - 0.1, rot: 0, y: BENCH.y, place: 'surface', hidden: 'secret' },
+  { id: 'shotgun', x: HOUSE_SPOTS.safe.x, z: HOUSE_SPOTS.safe.z, rot: Math.PI, hidden: 'safe' },
   { id: 'vz58', x: CRATE.x, z: CRATE.z - 0.15, rot: 0, y: 0.1, place: 'crate', hidden: 'crate' },
 ];
 

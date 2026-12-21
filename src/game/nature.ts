@@ -1,35 +1,56 @@
 // Things to do around the garden: pick herbs from the flowers, berries from the bushes, honey from the
 // hives, worms from the compost (+ dump dirty bedding there to fertilise the beds) and fish in the pond.
+import * as THREE from 'three';
 import { events } from '../core/events';
 import { L } from '../core/L';
 import { t } from '../core/i18n';
 import { ITEMS } from '../data/items';
 import { FLOWER_KINDS, LAYOUT } from '../world/garden';
+import { cyl } from '../world/lowpoly';
+import { Fishing } from './fishing';
 import type { Game } from './game';
+import { holdWeapon, weaponModel } from './weapons';
 
 const COMPOST = LAYOUT.compost;
 const POND = LAYOUT.pond;
-/** east shore of the pond, next to the bench */
-export const FISH_SPOT = { x: POND.x + POND.r + 0.85, z: POND.z + 1.6 };
+const BEDS = LAYOUT.beds;
+/** apples 0–2 of every tree hang low (pick with E while looking up), the rest only by jumping */
+const LOW_APPLES = 3;
+/** looking up = the camera dropped below its default angle (pitch < this) */
+const LOOK_UP = 0.15;
+const SPLITS_PER_DAY = 4;
 
 export class Nature {
   private pickedFlowers = new Set<number>();
   private pickedBushes = new Set<number>();
   private hivesTaken = new Set<number>();
   private wormsTaken = false;
-  /** dirty bedding dumped on the compost (2 = enough to fertilise the beds once) */
+  /** dirty bedding dumped on the compost (2 loads ripen into one batch of compost overnight) */
   compostLoad = 0;
-  /** today the beds are fertilised: every carrot spot gives one more */
-  fertilized = false;
-  private fishing = false;
+  /** batches of ripe compost waiting in the heap */
+  compostRipe = 0;
+  /** days the beds stay fertilised (each carrot spot gives one more) */
+  fertDays = 0;
+  get fertilized(): boolean {
+    return this.fertDays > 0;
+  }
+  readonly fishing: Fishing;
   private pickedTomatoes = new Set<number>();
-  /** apples picked per tree today */
+  /** bit mask of the apples picked per tree today */
   private applesPicked: number[] = [];
   private appleCd = 0;
+  private pickT = -1;
+  private balesTaken = new Set<number>();
+  private splits = 0;
+  private chop: { t: number; log: THREE.Object3D; axe: THREE.Object3D; worldAxe: THREE.Object3D | null; halves: THREE.Object3D[] | null } | null = null;
+  private seated = false;
 
   constructor(private g: Game) {
     const G = g.garden;
     const I = g.interactables;
+    this.fishing = new Fishing(g);
+    const calm = () => g.state.phase !== 'boss' && !g.combat.active;
+    const free = () => !this.fishing.busy && !this.chop && !this.seated;
     G.flowers.forEach((f, i) =>
       I.push({
         x: f.x,
@@ -94,11 +115,106 @@ export class Nature {
         events.emit('toast', {
           text:
             this.compostLoad >= 2
-              ? L('Kompost je nasycený – zítra budou záhony pohnojené (víc mrkve).', 'The compost is rich – tomorrow the beds will be fertilised (more carrots).')
-              : L('Na kompostu přibyl hnůj. Ještě kousek a záhony budou pohnojené.', 'More muck on the compost. A bit more and the beds get fertilised.'),
+              ? L('Hnoje je dost – přes noc se z něj stane zralý kompost. Zítra ho tu naber a rozhoď na záhony.', 'Enough muck – overnight it turns into ripe compost. Tomorrow scoop it up here and spread it on the beds.')
+              : L('Na kompostu přibyl hnůj. Ještě kousek a bude z něj kompost na záhony.', 'More muck on the compost. A bit more and it makes compost for the beds.'),
           kind: 'good',
         });
       },
+    });
+    I.push({
+      x: COMPOST.x,
+      z: COMPOST.z + 1.5,
+      radius: 1.3,
+      label: () => `${L('Nabrat zralý kompost', 'Scoop up ripe compost')} (${this.compostRipe})`,
+      enabled: () => this.compostRipe > 0,
+      act: () => {
+        if (this.give('compost', 1) === 0) return;
+        this.compostRipe--;
+        events.emit('toast', { text: L('Zanes kompost na záhony s mrkví a rozhoď ho tam (E u záhonu).', 'Take the compost to the carrot beds and spread it there (E at the bed).'), kind: 'info' });
+      },
+    });
+    // spreading compost on the beds (west end of the vegetable field, by the path)
+    I.push({
+      x: BEDS.x - BEDS.w / 2 - 0.6,
+      z: BEDS.z - BEDS.d / 2 + 1.35,
+      radius: 1.6,
+      label: () => (this.fertilized ? L('Záhony jsou pohnojené', 'The beds are fertilised') : L('Rozhodit kompost na záhony', 'Spread compost on the beds')),
+      enabled: () => g.state.inventory.count('compost') > 0,
+      act: () => {
+        if (this.fertilized) {
+          events.emit('toast', { text: L('Záhony jsou ještě pohnojené z minula – kompost si nech na příště.', 'The beds are still fertilised – keep the compost for later.'), kind: 'info' });
+          return;
+        }
+        g.state.inventory.remove('compost', 1);
+        this.fertDays = 2;
+        const n = g.research.regrowCarrots();
+        g.sfx('pour_feed', { pitch: 0.6 });
+        g.player.startAct('bend');
+        this.pickT = 0.9;
+        events.emit('toast', {
+          text: L(
+            `Kompost je na záhonech!${n ? ` Mrkev znovu vyrašila (${n}×)` : ''} Dva dny dá každý trs mrkve o kus víc.`,
+            `Compost spread on the beds!${n ? ` Carrots sprouted again (${n}×)` : ''} For two days every carrot spot gives one more.`,
+          ),
+          kind: 'good',
+        });
+      },
+    });
+    // round hay bales on the meadow: pull out an armful of hay (once a day each)
+    G.hayBales.forEach((b, i) =>
+      I.push({
+        x: b.x,
+        z: b.z,
+        radius: 1.8,
+        label: () => L('Natrhat seno z balíku', 'Pull hay from the bale'),
+        // hay is rabbit feed: only while there is still feeding to do
+        enabled: () => !this.balesTaken.has(i) && g.state.phase === 'raise' && !!g.research.raising && !g.research.raising.finished,
+        act: () => {
+          if (this.give('hay', 6) === 0) return;
+          this.balesTaken.add(i);
+          g.player.startAct('bend');
+          this.pickT = 0.6;
+        },
+      }),
+    );
+    // chopping block: split firewood with the axe (the one stuck in the block, or your own)
+    const cb = G.choppingBlock;
+    I.push({
+      x: cb.x,
+      z: cb.z + 0.95,
+      radius: 1.3,
+      label: () =>
+        this.splits >= SPLITS_PER_DAY
+          ? L('Dnes už je naštípáno', 'Enough splitting for today')
+          : `${L('Naštípat dříví', 'Split firewood')} (${SPLITS_PER_DAY - this.splits}×)`,
+      enabled: () => calm() && free() && (!!g.combat.worldWeapon('axe') || g.combat.owned.includes('axe')),
+      act: () => this.startChop(),
+    });
+    // garden bench by the pond: sit down (rest = a few HP back) and fish from it
+    const bn = G.bench;
+    I.push({
+      x: bn.x - 0.5,
+      z: bn.z,
+      radius: 1.3,
+      label: () => L('Posadit se na lavičku', 'Sit on the bench'),
+      enabled: () => !this.seated && free() && calm(),
+      act: () => this.sitDown(),
+    });
+    I.push({
+      x: bn.x - 0.5,
+      z: bn.z + 0.01,
+      radius: 1.3,
+      label: () => (g.gear.flags.rod ? `${L('Rybařit z lavičky', 'Fish from the bench')} (${L('žížaly', 'worms')}: ${g.state.inventory.count('worm')})` : L('Rybařit z lavičky (chybí prut)', 'Fish from the bench (no rod)')),
+      enabled: () => this.seated && !this.fishing.busy,
+      act: () => this.fishing.start(true),
+    });
+    I.push({
+      x: bn.x - 0.5,
+      z: bn.z - 0.01,
+      radius: 1.3,
+      label: () => L('Vstát z lavičky [pohyb]', 'Get up [move]'),
+      enabled: () => this.seated && !this.fishing.busy && this.sitT > 0.6,
+      act: () => this.standUp(),
     });
     G.tomatoes.forEach((tm, i) =>
       I.push({
@@ -121,20 +237,186 @@ export class Nature {
       I.push({
         x: tr.x,
         z: tr.z,
-        radius: 1.7,
-        label: () => L('Jablka visí vysoko – vyskoč [mezerník]', 'The apples hang high – jump [Space]'),
-        enabled: () => this.applesPicked[i] < tr.apples.length && g.state.phase !== 'boss',
-        act: () => events.emit('toast', { text: L('Vyskoč pod stromem (mezerník / B) – jablko utrhneš ve skoku.', 'Jump under the tree (Space / B) – you grab an apple mid-air.'), kind: 'info' }),
+        radius: 1.9,
+        label: () =>
+          this.lowLeft(i) === 0
+            ? L('Zbylá jablka visí vysoko – vyskoč [mezerník]', 'The rest hang high – jump [Space]')
+            : g.rig.pitch < LOOK_UP
+              ? L('Utrhnout jablko', 'Pick an apple')
+              : L('Jablka – podívej se trochu nahoru', 'Apples – look up a little'),
+        enabled: () => this.applesLeft(i) > 0 && calm() && free(),
+        act: () => {
+          if (this.lowLeft(i) === 0) {
+            events.emit('toast', { text: L('Ta nejvyšší jablka utrhneš jen ve výskoku (mezerník / B).', 'The highest apples only in a jump (Space / B).'), kind: 'info' });
+            return;
+          }
+          if (g.rig.pitch >= LOOK_UP) {
+            events.emit('toast', { text: L('Podívej se nahoru do koruny (myš / pravá páčka) a zmáčkni E.', 'Look up into the crown (mouse / right stick) and press E.'), kind: 'info' });
+            return;
+          }
+          const k = [...Array(LOW_APPLES).keys()].find((j) => j < tr.apples.length && !(this.applesPicked[i] & (1 << j)));
+          if (k === undefined || this.give('apple', 1) === 0) return;
+          this.pickApple(i, k);
+          g.player.startAct('pick');
+          this.pickT = 0.55;
+        },
       }),
     );
+    // fishing: from the end of the pier, from the bench (above) and anywhere along the shore
+    const P = G.pier;
     I.push({
-      x: FISH_SPOT.x,
-      z: FISH_SPOT.z,
-      radius: 1.5,
-      label: () => (g.gear.flags.rod ? `${L('Rybařit', 'Go fishing')} (${L('žížaly', 'worms')}: ${g.state.inventory.count('worm')})` : L('Jezírko – rybařit', 'Pond – fishing')),
-      enabled: () => !this.fishing && g.state.phase !== 'boss',
-      act: () => this.fish(),
+      x: P.x2 + 0.45,
+      z: P.z,
+      y: P.y,
+      radius: 1.2,
+      label: () => (g.gear.flags.rod ? `${L('Rybařit z mola', 'Fish from the pier')} (${L('žížaly', 'worms')}: ${g.state.inventory.count('worm')})` : L('Molo – na ryby potřebuješ prut', 'Pier – you need a rod to fish')),
+      enabled: () => calm() && free(),
+      act: () => this.fishing.start(false),
     });
+    const shore = () => {
+      const p = g.player.pos;
+      const dx = p.x - POND.x;
+      const dz = p.z - POND.z;
+      const d = Math.hypot(dx, dz) || 1;
+      return { x: POND.x + (dx / d) * (POND.r + 0.55), z: POND.z + (dz / d) * (POND.r + 0.55), d };
+    };
+    I.push({
+      get x() {
+        return shore().x;
+      },
+      get z() {
+        return shore().z;
+      },
+      radius: 1.0,
+      label: () => (g.gear.flags.rod ? `${L('Rybařit ze břehu', 'Fish from the shore')} (${L('žížaly', 'worms')}: ${g.state.inventory.count('worm')})` : L('Jezírko – na ryby potřebuješ prut', 'Pond – you need a rod to fish')),
+      enabled: () => calm() && free() && g.player.pos.y < 0.1 && shore().d < POND.r + 1.4,
+      act: () => this.fishing.start(false),
+    });
+  }
+
+  private applesLeft(i: number): number {
+    const n = this.g.garden.appleTrees[i].apples.length;
+    let c = 0;
+    for (let j = 0; j < n; j++) if (!(this.applesPicked[i] & (1 << j))) c++;
+    return c;
+  }
+  private lowLeft(i: number): number {
+    let c = 0;
+    for (let j = 0; j < LOW_APPLES; j++) if (!(this.applesPicked[i] & (1 << j))) c++;
+    return c;
+  }
+  private pickApple(i: number, k: number): void {
+    this.applesPicked[i] |= 1 << k;
+    this.g.garden.appleTrees[i].apples[k].visible = false;
+  }
+
+  // ------------------------------------------------------------------ bench
+  private sitT = 0;
+  private sitDown(): void {
+    const g = this.g;
+    const bn = g.garden.bench;
+    const p = g.player;
+    this.seated = true;
+    this.sitT = 0;
+    p.pos.set(bn.x - 0.12, 0, bn.z);
+    p.yaw = bn.yaw;
+    p.vel.set(0, 0, 0);
+    p.frozen = true;
+    p.scripted = true;
+    p.seated = true;
+    p.startAct('sit');
+    g.combat.hideHeld(true);
+    g.rig.yaw = -bn.yaw; // look over her shoulder at the pond
+    events.emit('toast', {
+      text: g.gear.flags.rod
+        ? L('Sedíš u jezírka. Klid ti vrací síly. Můžeš rybařit přímo z lavičky.', 'You sit by the pond. The calm restores your strength. You can fish right from the bench.')
+        : L('Sedíš u jezírka. Klid ti vrací síly. (S prutem by se tu dalo rybařit.)', 'You sit by the pond. The calm restores your strength. (With a rod you could fish from here.)'),
+      kind: 'good',
+    });
+  }
+  private standUp(): void {
+    const p = this.g.player;
+    this.seated = false;
+    p.seated = false;
+    p.act = 'none';
+    p.frozen = false;
+    p.scripted = false;
+    p.pos.x -= 0.45;
+    this.g.combat.hideHeld(false);
+  }
+
+  // ------------------------------------------------------------------ chopping wood
+  private startChop(): void {
+    const g = this.g;
+    if (this.splits >= SPLITS_PER_DAY) {
+      events.emit('toast', { text: L('Na dnešek stačí – zítra zase.', 'That will do for today – more tomorrow.'), kind: 'info' });
+      return;
+    }
+    const cb = g.garden.choppingBlock;
+    const p = g.player;
+    p.pos.set(cb.x, 0, cb.z + 0.85);
+    p.yaw = Math.PI; // facing the block (north)
+    p.vel.set(0, 0, 0);
+    p.frozen = true;
+    p.startAct('chop');
+    g.combat.hideHeld(true);
+    const worldAxe = g.combat.worldWeapon('axe');
+    if (worldAxe) worldAxe.userData.inUse = true; // she pulled it out of the block
+    const axe = weaponModel('axe');
+    holdWeapon(axe, 'axe');
+    p.rightHand.add(axe);
+    const log = cyl(0.16, 0.16, 0.42, '#9a6d41', 7, { y: 0 });
+    log.position.set(cb.x, 0.81, cb.z);
+    g.scene.add(log);
+    this.chop = { t: 0, log, axe, worldAxe, halves: null };
+  }
+
+  private updateChop(dt: number): void {
+    const c = this.chop!;
+    const g = this.g;
+    c.t += dt;
+    const cb = g.garden.choppingBlock;
+    if (!c.halves && c.t >= 0.58) {
+      // the log splits in two halves that tip over to the sides
+      c.log.visible = false;
+      c.halves = [-1, 1].map((sd) => {
+        const hgeo = new THREE.CylinderGeometry(0.16, 0.16, 0.42, 7, 1, false, sd < 0 ? 0 : Math.PI, Math.PI);
+        const m = new THREE.Mesh(hgeo, new THREE.MeshStandardMaterial({ color: '#9a6d41', flatShading: true, side: THREE.DoubleSide }));
+        m.position.set(cb.x, 0.81, cb.z);
+        m.castShadow = true;
+        m.userData.sd = sd;
+        g.scene.add(m);
+        return m;
+      });
+      g.sfx('wood_split');
+      g.shake(0.15);
+    }
+    if (c.halves)
+      for (const hm of c.halves) {
+        const sd = hm.userData.sd as number;
+        const k = Math.min(1, (c.t - 0.58) / 0.35);
+        hm.position.x = cb.x + sd * (0.1 + k * 0.45);
+        hm.position.y = 0.81 - k * (k * 0.62);
+        hm.rotation.z = -sd * k * 1.4;
+      }
+    if (c.t > 1.5) {
+      for (const hm of c.halves ?? []) hm.removeFromParent();
+      c.log.removeFromParent();
+      c.axe.removeFromParent();
+      if (c.worldAxe) c.worldAxe.userData.inUse = false;
+      g.combat.hideHeld(false);
+      const p = g.player;
+      p.act = 'none';
+      p.frozen = false;
+      this.chop = null;
+      this.splits++;
+      const left = g.gear.giveOrDrop('firewood', 2);
+      g.sfx('pickup');
+      events.emit('toast', {
+        text: `+2× ${t(ITEMS.firewood.name)}${left ? L(' (leží na zemi)', ' (on the ground)') : ''} – ${L('do udírny na úhoře a na šípy', 'for smoking eel and for arrows')}`,
+        kind: 'good',
+      });
+    }
   }
 
   private give(id: string, n: number): number {
@@ -161,47 +443,45 @@ export class Nature {
     }
   }
 
-  private fish(): void {
-    const g = this.g;
-    const inv = g.state.inventory;
-    if (!g.gear.flags.rod) {
-      events.emit('toast', { text: L('Na ryby potřebuješ prut (vyrobíš v dílně) a žížaly (kompost).', 'To fish you need a rod (workbench) and worms (compost).'), kind: 'info' });
-      return;
-    }
-    if (!inv.remove('worm', 1)) {
-      events.emit('toast', { text: L('Nemáš návnadu – žížaly najdeš v kompostu.', 'No bait – dig worms in the compost.'), kind: 'bad' });
-      return;
-    }
-    this.fishing = true;
-    g.player.frozen = true;
-    g.player.yaw = Math.atan2(POND.x - g.player.pos.x, POND.z - g.player.pos.z);
-    events.emit('toast', { text: L('Nahazuješ… čekáš, až zabere.', 'You cast… waiting for a bite.'), kind: 'info' });
-    setTimeout(() => {
-      g.player.frozen = false;
-      this.fishing = false;
-      if (Math.random() < 0.7) {
-        const k = g.gear.giveOrDrop('fish', 1);
-        g.sfx('pickup', { pitch: 1.2 });
-        events.emit('toast', { text: L(`Zabral kapr! +1× kapr${k ? ' (leží na zemi)' : ''}`, `A carp bit! +1× carp${k ? ' (on the ground)' : ''}`), kind: 'good' });
-      } else events.emit('toast', { text: L('Nic nezabralo… a žížala je pryč.', 'Nothing bit… and the worm is gone.'), kind: 'bad' });
-    }, 1800);
-  }
-
-  /** jumping under an apple tree grabs an apple */
+  /** per frame: fishing, chopping, the bench, short arm actions, and jumping for apples */
   update(dt: number): void {
+    const g = this.g;
+    this.fishing.update(dt);
+    if (this.chop) this.updateChop(dt);
+    if (this.pickT > 0) {
+      this.pickT -= dt;
+      if (this.pickT <= 0 && ['pick', 'bend'].includes(g.player.act)) g.player.act = 'none';
+    }
+    if (this.seated) {
+      this.sitT += dt;
+      // resting restores a little health
+      if (g.combat.hp < g.combat.maxHp) {
+        g.combat.hp = Math.min(g.combat.maxHp, g.combat.hp + dt * 4);
+        g.combat.refreshHud();
+      }
+      const inp = g.input;
+      const moving = inp.isDown('KeyW') || inp.isDown('KeyS') || inp.isDown('KeyA') || inp.isDown('KeyD') || Math.hypot(inp.moveX, inp.moveY) > 0.5;
+      if (!this.fishing.busy && this.sitT > 0.6 && (moving || g.state.phase === 'boss')) this.standUp();
+    }
     this.appleCd -= dt;
-    const p = this.g.player;
-    if (p.pos.y < 0.45 || this.appleCd > 0) return;
-    const trees = this.g.garden.appleTrees;
+    const p = g.player;
+    if (p.pos.y - p.floorY < 0.45 || this.appleCd > 0 || p.floorY > 0.5) return;
+    const trees = g.garden.appleTrees;
     for (let i = 0; i < trees.length; i++) {
       const tr = trees[i];
-      if (this.applesPicked[i] >= tr.apples.length || Math.hypot(p.pos.x - tr.x, p.pos.z - tr.z) > 1.9) continue;
+      if (this.applesLeft(i) === 0 || Math.hypot(p.pos.x - tr.x, p.pos.z - tr.z) > 1.9) continue;
+      // in the jump you reach the high ones first
+      let k = -1;
+      for (let j = tr.apples.length - 1; j >= 0; j--)
+        if (!(this.applesPicked[i] & (1 << j))) {
+          k = j;
+          break;
+        }
       if (this.give('apple', 1) === 0) {
         this.appleCd = 1;
         return;
       }
-      tr.apples[this.applesPicked[i]].visible = false;
-      this.applesPicked[i]++;
+      this.pickApple(i, k);
       this.appleCd = 0.6;
       return;
     }
@@ -211,12 +491,18 @@ export class Nature {
   newDay(): void {
     this.pickedTomatoes.clear();
     this.applesPicked = this.applesPicked.map(() => 0);
+    this.balesTaken.clear();
+    this.splits = 0;
+    this.fertDays = Math.max(0, this.fertDays - 1);
+    // the muck rots into ripe compost overnight
+    while (this.compostLoad >= 2) {
+      this.compostLoad -= 2;
+      this.compostRipe++;
+    }
     this.pickedFlowers.clear();
     this.pickedBushes.clear();
     this.hivesTaken.clear();
     this.wormsTaken = false;
-    this.fertilized = this.compostLoad >= 2;
-    if (this.fertilized) this.compostLoad -= 2;
     this.sync();
   }
 
@@ -225,7 +511,7 @@ export class Nature {
     G.flowers.forEach((f, i) => (f.obj.visible = !this.pickedFlowers.has(i)));
     G.berryBushes.forEach((b, i) => (b.berries.visible = !this.pickedBushes.has(i)));
     G.tomatoes.forEach((tm, i) => (tm.fruit.visible = !this.pickedTomatoes.has(i)));
-    G.appleTrees.forEach((tr, i) => tr.apples.forEach((a, k) => (a.visible = k >= (this.applesPicked[i] ?? 0))));
+    G.appleTrees.forEach((tr, i) => tr.apples.forEach((a, k) => (a.visible = !((this.applesPicked[i] ?? 0) & (1 << k)))));
   }
 
   serialize(): object {
@@ -235,22 +521,32 @@ export class Nature {
       hives: [...this.hivesTaken],
       worms: this.wormsTaken,
       compost: this.compostLoad,
-      fert: this.fertilized,
+      ripe: this.compostRipe,
+      fertDays: this.fertDays,
       tomatoes: [...this.pickedTomatoes],
-      apples: this.applesPicked,
+      appleMask: this.applesPicked,
+      bales: [...this.balesTaken],
+      splits: this.splits,
     };
   }
 
-  restore(d: { flowers: number[]; bushes: number[]; hives: number[]; worms: boolean; compost: number; fert: boolean; tomatoes?: number[]; apples?: number[] } | undefined): void {
+  restore(
+    d:
+      | { flowers: number[]; bushes: number[]; hives: number[]; worms: boolean; compost: number; fert?: boolean; ripe?: number; fertDays?: number; tomatoes?: number[]; appleMask?: number[]; bales?: number[]; splits?: number }
+      | undefined,
+  ): void {
     if (!d) return;
     this.pickedTomatoes = new Set(d.tomatoes ?? []);
-    if (d.apples && d.apples.length === this.applesPicked.length) this.applesPicked = d.apples;
+    if (d.appleMask && d.appleMask.length === this.applesPicked.length) this.applesPicked = d.appleMask;
+    this.balesTaken = new Set(d.bales ?? []);
+    this.splits = d.splits ?? 0;
+    this.compostRipe = d.ripe ?? 0;
+    this.fertDays = d.fertDays ?? (d.fert ? 1 : 0);
     this.pickedFlowers = new Set(d.flowers);
     this.pickedBushes = new Set(d.bushes);
     this.hivesTaken = new Set(d.hives);
     this.wormsTaken = d.worms;
     this.compostLoad = d.compost;
-    this.fertilized = d.fert;
     this.sync();
   }
 }

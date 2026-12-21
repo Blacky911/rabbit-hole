@@ -64,6 +64,17 @@ export class Garden {
   readonly hives: { x: number; z: number }[] = [];
   /** apple trees (the apples hang high – jump to pick them) */
   readonly appleTrees: { x: number; z: number; apples: THREE.Object3D[] }[] = [];
+  /** round hay bales on the meadow (SW corner) */
+  readonly hayBales: { x: number; z: number }[] = [];
+  /** the garden bench by the pond (seat centre) and the yaw you sit facing */
+  bench = { x: 0, z: 0, yaw: 0 };
+  /** wooden pier into the pond: deck rectangle and top height */
+  pier = { x1: 0, x2: 0, z: 0, hw: 0.65, y: 0.24 };
+  private pierFeature!: MapFeature;
+  /** chopping block next to the woodpile */
+  choppingBlock = { x: 0, z: 0 };
+  /** ladder on the house's east gable: foot, top (on the roof edge) */
+  ladder = { footX: 0, topX: 0, z: 0, topY: 0 };
   /** tomato plants in the greenhouse */
   readonly tomatoes: { x: number; z: number; fruit: THREE.Group }[] = [];
 
@@ -85,7 +96,7 @@ export class Garden {
     this.buildVegetation();
   }
 
-  update(dt: number, px: number, pz: number, camX: number, camZ: number): void {
+  update(dt: number, px: number, pz: number, camX: number, camZ: number, py = 0): void {
     this.time += dt;
     // fade trees standing between camera and player
     const sx = camX - px;
@@ -105,7 +116,7 @@ export class Garden {
       }
     }
     const r = this.houseRegion;
-    const inside = px > r.x1 && px < r.x2 && pz > r.z1 && pz < r.z2;
+    const inside = py < 2 && px > r.x1 && px < r.x2 && pz > r.z1 && pz < r.z2;
     for (const o of this.houseHide) o.visible = !inside;
     for (const z of this.roofZones) {
       const inZ = px > z.r.x1 && px < z.r.x2 && pz > z.r.z1 && pz < z.r.z2;
@@ -120,9 +131,28 @@ export class Garden {
     wp.needsUpdate = true;
   }
 
-  isInsideHouse(px: number, pz: number): boolean {
+  isInsideHouse(px: number, pz: number, py = 0): boolean {
     const r = this.houseRegion;
-    return px > r.x1 && px < r.x2 && pz > r.z1 && pz < r.z2;
+    return py < 2 && px > r.x1 && px < r.x2 && pz > r.z1 && pz < r.z2;
+  }
+
+  /** Top of the house roof at (x, z), or null when not above the roof. Ridge along X, eaves at y 2.9. */
+  roofY(x: number, z: number): number | null {
+    const { x: hx, z: hz, w, d } = LAYOUT.house;
+    const half = d / 2 + 0.5;
+    if (Math.abs(x - hx) > w / 2 + 0.5 || Math.abs(z - hz) > half) return null;
+    return 2.9 + 2.4 * (1 - Math.abs(z - hz) / half) + 0.09;
+  }
+
+  /** Height of whatever the player can stand on at (x, z) besides the lawn: the pier deck, the roof. */
+  floorAt(x: number, z: number, y: number): number {
+    const P = this.pier;
+    if (y < 1.5 && x > P.x2 && x < P.x1 && Math.abs(z - P.z) < P.hw) return P.y;
+    if (y > 2.2) {
+      const r = this.roofY(x, z);
+      if (r !== null) return r;
+    }
+    return 0;
   }
 
   private exclude(x: number, z: number, w: number, d: number, margin = 2): void {
@@ -452,10 +482,31 @@ export class Garden {
     F(cyl(0.15, 0.15, 0.022, '#a9c4d6', 12, { x: 6.4, y: 0.5, z: hd - 0.815, rx: Math.PI / 2 }));
     F(box(0.5, 0.06, 0.02, '#c9c9c9', { x: 6.4, y: 0.8, z: hd - 0.81 }));
     this.root.add(g);
+    this.buildLadder();
     this.houseRegion = { x1: x - hw, z1: z - hd, x2: x + hw, z2: z + hd + 0.2 };
     this.occluders.push(g);
     this.exclude(x, z, w, d, 3);
     this.features.push({ kind: 'rect', x, z, w, d, color: '#c8b8a0', label: 'place.house' });
+  }
+
+  /** wooden ladder leaning on the east gable near the north corner – up to the roof */
+  private buildLadder(): void {
+    const { x, z, w } = LAYOUT.house;
+    const lz = z - 4.4;
+    const topY = this.roofY(x + w / 2 + 0.45, lz)!;
+    const footX = x + w / 2 + 1.45;
+    const topX = x + w / 2 + 0.55;
+    this.ladder = { footX, topX, z: lz, topY };
+    const len = Math.hypot(footX - topX, topY) + 0.5;
+    const tilt = Math.atan2(footX - topX, topY);
+    const lad = new THREE.Group();
+    for (const sz of [-0.24, 0.24]) lad.add(box(0.07, len, 0.07, '#9a6d41', { y: len / 2, z: sz }));
+    for (let i = 0; i * 0.32 + 0.25 < len; i++) lad.add(box(0.05, 0.05, 0.5, '#b07a45', { y: 0.25 + i * 0.32 }));
+    lad.position.set(footX, 0, lz);
+    lad.rotation.z = tilt;
+    lad.traverse((o) => (o.castShadow = true));
+    this.root.add(lad);
+    this.colliders.addBox(footX - 0.25, lz, 0.7, 0.7);
   }
 
   private buildShed(): void {
@@ -477,11 +528,16 @@ export class Garden {
     // workbench
     g.add(box(0.8, 0.9, 3, '#8a6a46', { x: x - w / 2 + 0.6, y: 0.45, z }));
     this.colliders.addBox(x - w / 2 + 0.6, z, 0.8, 3);
-    // shelves with clutter
-    for (let i = 0; i < 3; i++) {
-      g.add(box(2, 0.06, 0.4, '#8a6a46', { x: x + 0.5, y: 0.8 + i * 0.55, z: z - d / 2 + 0.3 }));
-      g.add(box(0.3, 0.3, 0.3, ['#c44', '#4a7', '#dd3'][i], { x: x + i * 0.4, y: 1.0 + i * 0.55, z: z - d / 2 + 0.3 }));
-    }
+    // storage shelf (regál) against the north wall: uprights, three boards, a bit of clutter on the right
+    const sz = z - d / 2 + 0.3;
+    for (const ux of [-0.5, 1.5]) for (const uz of [-0.18, 0.18]) g.add(box(0.06, 2.1, 0.06, '#6e5030', { x: x + ux, y: 1.05, z: sz + uz }));
+    for (let i = 0; i < 4; i++) g.add(box(2.06, 0.05, 0.44, '#8a6a46', { x: x + 0.5, y: 0.25 + i * 0.58, z: sz }));
+    g.add(box(0.3, 0.28, 0.3, '#c44', { x: x + 1.15, y: 1.0, z: sz }));
+    g.add(box(0.36, 0.22, 0.3, '#4a7', { x: x + 0.7, y: 1.55, z: sz }));
+    g.add(cyl(0.1, 0.1, 0.24, '#dd3', 8, { x: x + 1.2, y: 1.55, z: sz }));
+    g.add(box(0.5, 0.18, 0.32, '#7d6a5a', { x: x + 0.9, y: 0.37, z: sz }));
+    g.add(box(0.28, 0.32, 0.26, '#3d5a7a', { x: x + 0.1, y: 2.15, z: sz }));
+    this.colliders.addBox(x + 0.5, sz, 2.1, 0.45);
     this.root.add(g);
     this.exclude(x, z, w, d);
     this.features.push({ kind: 'rect', x, z, w, d, color: '#7d6347', label: 'place.shed' });
@@ -522,7 +578,7 @@ export class Garden {
     bale(3.5, -2.1);
     bale(3.5, -2.55, 1.05);
     bale(2.2, -3);
-    bale(3.5, 3);
+    // (the lone bale by the south-east corner is gone – the rifle crate stands there now)
     this.root.add(g);
     this.exclude(x, z, w, d);
     this.features.push({ kind: 'rect', x, z, w, d, color: '#9e3b2e', label: 'place.barn' });
@@ -629,6 +685,7 @@ export class Garden {
     g.add(cyl(0.35, 0.4, 0.6, '#7a5634', 8, { x: x + 2.4, y: 0.3, z: z + 1.2 }));
     this.colliders.addBox(x, z, 3.6, 1.3);
     this.colliders.addCircle(x + 2.4, z + 1.2, 0.4);
+    this.choppingBlock = { x: x + 2.4, z: z + 1.2 };
     this.root.add(g);
     this.exclude(x, z, 4, 2);
     this.features.push({ kind: 'rect', x, z, w: 3.6, d: 1.3, color: '#8c6239', label: 'place.woodpile' });
@@ -710,9 +767,11 @@ export class Garden {
       this.root.add(bale);
       this.colliders.addCircle(hx, hz, 0.85);
       this.exclude(hx, hz, 1.6, 1.6, 1);
+      this.hayBales.push({ x: hx, z: hz });
     }
     // garden bench by the pond
     const pb = { x: LAYOUT.pond.x + LAYOUT.pond.r + 1.6, z: LAYOUT.pond.z - 2 };
+    this.bench = { x: pb.x, z: pb.z, yaw: -Math.PI / 2 };
     this.root.add(
       group(
         box(1.6, 0.06, 0.45, '#8a6038', { y: 0.45 }),
@@ -755,7 +814,9 @@ export class Garden {
     for (let i = 0; i < 22; i++) {
       const a = (i / 22) * Math.PI * 2;
       const sr = 0.35 + rr() * 0.3;
-      this.root.add(blob(sr, '#8c8c84', rr, 0.5, { x: x + Math.cos(a) * (r + 0.2), y: 0.1, z: z + Math.sin(a) * (r + 0.2) }));
+      const blob1 = blob(sr, '#8c8c84', rr, 0.5, { x: x + Math.cos(a) * (r + 0.2), y: 0.1, z: z + Math.sin(a) * (r + 0.2) });
+      if (Math.abs(Math.atan2(Math.sin(a - 0.31), Math.cos(a - 0.31))) < 0.3) continue; // the pier starts here
+      this.root.add(blob1);
       this.colliders.addCircle(x + Math.cos(a) * (r + 0.2), z + Math.sin(a) * (r + 0.2), sr * 0.8);
     }
     for (let i = 0; i < 6; i++) {
@@ -768,9 +829,38 @@ export class Garden {
       this.root.add(cyl(0.03, 0.03, 1.2, '#5b7a35', 4, { x: x + Math.cos(a) * (r + 0.6), y: 0.6, z: z + Math.sin(a) * (r + 0.6) }));
       this.root.add(cyl(0.07, 0.07, 0.3, '#5a3d27', 5, { x: x + Math.cos(a) * (r + 0.6), y: 1.15, z: z + Math.sin(a) * (r + 0.6) }));
     }
-    this.colliders.addCircle(x, z, r - 0.3);
+    // wooden pier from the east shore into the water (deck top at y 0.24)
+    const pz = z + 1.6;
+    const px1 = x + r + 0.4; // shore end
+    const px2 = x + r - 3.3; // water end
+    this.pier = { x1: px1, x2: px2, z: pz, hw: 0.65, y: 0.24 };
+    const pier = new THREE.Group();
+    for (let i = 0; i * 0.32 < px1 - px2; i++) pier.add(box(0.3, 0.06, 1.3, i % 2 ? '#9a7048' : '#8a6038', { x: px1 - 0.16 - i * 0.32, y: 0.21, z: pz }));
+    for (const bx of [px1 - 0.2, (px1 + px2) / 2, px2 + 0.15]) for (const sz of [-0.6, 0.6]) pier.add(cyl(0.06, 0.06, 0.6, '#5a3d27', 6, { x: bx, y: 0.05, z: pz + sz }));
+    for (const sz of [-0.62, 0.62]) pier.add(box(px1 - px2, 0.08, 0.08, '#6e4628', { x: (px1 + px2) / 2, y: 0.15, z: pz + sz }));
+    this.root.add(pier);
+    this.pierFeature = { kind: 'rect', x: (px1 + px2) / 2, z: pz, w: px1 - px2, d: 1.3, color: '#8a6038' };
+    // the water blocks walking – except the corridor of the pier (strips of boxes, the pier cut out)
+    const R = r - 0.3;
+    const cz1 = pz - 0.62;
+    const cz2 = pz + 0.62;
+    const step = 0.4;
+    for (let z0 = z - R; z0 < z + R; z0 += step) {
+      const z1 = Math.min(z + R, z0 + step);
+      const near = Math.min(Math.abs(z0 - z), Math.abs(z1 - z), z0 < z && z1 > z ? 0 : Infinity);
+      const hwid = Math.sqrt(Math.max(0, R * R - near * near));
+      if (hwid < 0.05) continue;
+      const add = (a: number, b: number, xa: number, xb: number) => b - a > 0.01 && xb - xa > 0.01 && this.colliders.addBox((xa + xb) / 2, (a + b) / 2, xb - xa, b - a);
+      if (z1 <= cz1 || z0 >= cz2) add(z0, z1, x - hwid, x + hwid);
+      else {
+        add(z0, Math.max(z0, cz1), x - hwid, x + hwid);
+        add(Math.min(z1, cz2), z1, x - hwid, x + hwid);
+        add(Math.max(z0, cz1), Math.min(z1, cz2), x - hwid, px2 - 0.05);
+      }
+    }
     this.exclude(x, z, r * 2, r * 2, 1.5);
     this.features.push({ kind: 'circle', x, z, r, color: '#3d86b8', label: 'place.pond' });
+    this.features.push(this.pierFeature);
   }
 
   // ---------------------------------------------------------------- vegetation
@@ -793,7 +883,10 @@ export class Garden {
       const apples: THREE.Object3D[] = [];
       for (let i = 0; i < 6; i++) {
         const a = r() * Math.PI * 2;
-        const ap = ball(0.1, '#c8302a', 0, { x: Math.cos(a) * 1.3 * s, y: (2.1 + r() * 1.1) * s, z: Math.sin(a) * 1.3 * s });
+        // three apples hang low on the outer branches (reach up), the rest high in the crown (jump)
+        const rv = r();
+        const low = i < 3;
+        const ap = ball(0.1, '#c8302a', 0, { x: Math.cos(a) * (low ? 1.45 : 1.2) * s, y: low ? 2.0 + rv * 0.3 : (2.75 + rv * 0.6) * s, z: Math.sin(a) * (low ? 1.45 : 1.2) * s });
         g.add(ap);
         apples.push(ap);
       }

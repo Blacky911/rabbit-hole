@@ -8,7 +8,7 @@ import type { MapFeature } from '../world/garden';
 import { iconEl } from './icons';
 import { h } from './dom';
 import { audio } from '../core/audio';
-import { drawMap, type MapMarker } from './map';
+import { drawMap, MARKER_KINDS, type MapMarker } from './map';
 
 export type WindowKind = 'none' | 'inventory' | 'map' | 'pause' | 'custom';
 
@@ -122,10 +122,11 @@ export class Hud {
   update(dt: number, player: { x: number; z: number; yaw: number }, markers: MapMarker[]): void {
     this.time += dt;
     const ctx = this.mini.getContext('2d')!;
-    drawMap(ctx, this.mini.width, { cx: player.x, cz: player.z, radius: 28, labels: false }, this.features, markers, player, this.time);
+    drawMap(ctx, this.mini.width, { cx: player.x, cz: player.z, radius: 28, labels: false, markerScale: 1 }, this.features, markers, player, this.time);
     this.miniHint.textContent = `[M] ${t('hud.map')}`;
     if (this.window === 'map' && this.bigMap) {
-      drawMap(this.bigMap.getContext('2d')!, this.bigMap.width, { cx: 0, cz: 0, radius: 50, labels: true }, this.features, markers, player, this.time);
+      drawMap(this.bigMap.getContext('2d')!, this.bigMap.width, { cx: 0, cz: 0, radius: 50, labels: true, markerScale: 1.5 }, this.features, markers, player, this.time);
+      this.updateLegend(markers);
     }
   }
 
@@ -163,10 +164,13 @@ export class Hud {
   keepLock = false;
   refresh(): void {
     if (this.window === 'custom' && this.winEl && this.customRender) {
-      const st = this.winEl.scrollTop;
+      // keep every scrolled list where it was (e.g. the crafting list after clicking "Craft")
+      const scrolled = (root: HTMLElement) => [root, ...root.querySelectorAll<HTMLElement>('*')];
+      const before = scrolled(this.winEl).map((e, i) => [i, e.scrollTop, e.className] as const).filter(([, t]) => t > 0);
       this.winEl.innerHTML = '';
       this.customRender(this.winEl);
-      this.winEl.scrollTop = st;
+      const after = scrolled(this.winEl);
+      for (const [i, top, cls] of before) if (after[i] && after[i].className === cls) after[i].scrollTop = top;
     } else if (this.window === 'inventory') this.renderInventory();
   }
 
@@ -221,15 +225,33 @@ export class Hud {
     const size = Math.min(640, window.innerHeight - 170, window.innerWidth - 80);
     this.bigMap = h('canvas', '', undefined, this.winEl!);
     this.bigMap.width = this.bigMap.height = size;
-    const lg = h('div', 'legend', undefined, this.winEl!);
-    const item = (c: string, txt: string) => {
+    this.legendEl = h('div', 'legend', undefined, this.winEl!);
+    this.legendKey = '';
+  }
+
+  private legendEl: HTMLDivElement | null = null;
+  private legendKey = '';
+  /** legend = exactly the kinds of markers on the map right now (+ you) */
+  private updateLegend(markers: MapMarker[]): void {
+    const kinds = [...new Set(markers.map((m) => m.k))].sort((a, b) => Object.keys(MARKER_KINDS).indexOf(a) - Object.keys(MARKER_KINDS).indexOf(b));
+    const key = kinds.join(',') + getLang();
+    if (!this.legendEl || key === this.legendKey) return;
+    this.legendKey = key;
+    const lg = this.legendEl;
+    lg.innerHTML = '';
+    const item = (c: string, shape: string, txt: string) => {
       const s = h('span', '', undefined, lg);
       const i = h('i', '', undefined, s);
       i.style.background = c;
+      if (shape === 'square') i.style.borderRadius = '2px';
+      if (shape === 'diamond') i.style.cssText += ';border-radius:1px;transform:rotate(45deg) scale(.85)';
       s.append(txt);
     };
-    item('#ffcf4a', t('hud.objective'));
-    item('#ffffff', 'Ty / You');
+    item('#ffffff', 'arrow', L('▲ Ty', '▲ You'));
+    for (const k of kinds) {
+      const d = MARKER_KINDS[k];
+      item(d.color, d.shape, L(d.cs, d.en));
+    }
   }
 
   private renderPause(): void {

@@ -362,6 +362,16 @@ export class Player {
     this.actT = 0;
   }
   private vy = 0;
+  /** surface height under the player (null = flat ground) – the game supplies the roof and the pier */
+  floorAt: ((x: number, z: number, y: number) => number) | null = null;
+  /** height of the surface she currently stands on */
+  floorY = 0;
+  /** position is driven by a script (climbing the ladder): no gravity */
+  scripted = false;
+  /** sitting (on the garden bench): legs bent, hips down – combines with any arm action */
+  seated = false;
+  private seatBlend = 0;
+  onHardLanding: ((speed: number) => void) | null = null;
 
   constructor() {
     this.build();
@@ -925,16 +935,29 @@ export class Player {
     else this.vel.lerp(target, Math.min(1, dt * 12));
     const nx = this.pos.x + this.vel.x * dt;
     const nz = this.pos.z + this.vel.z * dt;
-    const r = col.resolve(nx, nz, this.radius);
-    this.pos.x = r.x;
-    this.pos.z = r.z;
-    // jump (simple ballistic hop, ~0.75 m)
-    const grounded = this.pos.y <= 0.0001;
-    if (grounded && this.canJump && !this.frozen && !this.dead && input.wasPressed('Space')) this.vy = 4.3;
-    if (this.vy !== 0 || !grounded) {
-      this.vy -= 12.5 * dt;
-      this.pos.y = Math.max(0, this.pos.y + this.vy * dt);
-      if (this.pos.y === 0) this.vy = 0;
+    if (!this.scripted) {
+      const r = col.resolve(nx, nz, this.radius);
+      this.pos.x = r.x;
+      this.pos.z = r.z;
+    }
+    // jump (simple ballistic hop, ~0.75 m); the floor can be raised (roof, pier) or drop away (walking off the roof)
+    if (!this.scripted) {
+      const floor = this.floorAt ? this.floorAt(this.pos.x, this.pos.z, this.pos.y) : 0;
+      this.floorY = floor;
+      const grounded = this.pos.y <= floor + 0.03 && this.vy <= 0;
+      if (grounded) {
+        this.pos.y = floor; // walking up / down a slope
+        this.vy = 0;
+      }
+      if (grounded && this.canJump && !this.frozen && !this.dead && input.wasPressed('Space')) this.vy = 4.3;
+      if (this.vy !== 0 || this.pos.y > floor) {
+        this.vy -= 12.5 * dt;
+        this.pos.y = Math.max(floor, this.pos.y + this.vy * dt);
+        if (this.pos.y === floor) {
+          if (this.vy < -7) this.onHardLanding?.(-this.vy);
+          this.vy = 0;
+        }
+      }
     }
     this.root.position.copy(this.pos);
 
@@ -1033,7 +1056,7 @@ export class Player {
     this.hairBack.rotation.x = 0.05 + m * 0.22 + Math.sin(this.phase * 2) * 0.04 * m;
     this.applyAct(dt);
     // in the air: tuck the legs, reach up with the left arm (grabbing apples)
-    const air = Math.min(1, this.pos.y / 0.3);
+    const air = this.scripted ? 0 : Math.max(0, Math.min(1, (this.pos.y - this.floorY) / 0.3));
     if (air > 0) {
       this.kneeL.rotation.x += air * 0.7;
       this.kneeR.rotation.x += air * 0.5;
@@ -1047,6 +1070,20 @@ export class Player {
   /** kneel = one knee down, petting at head height (Max sitting); kneelLow = same, hand down to a belly;
    *  bend = knees soft, leaning over to scratch a standing dog's rump; throw = overhand toss; give = crouch + hand out */
   private applyAct(dt: number): void {
+    // sitting: thighs forward, shins down, hips lowered to the seat
+    this.seatBlend += ((this.seated ? 1 : 0) - this.seatBlend) * Math.min(1, dt * 8);
+    const sb = this.seatBlend;
+    if (sb > 0.002) {
+      const sm = (o: THREE.Object3D, ax: 'x' | 'y' | 'z', v: number) => (o.rotation[ax] += (v - o.rotation[ax]) * sb);
+      this.body.position.y += (-0.42 - this.body.position.y) * sb;
+      sm(this.legL, 'x', -1.5);
+      sm(this.legR, 'x', -1.45);
+      sm(this.kneeL, 'x', 1.5);
+      sm(this.kneeR, 'x', 1.4);
+      sm(this.legL, 'z', -0.08);
+      sm(this.legR, 'z', 0.08);
+      sm(this.torso, 'x', -0.05);
+    }
     if (this.act !== 'none') this.actPose = this.act;
     this.actBlend += ((this.act !== 'none' ? 1 : 0) - this.actBlend) * Math.min(1, dt * (this.actPose === 'throw' ? 14 : 7));
     this.actT += dt;
@@ -1094,6 +1131,89 @@ export class Player {
         mix(this.elbowL, 'x', -0.5);
         break;
       }
+      case 'cast': {
+        // rod back over the shoulder (0–0.3 s), flick forward (0.3–0.5 s), then hold it out
+        const k = T < 0.3 ? T / 0.3 : T < 0.5 ? 1 + (T - 0.3) / 0.2 : 2;
+        const lerp = (x0: number, x1: number, x2: number) => (k <= 1 ? x0 + (x1 - x0) * k : x1 + (x2 - x1) * (k - 1));
+        mix(this.armR, 'x', lerp(-0.9, -2.9, -1.05));
+        mix(this.elbowR, 'x', lerp(-0.5, -1.2, -0.35));
+        mix(this.armL, 'x', lerp(-0.6, -0.4, -0.85));
+        mix(this.elbowL, 'x', -0.9);
+        mix(this.torso, 'y', lerp(0, -0.3, 0.1));
+        break;
+      }
+      case 'rod': {
+        // holding the rod out over the water, the left hand on the reel; a little nervous bob
+        mix(this.armR, 'x', -1.0 + Math.sin(T * 1.7) * 0.04);
+        mix(this.elbowR, 'x', -0.4);
+        mix(this.armL, 'x', -0.85);
+        mix(this.elbowL, 'x', -0.95);
+        break;
+      }
+      case 'reel': {
+        // strike! rod jerks up, then she cranks the reel
+        const up = Math.min(1, T / 0.25);
+        mix(this.armR, 'x', -1.0 - up * 1.1 + Math.sin(T * 14) * 0.06);
+        mix(this.elbowR, 'x', -0.5 - up * 0.3);
+        mix(this.armL, 'x', -1.0 + Math.sin(T * 16) * 0.25);
+        mix(this.elbowL, 'x', -1.1 + Math.cos(T * 16) * 0.3);
+        mix(this.torso, 'x', -0.1 * up);
+        break;
+      }
+      case 'show': {
+        // holding the catch up with both hands
+        mix(this.armR, 'x', -1.55);
+        mix(this.elbowR, 'x', -0.7);
+        mix(this.armL, 'x', -1.55);
+        mix(this.elbowL, 'x', -0.7);
+        mix(this.torso, 'x', -0.08);
+        break;
+      }
+      case 'chop': {
+        // two-handed overhead swing: lift (0–0.45 s), strike (0.45–0.6 s), stay down
+        const k = T < 0.45 ? T / 0.45 : T < 0.6 ? 1 + (T - 0.45) / 0.15 : 2;
+        const lerp = (x0: number, x1: number, x2: number) => (k <= 1 ? x0 + (x1 - x0) * k : x1 + (x2 - x1) * (k - 1));
+        mix(this.armR, 'x', lerp(-0.6, -3.0, -0.75));
+        mix(this.elbowR, 'x', lerp(-0.3, -0.9, -0.1));
+        mix(this.armL, 'x', lerp(-0.6, -3.0, -0.75));
+        mix(this.elbowL, 'x', lerp(-0.3, -0.9, -0.1));
+        mix(this.torso, 'x', lerp(0, -0.2, 0.45));
+        mix(this.legL, 'x', -0.25);
+        mix(this.legR, 'x', 0.2);
+        mix(this.kneeL, 'x', lerp(0.1, 0.1, 0.35));
+        mix(this.kneeR, 'x', lerp(0.1, 0.1, 0.35));
+        break;
+      }
+      case 'climb': {
+        // hand over hand, foot over foot
+        const c = Math.sin(T * 6);
+        mix(this.armR, 'x', -2.6 + c * 0.45);
+        mix(this.armL, 'x', -2.6 - c * 0.45);
+        mix(this.elbowR, 'x', -0.6 - Math.max(0, c) * 0.5);
+        mix(this.elbowL, 'x', -0.6 - Math.max(0, -c) * 0.5);
+        mix(this.legL, 'x', -0.7 - c * 0.5);
+        mix(this.legR, 'x', -0.7 + c * 0.5);
+        mix(this.kneeL, 'x', 1.0 + c * 0.4);
+        mix(this.kneeR, 'x', 1.0 - c * 0.4);
+        break;
+      }
+      case 'pick': {
+        // reaching up into the branches
+        const k = Math.min(1, T / 0.25);
+        mix(this.armR, 'x', -2.95 * k);
+        mix(this.elbowR, 'x', -0.1);
+        mix(this.armL, 'x', -0.4);
+        mix(this.torso, 'x', -0.12 * k);
+        break;
+      }
+      case 'sit': {
+        // resting on the bench: hands on the knees, slow breathing
+        mix(this.armR, 'x', -0.75);
+        mix(this.elbowR, 'x', -0.55 + Math.sin(T * 1.3) * 0.03);
+        mix(this.armL, 'x', -0.75);
+        mix(this.elbowL, 'x', -0.55);
+        break;
+      }
       case 'throw': {
         // wind-up behind the head (0–0.35 s), whip forward (0.35–0.5 s), follow through
         const k = T < 0.35 ? T / 0.35 : T < 0.5 ? 1 + (T - 0.35) / 0.15 : 2;
@@ -1111,4 +1231,4 @@ export class Player {
   }
 }
 
-export type PlayerAct = 'none' | 'kneel' | 'kneelLow' | 'bend' | 'throw' | 'give';
+export type PlayerAct = 'none' | 'kneel' | 'kneelLow' | 'bend' | 'throw' | 'give' | 'cast' | 'rod' | 'reel' | 'show' | 'chop' | 'climb' | 'pick' | 'sit';

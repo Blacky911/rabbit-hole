@@ -48,8 +48,10 @@ export default async function (page, out) {
   for (const [x, z] of parts) {
     await g(([x, z]) => window.__game.player.pos.set(x, 0, z + 0.6), [x, z]);
     await page.waitForTimeout(250);
+    const nl = await g(() => window.__game['nearestInteractable']()?.label());
     await page.keyboard.press('KeyE');
     await page.waitForTimeout(250);
+    console.log('part prompt', nl);
   }
   console.log('parts taken', JSON.stringify(await g(() => window.__game.finale['parts'].map((p) => p.taken))));
   await g(() => { const gm = window.__game; gm.player.pos.set(8.5, 0, 0.5); gm.rig.yaw = gm.rig.targetYaw = 0; gm.rig.pitch = 0.5; });

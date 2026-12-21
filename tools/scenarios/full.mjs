@@ -80,6 +80,9 @@ export default async function (page, out) {
   await g(() => window.__game.player.pos.set(4.8, 0, -22.05));
   await page.waitForTimeout(300);
   await page.keyboard.press('KeyE');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${out}/f04b-sleep-confirm.png` });
+  await page.click('.window button.primary', { timeout: 3000 }).catch(() => console.log('no sleep confirm'));
   await page.waitForFunction(() => window.__game.dialog.open, null, { timeout: 30000 });
   await space(2);
   await page.waitForTimeout(2500);

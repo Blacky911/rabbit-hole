@@ -15,7 +15,7 @@ export type SfxName =
   | 'pistol' | 'shotgun' | 'reload' | 'shell_drop' | 'empty_click' | 'chainsaw_start'
   | 'player_hurt' | 'player_death' | 'heal' | 'keypad' | 'keypad_wrong' | 'safe_open' | 'door' | 'drawer'
   | 'victory_sting' | 'mutation_sting' | 'grade_fanfare' | 'notify'
-  | 'dog_bark' | 'dog_whine' | 'rifle' | 'bow' | 'bow_draw' | 'chew';
+  | 'dog_bark' | 'dog_whine' | 'rifle' | 'bow' | 'bow_draw' | 'chew' | 'splash' | 'plop' | 'reel' | 'wood_split';
 export type MusicTrack = 'menu' | 'garden' | 'evening' | 'tension' | 'boss' | 'results';
 export type LoopName = 'chainsaw' | 'rain' | 'heartbeat' | 'wind';
 export interface PlayOpts { volume?: number; pitch?: number; /** stereo pan -1..1 */ pan?: number }
@@ -609,6 +609,31 @@ const SFX: Record<SfxName, Sfx> = {
     creak(e, 0, 0.42, 140, 230, 0.35);
     noise(e, { d: 0.03, g: 0.3, ft: 'bandpass', f: 2500, q: 4 });
     return 0.5;
+  } },
+  splash: { vol: 1.0, rev: 0.25, vary: 0.12, f: (e) => {
+    // a fish breaking the surface
+    noise(e, { a: 0.005, d: 0.35, g: 0.7, ft: 'lowpass', f: 2600, f2: 500, sweep: 0.3 });
+    for (let i = 0; i < 5; i++) tone(e, { t: 0.03 + i * 0.05 + rand() * 0.03, f: 700 + rand() * 900, f2: 1500 + rand() * 900, d: 0.04, g: 0.12 });
+    return 0.5;
+  } },
+  plop: { vol: 0.8, rev: 0.2, vary: 0.15, f: (e) => {
+    // bobber hitting the water
+    tone(e, { f: 380, f2: 900, d: 0.08, g: 0.45 });
+    noise(e, { t: 0.01, d: 0.12, g: 0.25, ft: 'bandpass', f: 1200, q: 2 });
+    return 0.25;
+  } },
+  reel: { vol: 0.6, vary: 0.05, f: (e) => {
+    // ratchety reel crank
+    for (let i = 0; i < 10; i++) noise(e, { t: i * 0.045, d: 0.015, g: 0.5, ft: 'bandpass', f: 3800, q: 6 });
+    return 0.5;
+  } },
+  wood_split: { vol: 1.1, rev: 0.25, vary: 0.08, f: (e) => {
+    // axe biting in + the log cracking apart
+    noise(e, { a: 0.001, d: 0.05, g: 0.9, ft: 'bandpass', f: 1800, q: 2 });
+    tone(e, { f: 180, f2: 90, d: 0.12, g: 0.6 });
+    creak(e, 0.04, 0.18, 300, 120, 0.4);
+    noise(e, { t: 0.06, d: 0.2, g: 0.35, ft: 'lowpass', f: 1200 });
+    return 0.45;
   } },
   chew: { vol: 1.1, vary: 0.15, f: (e) => {
     for (let i = 0; i < 3; i++) {

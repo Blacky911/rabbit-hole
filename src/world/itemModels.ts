@@ -8,6 +8,31 @@ const torus = (r: number, t: number, color: string, o: { x?: number; y?: number;
   m.rotation.set(o.rx ?? 0, o.ry ?? 0, 0);
   return m;
 };
+/** a fish lying on its side: body stretched along X, tail cone, eye (whiskers for the catfish) */
+function fishBody(c: string, len = 1.9, tall = 0.8, opts: { whiskers?: boolean; snout?: boolean; belly?: string } = {}): THREE.Group {
+  const body = ball(0.09, c, 1, { y: 0.06 });
+  body.scale.set(len, tall, 0.55);
+  const g = group(
+    body,
+    cone(0.07, 0.12, c, 4, { x: -0.085 * len - 0.04, y: 0.06, rz: -Math.PI / 2 }),
+    ball(0.015, '#111', 0, { x: 0.05 * len, y: 0.075, z: 0.04 }),
+    box(0.06 * len, 0.03, 0.01, opts.belly ?? '#e8e0c0', { y: 0.035, z: 0.045 }),
+    cone(0.03, 0.06, c, 3, { x: 0.0, y: 0.06 + 0.075 * tall, rz: 0 }),
+  );
+  if (opts.snout) g.add(cone(0.035, 0.09, c, 4, { x: 0.09 * len + 0.03, y: 0.06, rz: -Math.PI / 2 - Math.PI }));
+  if (opts.whiskers) for (const z of [-0.03, 0.03]) g.add(box(0.12, 0.006, 0.006, '#2a2a2a', { x: 0.09 * len + 0.04, y: 0.05, z, ry: z * 6 }));
+  return g;
+}
+
+/** a plate with a meal on it */
+function dish(top: THREE.Object3D, sauce?: string): THREE.Group {
+  const g = group(cyl(0.24, 0.2, 0.03, '#f2ece0', 14, { y: 0.015 }));
+  if (sauce) g.add(cyl(0.17, 0.17, 0.012, sauce, 12, { y: 0.034 }));
+  top.position.y += 0.03;
+  g.add(top);
+  return g;
+}
+
 export function itemModel(id: string): THREE.Object3D {
   switch (id) {
     case 'plank':
@@ -282,6 +307,70 @@ export function itemModel(id: string): THREE.Object3D {
       return group(cyl(0.22, 0.2, 0.025, '#f2ece0', 14, { y: 0.012 }), cyl(0.07, 0.07, 0.34, '#d9a55a', 10, { y: 0.09, rz: Math.PI / 2 }), ...[-0.1, 0, 0.1].map((x) => box(0.012, 0.03, 0.1, '#b8823a', { x, y: 0.155 })), box(0.3, 0.004, 0.06, '#ffffff', { y: 0.162 }));
     case 'soup':
       return group(cyl(0.16, 0.1, 0.1, '#f2ece0', 14, { y: 0.05 }), cyl(0.145, 0.145, 0.01, '#c8402a', 14, { y: 0.095 }), box(0.025, 0.01, 0.26, '#9aa3a9', { x: 0.08, y: 0.13, rx: 0.4 }));
+    case 'eel': {
+      const parts = Array.from({ length: 7 }, (_, k) => ball(0.04, '#4a4a2e', 0, { x: -0.24 + k * 0.08, y: 0.04, z: Math.sin(k * 1.1) * 0.05 }));
+      return group(...parts, ball(0.012, '#111', 0, { x: 0.26, y: 0.06, z: Math.sin(6.6) * 0.05 + 0.02 }));
+    }
+    case 'catfish':
+      return fishBody('#4a4f55', 2.3, 0.75, { whiskers: true, belly: '#c9c4b0' });
+    case 'amur':
+      return fishBody('#7a8a5a', 2.4, 0.7, { belly: '#e0dcc0' });
+    case 'pike':
+      return fishBody('#6a7a4a', 2.6, 0.6, { snout: true, belly: '#f0ead0' });
+    case 'tench':
+      return fishBody('#8a8a3a', 1.7, 0.9, { belly: '#d9c060' });
+    case 'compost':
+      return group(cyl(0.2, 0.17, 0.2, '#7a6a5a', 10, { y: 0.1 }), cyl(0.19, 0.19, 0.03, '#3a2a1a', 10, { y: 0.2 }), box(0.04, 0.02, 0.04, '#4f8a3a', { y: 0.22, x: 0.05 }), box(0.03, 0.02, 0.05, '#c9b25a', { y: 0.22, x: -0.06, ry: 0.6 }));
+    case 'firewood':
+      return group(
+        ...[[-0.08, 0.07, 0], [0.08, 0.07, 0], [0, 0.2, 0]].map(([x, y]) => cyl(0.07, 0.07, 0.4, '#9a6d41', 5, { x, y, rx: Math.PI / 2 })),
+        ...[[-0.08, 0.07], [0.08, 0.07], [0, 0.2]].map(([x, y]) => cyl(0.06, 0.06, 0.005, '#d9b27a', 5, { x, y, z: 0.2, rx: Math.PI / 2 })),
+      );
+    case 'carpveg':
+      return dish(group(fishBody('#c98a3a'), ...[-0.12, 0.12].map((z) => cone(0.025, 0.12, '#f07c1f', 5, { x: 0.05, y: 0.04, z, rz: Math.PI / 2 }))));
+    case 'eeltomato':
+      return dish(group(...Array.from({ length: 6 }, (_, k) => ball(0.035, '#7a5a2a', 0, { x: -0.15 + k * 0.06, y: 0.03 }))), '#c8402a');
+    case 'smokedeel':
+      return dish(group(...Array.from({ length: 6 }, (_, k) => ball(0.035, '#8a4a1a', 0, { x: -0.15 + k * 0.06, y: 0.03, z: Math.sin(k) * 0.04 }))));
+    case 'catgoulash':
+      return group(cyl(0.17, 0.12, 0.11, '#3a3a3a', 14, { y: 0.055 }), cyl(0.155, 0.155, 0.01, '#a0401f', 14, { y: 0.105 }), ...[0, 1, 2].map((k) => box(0.05, 0.03, 0.05, '#e8dcc0', { x: Math.cos(k * 2) * 0.07, y: 0.115, z: Math.sin(k * 2) * 0.07 })));
+    case 'amurkale':
+      return dish(group(fishBody('#b08a4a', 2.2, 0.7), ...[-0.1, 0.1].map((z) => ball(0.06, '#2f7a3a', 0, { x: -0.1, y: 0.02, z }))));
+    case 'pikeherb':
+      return dish(group(fishBody('#c9a04a', 2.4, 0.6, { snout: true }), ...[0, 1, 2].map((k) => box(0.03, 0.01, 0.02, '#4f8a3a', { x: -0.05 + k * 0.05, y: 0.12 }))));
+    case 'tenchbaked':
+      return dish(fishBody('#c9963a', 1.7, 0.9));
+    case 'fishsoup':
+      return group(cyl(0.16, 0.1, 0.1, '#f2ece0', 14, { y: 0.05 }), cyl(0.145, 0.145, 0.01, '#d9a55a', 14, { y: 0.095 }), box(0.06, 0.015, 0.04, '#f2f2e0', { y: 0.105, x: 0.04 }), box(0.03, 0.015, 0.03, '#f07c1f', { y: 0.105, x: -0.05 }));
+    case 'vegsoup':
+      return group(cyl(0.16, 0.1, 0.1, '#f2ece0', 14, { y: 0.05 }), cyl(0.145, 0.145, 0.01, '#e07a2a', 14, { y: 0.095 }), box(0.04, 0.015, 0.04, '#2f7a3a', { y: 0.105, x: 0.05 }), box(0.03, 0.015, 0.03, '#f07c1f', { y: 0.105, x: -0.05, z: 0.03 }));
+    case 'rabbitcarrot':
+      return dish(group(ball(0.09, '#b0623a', 1, { y: 0.05 }).translateX(-0.03), ...[-0.1, 0, 0.1].map((z) => cone(0.025, 0.12, '#f07c1f', 5, { x: 0.12, y: 0.03, z, rz: Math.PI / 2 }))));
+    // ---- pictures for recipes that are upgrades / tools rather than items
+    case 'autowater':
+      return group(cyl(0.07, 0.07, 0.28, '#bfe3ea', 10, { y: 0.16 }), cyl(0.04, 0.04, 0.04, '#d6dbe0', 8, { y: 0.32 }), cyl(0.012, 0.008, 0.12, '#9aa3a9', 5, { y: 0.0, z: 0.04, rx: 0.6 }), box(0.04, 0.3, 0.02, '#8a6a46', { y: 0.16, z: -0.08 }));
+    case 'hayrack':
+      return group(
+        ...Array.from({ length: 6 }, (_, k) => cyl(0.012, 0.012, 0.3, '#6d6f73', 4, { x: -0.2 + k * 0.08, y: 0.15, z: 0.05, rx: 0.35 })),
+        box(0.5, 0.04, 0.04, '#8a6a46', { y: 0.02 }),
+        box(0.5, 0.04, 0.04, '#8a6a46', { y: 0.3, z: 0.1 }),
+        box(0.4, 0.12, 0.12, '#cdb35a', { y: 0.2, z: 0.02 }),
+      );
+    case 'smoker':
+      return group(
+        cyl(0.08, 0.08, 0.24, '#9aa3a9', 10, { y: 0.12 }),
+        cone(0.08, 0.09, '#9aa3a9', 10, { y: 0.285 }),
+        cyl(0.015, 0.02, 0.06, '#7d868c', 6, { y: 0.35, z: 0.02, rx: 0.5 }),
+        box(0.12, 0.2, 0.06, '#8a5a35', { x: -0.13, y: 0.12 }),
+        ball(0.05, '#d9d9d9', 0, { y: 0.42, z: 0.05 }),
+      );
+    case 'rod':
+      return group(
+        cyl(0.012, 0.02, 1.1, '#6e4b2c', 5, { y: 0.03, rz: Math.PI / 2 }),
+        cyl(0.04, 0.04, 0.035, '#2e3236', 10, { x: -0.38, y: 0.06, rx: Math.PI / 2 }),
+        ball(0.03, '#e0302a', 0, { x: 0.58, y: 0.0 }),
+        cyl(0.002, 0.002, 0.3, '#e8e0cf', 3, { x: 0.56, y: 0.15 }),
+      );
     default:
       return box(0.3, 0.3, 0.3, '#ff00ff', { y: 0.15 });
   }

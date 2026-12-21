@@ -16,15 +16,20 @@ import { AMMO_SPOTS, CRATE, holdWeapon, swingStyle, WEAPON_ORDER, WEAPON_SPOTS, 
 const DRAWER_PULL = 0.3;
 
 const css = `
-.cbar { position:absolute; left:16px; bottom:16px; width:260px; padding:8px 12px; }
-.cbar .lbl { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:var(--ink-dim); display:flex; justify-content:space-between; }
-.cbar .track { height:14px; border-radius:7px; background:rgba(255,255,255,0.1); overflow:hidden; margin-top:4px; }
-.cbar .fill { height:100%; background:linear-gradient(90deg,#d9363e,#ff6b5e); transition:width .15s; }
-.cbar .perks { font-size:11px; color:var(--ink-dim); margin-top:4px; }
+.cbar { position:absolute; left:50%; bottom:88px; transform:translateX(-50%); width:min(440px, 70vw); padding:7px 12px 6px; }
+.cbar .row { display:flex; align-items:center; gap:10px; }
+.cbar .heart { font-size:22px; line-height:1; filter:drop-shadow(0 2px 0 #000); }
+.cbar .track { position:relative; flex:1; height:22px; border-radius:11px; background:rgba(0,0,0,0.45); border:2px solid rgba(255,255,255,0.25); overflow:hidden; }
+.cbar .fill { height:100%; transition:width .15s, background-color .3s; }
+.cbar .num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:900 13px var(--display, sans-serif); color:#fff; text-shadow:0 1px 2px #000, 0 0 4px #000; letter-spacing:.5px; }
+.cbar .perks { font-size:11px; color:var(--ink-dim); margin-top:4px; text-align:center; }
+.cbar.low .track { animation: hpPulse .8s ease-in-out infinite; }
+@keyframes hpPulse { 50% { border-color:#ff3b30; box-shadow:0 0 12px #ff3b30; } }
 .bossbar { position:absolute; top:16px; left:50%; transform:translateX(-50%); width:min(620px, 60vw); padding:8px 14px; text-align:center; }
 .bossbar .nm { font:900 16px var(--display); letter-spacing:1px; color:#ff6b5e; text-shadow:0 2px 0 #000; }
 .bossbar .tr { font-size:11px; color:var(--ink-dim); }
-.bossbar .track { height:16px; border-radius:8px; background:rgba(255,255,255,0.1); overflow:hidden; margin-top:5px; }
+.bossbar .track { position:relative; height:18px; border-radius:9px; background:rgba(255,255,255,0.1); overflow:hidden; margin-top:5px; }
+.bossbar .num { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:900 12px var(--display, sans-serif); color:#fff; text-shadow:0 1px 2px #000, 0 0 4px #000; }
 .bossbar .fill { height:100%; background:linear-gradient(90deg,#7a0a10,#c4161c,#ff3b30); transition:width .1s; }
 .wbar { position:absolute; bottom:16px; left:50%; transform:translateX(-50%); display:flex; gap:5px; padding:6px; }
 .wslot { width:58px; height:58px; border-radius:8px; border:1px solid var(--line); background:rgba(255,255,255,0.05); position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:10.5px; text-align:center; line-height:1.1; }
@@ -68,7 +73,6 @@ export class Combat {
   safeOpen = false;
   drawerOpen = false;
   crateOpen = false;
-  chainsawUnlocked = false;
   private held: THREE.Object3D | null = null;
   private cd = 0;
   private swingT = -1;
@@ -82,9 +86,9 @@ export class Combat {
   private effects: { obj: THREE.Object3D; t: number; life: number; kind: 'flash' | 'tracer' | 'ring' | 'tele' | 'arrow' }[] = [];
   private ui: { root: HTMLDivElement; hp: HTMLDivElement; hpTxt: HTMLSpanElement; perks: HTMLDivElement; boss: HTMLDivElement; bossFill: HTMLDivElement; bossNm: HTMLDivElement; bossTr: HTMLDivElement; wbar: HTMLDivElement; vign: HTMLDivElement; splats: HTMLDivElement };
   private ray = new THREE.Raycaster();
-  private sawLoop: { stop(): void; setVolume(v: number): void } | null = null;
   onPlayerDeath: (() => void) | null = null;
   bossLabel = '';
+  private bossNum!: HTMLSpanElement;
 
   constructor(private g: Game, uiRoot: HTMLElement) {
     this.gore = new Gore(g.scene);
@@ -94,21 +98,24 @@ export class Combat {
     const vign = h('div', 'vign', undefined, root);
     const splats = h('div', 'splats', undefined, root);
     const cbar = h('div', 'panel cbar', undefined, root);
-    const lbl = h('div', 'lbl', undefined, cbar);
-    h('span', '', '❤', lbl);
-    const hpTxt = h('span', '', '100', lbl);
-    const tr = h('div', 'track', undefined, cbar);
+    const row = h('div', 'row', undefined, cbar);
+    h('span', 'heart', '❤', row);
+    const tr = h('div', 'track', undefined, row);
     const hp = h('div', 'fill', undefined, tr);
+    const hpTxt = h('span', 'num', '100', tr);
     const perks = h('div', 'perks', '', cbar);
     const boss = h('div', 'panel bossbar', undefined, root);
     const bossNm = h('div', 'nm', '', boss);
     const bossTr = h('div', 'tr', '', boss);
     const bt = h('div', 'track', undefined, boss);
     const bossFill = h('div', 'fill', undefined, bt);
+    this.bossNum = h('span', 'num', '', bt);
     boss.style.display = 'none';
     const wbar = h('div', 'panel wbar', undefined, root);
     wbar.style.display = 'none';
     this.ui = { root, hp, hpTxt, perks, boss, bossFill, bossNm, bossTr, wbar, vign, splats };
+    // ammo taken from storage / crafted arrows etc. must show in the weapon bar right away
+    events.on('inventoryChanged', () => this.refreshHud());
     this.buildPickups();
     this.registerHouseInteractables();
     this.buildCrate();
@@ -123,24 +130,26 @@ export class Combat {
       safeOpen: this.safeOpen,
       drawerOpen: this.drawerOpen,
       crateOpen: this.crateOpen,
-      chainsaw: this.chainsawUnlocked,
+      v: 2,
       code: this.safeCode,
       armor: this.armor,
       crit: this.crit,
     };
   }
 
-  restore(d: { owned: WeaponId[]; mag: Record<string, number>; taken: boolean[]; safeOpen: boolean; drawerOpen: boolean; crateOpen?: boolean; chainsaw: boolean; code: string; armor: number; crit: number }): void {
+  restore(d: { owned: WeaponId[]; mag: Record<string, number>; taken: boolean[]; safeOpen: boolean; drawerOpen: boolean; crateOpen?: boolean; v?: number; code: string; armor: number; crit: number }): void {
     this.owned = d.owned;
     this.mag = { ...this.mag, ...d.mag };
-    d.taken.forEach((t, i) => {
+    // saves before v0.10 had a (removed) chainsaw spot at index 13
+    const taken = !d.v && d.taken.length === WEAPON_SPOTS.length + 1 + AMMO_SPOTS.length ? d.taken.filter((_, i) => i !== 13) : d.taken;
+    this.owned = this.owned.filter((id) => id in WEAPONS);
+    taken.forEach((t, i) => {
       if (t && this.pickups[i]) {
         this.pickups[i].taken = true;
         this.pickups[i].obj.visible = false;
       }
     });
     this.safeCode = d.code;
-    this.chainsawUnlocked = d.chainsaw;
     this.armor = d.armor;
     this.crit = d.crit;
     if (d.safeOpen) {
@@ -186,8 +195,6 @@ export class Combat {
         // lying on its side
         m.rotation.set(0, 0, Math.PI / 2);
         m.position.y = 0.05;
-      } else if (kind === 'saw') {
-        m.position.y = 0.09;
       } else {
         // lay it on the ground (tool axis horizontal)
         m.rotation.set(Math.PI / 2, 0, 0);
@@ -205,11 +212,9 @@ export class Combat {
             ? this.safeOpen
             : s.hidden === 'drawer'
               ? this.drawerOpen
-              : s.hidden === 'secret'
-                ? this.chainsawUnlocked
-                : s.hidden === 'crate'
-                  ? this.crateOpen
-                  : true,
+              : s.hidden === 'crate'
+                ? this.crateOpen
+                : true,
       };
       this.pickups.push(p);
       this.g.interactables.push({
@@ -293,12 +298,12 @@ export class Combat {
     this.safeDoor.position.set(-0.37, 0, 0.36);
     this.safeObj.add(this.safeDoor);
     this.safeObj.position.set(sx, 0, sz);
-    this.safeObj.rotation.y = -Math.PI / 2; // in the bedroom against the east wall, door facing the room (west)
+    this.safeObj.rotation.y = Math.PI; // against the bedroom's south wall, door facing the room (north)
     this.g.scene.add(this.safeObj);
-    this.g.garden.colliders.addBox(sx, sz, 0.7, 0.8);
+    this.g.garden.colliders.addBox(sx, sz, 0.8, 0.7);
     this.g.interactables.push({
-      x: sx - 0.9,
-      z: sz,
+      x: sx,
+      z: sz - 0.9,
       radius: 1.3,
       label: () => L('Trezor – zadat kód', 'Safe – enter code'),
       enabled: () => !this.safeOpen,
@@ -439,19 +444,8 @@ export class Combat {
       p.rightHand.add(m);
       this.held = m;
       p.pose = def.kind === 'melee' ? 'melee' : 'gun';
-      if (id === 'chainsaw') {
-        this.g.sfx('chainsaw_start');
-        this.sawLoop?.stop();
-        this.sawLoop = this.g.loop('chainsaw');
-        this.sawLoop?.setVolume(0.35);
-      } else {
-        this.sawLoop?.stop();
-        this.sawLoop = null;
-      }
     } else {
       p.pose = 'none';
-      this.sawLoop?.stop();
-      this.sawLoop = null;
     }
     this.refreshHud();
   }
@@ -500,9 +494,6 @@ export class Combat {
       this.cd = def.cooldown;
       this.fireGun(id);
       if (this.mag[id] <= 0) setTimeout(() => this.reload(), 250);
-    } else if (def.kind === 'saw') {
-      this.cd = def.cooldown;
-      this.meleeStrike(id);
     } else {
       this.cd = def.cooldown;
       this.swingT = 0;
@@ -621,11 +612,11 @@ export class Combat {
     this.effects.push({ obj: a, t: 0, life: Math.max(0.04, dist / 48) + 6, kind: 'arrow' });
   }
 
-  /** Melee hit check at the strike moment (every tick for the chainsaw). Scythe & chainsaw hit everything in the arc. */
+  /** Melee hit check at the strike moment . The scythe hits everything in the arc. */
   private meleeStrike(id: WeaponId): void {
     const def = WEAPONS[id];
     const p = this.g.player.pos;
-    const sweep = id === 'scythe' || id === 'chainsaw';
+    const sweep = id === 'scythe';
     const inArc = this.alive
       .map((b) => {
         const to = b.pos.clone().sub(p).setY(0);
@@ -651,7 +642,7 @@ export class Combat {
         point = hits[0].point;
         if (hits[0].face) n = hits[0].face.normal.clone().transformDirection(obj.matrixWorld);
       }
-      const along = id === 'scythe' || id === 'chainsaw' || id === 'rake' ? new THREE.Vector3(-dir.z, 0, dir.x) : new THREE.Vector3(0, 1, 0);
+      const along = id === 'scythe' || id === 'rake' ? new THREE.Vector3(-dir.z, 0, dir.x) : new THREE.Vector3(0, 1, 0);
       this.damageEnemy(b, def.damage * this.meleeMul, obj, point, n, along, id, true);
     }
   }
@@ -673,10 +664,6 @@ export class Combat {
       this.g.sfx(def.wound === 'bruise' || def.wound.startsWith('dent') ? 'hit_blunt' : def.wound === 'holes3' ? 'hit_stab' : 'hit_cut');
       this.g.shake(0.12 + def.damage * 0.004);
       if (Math.random() < 0.5) this.g.sfx('splat', { volume: 0.6 });
-    }
-    if (id === 'chainsaw') {
-      this.g.sfx('splat', { volume: 0.4, pitch: 1.3 });
-      if (Math.random() < 0.15) this.screenSplat(2);
     }
     if (def.knockback > 1) this.g.sfx('bone_crack', { volume: 0.5 });
     if (crit) events.emit('toast', { text: L('Kritický zásah! 🐾', 'Critical hit! 🐾'), kind: 'good' });
@@ -768,15 +755,32 @@ export class Combat {
     this.effects.push({ obj: m, t: 0, life: t, kind: 'tele' });
   }
 
+  /** hide the weapon in her hand while she uses a tool (fishing rod, splitting axe…) */
+  hideHeld(hide: boolean): void {
+    if (this.held) this.held.visible = !hide;
+  }
+
+  /** the world model of a weapon still lying where it was placed (null once picked up) */
+  worldWeapon(id: WeaponId): THREE.Object3D | null {
+    const i = WEAPON_SPOTS.findIndex((s) => s.id === id);
+    const p = this.pickups[i];
+    return p && !p.taken ? p.obj : null;
+  }
+
   // ------------------------------------------------------------------ HUD
   refreshHud(): void {
     const u = this.ui;
     const nock = this.current === 'bow' ? this.held?.getObjectByName('nock') : null;
     if (nock) nock.visible = this.mag.bow > 0;
     const showCombat = this.active || this.owned.length > 0;
-    u.hp.parentElement!.parentElement!.style.display = this.active ? 'block' : 'none';
-    u.hp.style.width = `${(this.hp / this.maxHp) * 100}%`;
-    u.hpTxt.textContent = `${Math.ceil(this.hp)} / ${this.maxHp}`;
+    // shown in the fight and whenever she is hurt; green → orange → red with the remaining HP
+    const bar = u.hp.closest('.cbar') as HTMLElement;
+    bar.style.display = this.active || this.hp < this.maxHp ? 'block' : 'none';
+    const k = this.hp / this.maxHp;
+    u.hp.style.width = `${k * 100}%`;
+    u.hp.style.backgroundColor = k > 0.6 ? '#3fbf4a' : k > 0.3 ? '#f0a020' : '#e0302a';
+    bar.classList.toggle('low', k <= 0.3 && this.hp > 0);
+    u.hpTxt.textContent = `${Math.ceil(this.hp)} / ${this.maxHp} HP`;
     const perks: string[] = [];
     if (this.armor < 1) perks.push(`🛡 −${Math.round((1 - this.armor) * 100)} % ${L('zranění', 'damage')}`);
     if (this.crit > 0.05) perks.push(`🍀 ${Math.round(this.crit * 100)} % ${L('krit.', 'crit')}`);
@@ -844,7 +848,7 @@ export class Combat {
       }
       // attack
       const id = this.current;
-      const auto = id === 'chainsaw' || id === 'pistol' || id === 'vz58';
+      const auto = id === 'pistol' || id === 'vz58';
       if ((inp.mouseClicked || (auto && inp.mouseDown)) && this.cd <= 0 && this.reloadT <= 0) this.attack();
     }
     if (this.dashT > 0) {
@@ -864,9 +868,6 @@ export class Combat {
         p.swing = -1;
       }
     }
-    // chainsaw idle shake
-    if (this.current === 'chainsaw' && this.held) this.held.position.x = (Math.random() - 0.5) * 0.01;
-    if (this.sawLoop) this.sawLoop.setVolume(inp.mouseDown && !blocked ? 0.8 : 0.3);
     // reload
     if (this.reloadT > 0) {
       this.reloadT -= dt;
@@ -881,7 +882,10 @@ export class Combat {
     }
     // boss bar
     if (this.enemies.length) {
+      const left = Math.max(0, Math.ceil(this.broodHp()));
       this.ui.bossFill.style.width = `${Math.max(0, (this.broodHp() / this.broodMax) * 100)}%`;
+      const num = `${left} / ${Math.round(this.broodMax)} HP`;
+      if (this.bossNum.textContent !== num) this.bossNum.textContent = num;
       const n = this.alive.length;
       const txt = `${this.bossTrait}${n > 1 ? ` · ${L('mutantů', 'mutants')}: ${n}` : ''}`;
       if (this.ui.bossTr.textContent !== txt) this.ui.bossTr.textContent = txt;
@@ -914,7 +918,7 @@ export class Combat {
         this.effects.splice(i, 1);
       }
     }
-    for (const pk of this.pickups) if (!pk.taken) pk.obj.visible = pk.visible();
+    for (const pk of this.pickups) if (!pk.taken) pk.obj.visible = pk.visible() && !pk.obj.userData.inUse;
     this.gore.update(dt);
   }
 

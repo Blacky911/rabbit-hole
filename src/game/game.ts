@@ -21,6 +21,7 @@ import { Research } from './research';
 import { setCycles } from './raising';
 import { Max } from './max';
 import { Gear } from './gear';
+import { Roof } from './roof';
 import { Nature } from './nature';
 import { pad, BTN } from '../core/gamepad';
 import { PadNav } from '../ui/padnav';
@@ -34,6 +35,8 @@ export interface Interactable {
   label: () => string;
   enabled: () => boolean;
   act: () => void;
+  /** height of the spot (e.g. 3 = on the roof); only reachable when the player stands at about that height */
+  y?: number;
 }
 
 export class Game {
@@ -55,6 +58,7 @@ export class Game {
   max!: Max;
   gear!: Gear;
   nature!: Nature;
+  roof!: Roof;
   private skyU!: { top: { value: THREE.Color }; horizon: { value: THREE.Color } };
   private stepAcc = 0;
   /** When set, the camera looks here instead of at the player (cutscenes). */
@@ -127,6 +131,8 @@ export class Game {
     this.max = new Max(this);
     this.gear = new Gear(this);
     this.nature = new Nature(this);
+    this.roof = new Roof(this);
+    this.player.floorAt = (x, z, y) => this.garden.floorAt(x, z, y);
     events.on('inventoryChanged', () => {
       this.refreshObjective();
       if (this.state.phase === 'collect' && this.tutorial?.finished) this.save();
@@ -167,7 +173,8 @@ export class Game {
       slots: this.state.inventory.slots,
       taken: [...this.state.taken],
       fattenDone: this.fattenDoneShown,
-      pos: [this.player.pos.x, this.player.pos.z],
+      // up on the roof → saved at the foot of the ladder
+      pos: this.player.pos.y > 1 ? [this.garden.ladder.footX + 0.6, this.garden.ladder.z] : [this.player.pos.x, this.player.pos.z],
       research: this.research.serialize(),
       finale: this.finale.serialize(),
       combat: this.combat.serialize(),
@@ -211,6 +218,7 @@ export class Game {
       this.gear.restore(d.gear);
       this.nature.restore(d.nature);
       this.max.restore(d.max);
+      this.roof.syncFinds();
       this.player.pos.set(d.pos[0], 0, d.pos[1]);
       this.lastPos.copy(this.player.pos);
       this.loaded = true;
@@ -418,13 +426,18 @@ export class Game {
   private markers(): MapMarker[] {
     const m: MapMarker[] = [];
     m.push(...this.research.markers(), ...this.finale.markers());
-    m.push({ x: this.max.pos.x, z: this.max.pos.z, color: '#a0572a' });
-    if (this.state.phase === 'raise') for (const p of this.gear.scrapMarkers()) m.push({ x: p.x, z: p.z, color: '#9aa3a9' });
+    m.push({ x: this.max.pos.x, z: this.max.pos.z, k: 'max' });
+    if (this.state.phase !== 'boss') {
+      const P = this.garden.pier;
+      if (this.gear.flags.rod) m.push({ x: P.x2 + 0.45, z: P.z, k: 'fish' }, { x: this.garden.bench.x, z: this.garden.bench.z, k: 'fish' });
+      m.push({ x: this.garden.ladder.footX, z: this.garden.ladder.z, k: 'ladder' });
+    }
+    if (this.state.phase === 'raise') for (const p of this.gear.scrapMarkers()) m.push({ x: p.x, z: p.z, k: 'junk' });
     if (this.state.phase === 'collect') {
       const inv = this.state.inventory;
       if (!inv.has(HUTCH_RECIPE))
         for (const p of this.pickups)
-          if (p.count > 0 && inv.count(p.def.item) < HUTCH_RECIPE[p.def.item]) m.push({ x: p.x, z: p.z, color: '#ffcf4a' });
+          if (p.count > 0 && inv.count(p.def.item) < HUTCH_RECIPE[p.def.item]) m.push({ x: p.x, z: p.z, k: 'part' });
     }
     return m;
   }
@@ -453,19 +466,30 @@ export class Game {
     return this.player.pos.clone().addScaledVector(this.rig.forward(), 10);
   }
 
+  /** The interactable in reach; when several overlap, the one the player looks at wins
+   *  (score = distance, shrunk for things in front of the camera, grown for things behind). */
   private nearestInteractable(): Interactable | null {
     let best: Interactable | null = null;
-    let bd = Infinity;
+    let bs = Infinity;
+    const p = this.player.pos;
+    const fw = this.rig.forward();
     for (const it of this.interactables) {
-      if (!it.enabled()) continue;
-      const d = Math.hypot(it.x - this.player.pos.x, it.z - this.player.pos.z);
-      if (d < it.radius && d < bd) {
-        bd = d;
+      if (Math.abs((it.y ?? 0) - this.floorY) > 1.2) continue;
+      const dx = it.x - p.x;
+      const dz = it.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= it.radius || !it.enabled()) continue;
+      const cos = d > 0.05 ? (dx * fw.x + dz * fw.z) / d : 1;
+      const score = d * (1.15 - 0.45 * cos);
+      if (score < bs) {
+        bs = score;
         best = it;
       }
     }
     return best;
   }
+  /** height of the surface the player stands on (0 = ground, roof, pier…) */
+  floorY = 0;
 
   private handleKeys(): void {
     const inp = this.input;
@@ -534,16 +558,19 @@ export class Game {
       const aim = uiBlocking ? null : this.aimPoint();
       // Space / pad B: jump outside the fight (in the fight it is the dodge dash)
       this.player.canJump = !uiBlocking && !this.combat.active && !this.dialog.open;
-      this.player.update(dt, this.input, this.rig.yaw, aim, this.garden.colliders);
+      this.player.update(dt, this.input, this.rig.yaw, aim, this.roof.onRoof ? this.roof.col : this.garden.colliders);
+      this.floorY = this.player.floorY;
       this.stats.moved += this.player.pos.distanceTo(this.lastPos);
       this.lastPos.copy(this.player.pos);
 
-      const near = uiBlocking ? null : this.nearestInteractable();
+      // busy with a scripted action (climbing, chopping, fishing…) → no prompts; sitting on the bench keeps its menu
+      const near = uiBlocking || (this.player.frozen && !this.player.seated) ? null : this.nearestInteractable();
       this.hud.setPrompt(near ? near.label() : null);
       if (near && this.input.wasPressed('KeyE')) near.act();
 
       for (const p of this.pickups) if (p.count > 0) p.update(dt);
-      this.garden.update(dt, this.player.pos.x, this.player.pos.z, this.rig.camera.position.x, this.rig.camera.position.z);
+      this.garden.update(dt, this.player.pos.x, this.player.pos.z, this.rig.camera.position.x, this.rig.camera.position.z, this.player.pos.y);
+      this.roof.update(dt);
       for (const c of this.clouds) {
         c.position.x += dt * 1.2;
         if (c.position.x > 160) c.position.x = -160;
@@ -561,7 +588,7 @@ export class Game {
         this.stepAcc += sp * dt;
         if (this.stepAcc > 1.6) {
           this.stepAcc = 0;
-          this.sfx(this.garden.isInsideHouse(this.player.pos.x, this.player.pos.z) ? 'step_wood' : 'step_grass', { volume: 0.35 });
+          this.sfx(this.garden.isInsideHouse(this.player.pos.x, this.player.pos.z) || this.player.pos.y > 0.1 ? 'step_wood' : 'step_grass', { volume: 0.35 });
         }
       }
     }
@@ -573,7 +600,7 @@ export class Game {
       this.refreshObjective();
     }
 
-    const indoors = this.garden.isInsideHouse(this.player.pos.x, this.player.pos.z);
+    const indoors = this.garden.isInsideHouse(this.player.pos.x, this.player.pos.z, this.player.pos.y);
     this.rig.update(dt, this.player.pos, this.camFocus, indoors);
     // keep the shadow frustum centred on the player
     this.sun.position.set(this.player.pos.x + 25, 45, this.player.pos.z + 18);

@@ -3,10 +3,30 @@ import type { MapFeature } from '../world/garden';
 import { GARDEN_HALF } from '../world/garden';
 import { t } from '../core/i18n';
 
+/** Marker kinds – one colour (and shape) per kind, shared by the minimap, the big map and its legend. */
+export const MARKER_KINDS = {
+  goal: { color: '#ffcf4a', shape: 'dot', cs: 'Úkol / kam jít', en: 'Objective' },
+  part: { color: '#ff4fd8', shape: 'diamond', cs: 'Díly a materiál ke sběru', en: 'Parts & materials to collect' },
+  sleep: { color: '#ffffff', shape: 'dot', cs: 'Spánek', en: 'Sleep' },
+  enemy: { color: '#ff3b30', shape: 'dot', cs: 'Mutant', en: 'Mutant' },
+  max: { color: '#a0572a', shape: 'dot', cs: 'Max', en: 'Max' },
+  junk: { color: '#9aa3a9', shape: 'square', cs: 'Haraburdí (šrot, hadry…)', en: 'Junk (scrap, rags…)' },
+  pellets: { color: '#9c7b4a', shape: 'square', cs: 'Granule a seno', en: 'Pellets & hay' },
+  water: { color: '#4aa3df', shape: 'square', cs: 'Voda', en: 'Water' },
+  dandelion: { color: '#f2d23b', shape: 'dot', cs: 'Pampelišky', en: 'Dandelions' },
+  carrot: { color: '#f07c1f', shape: 'dot', cs: 'Mrkev', en: 'Carrots' },
+  kale: { color: '#2f9a45', shape: 'dot', cs: 'Kapusta', en: 'Kale' },
+  turbo: { color: '#8de04a', shape: 'dot', cs: 'Podezřelé krmivo', en: 'Suspicious feed' },
+  food: { color: '#d9545c', shape: 'square', cs: 'Kuchyň', en: 'Kitchen' },
+  fish: { color: '#7fd4ff', shape: 'square', cs: 'Rybaření', en: 'Fishing' },
+  ladder: { color: '#d9b27a', shape: 'square', cs: 'Žebřík na střechu', en: 'Ladder to the roof' },
+} as const;
+export type MarkerKind = keyof typeof MARKER_KINDS;
+
 export interface MapMarker {
   x: number;
   z: number;
-  color: string;
+  k: MarkerKind;
   big?: boolean;
 }
 
@@ -16,6 +36,8 @@ export interface MapView {
   /** metres from centre to canvas edge */
   radius: number;
   labels: boolean;
+  /** marker size multiplier (bigger on the full map) */
+  markerScale: number;
 }
 
 export function drawMap(
@@ -81,14 +103,24 @@ export function drawMap(
     const off = mx < edge || my < edge || mx > size - edge || my > size - edge;
     mx = Math.min(size - edge, Math.max(edge, mx));
     my = Math.min(size - edge, Math.max(edge, my));
-    const r = (m.big ? 6 : 4) + pulse * 1.5;
-    ctx.beginPath();
-    ctx.arc(mx, my, r + 2, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    const kd = MARKER_KINDS[m.k];
+    const r = ((m.big ? 6 : 4) + (kd.shape === 'dot' ? pulse * 1.5 : 0.5)) * view.markerScale;
+    const shape = (rr: number) => {
+      ctx.beginPath();
+      if (kd.shape === 'diamond') {
+        ctx.moveTo(mx, my - rr * 1.3);
+        ctx.lineTo(mx + rr * 1.3, my);
+        ctx.lineTo(mx, my + rr * 1.3);
+        ctx.lineTo(mx - rr * 1.3, my);
+        ctx.closePath();
+      } else if (kd.shape === 'square') ctx.rect(mx - rr, my - rr, rr * 2, rr * 2);
+      else ctx.arc(mx, my, rr, 0, Math.PI * 2);
+    };
+    shape(r + 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fill();
-    ctx.beginPath();
-    ctx.arc(mx, my, r, 0, Math.PI * 2);
-    ctx.fillStyle = m.color;
+    shape(r);
+    ctx.fillStyle = kd.color;
     ctx.globalAlpha = off ? 0.65 : 1;
     ctx.fill();
     ctx.globalAlpha = 1;

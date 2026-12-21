@@ -80,10 +80,27 @@ export const ITEMS: Record<string, ItemDef> = {
   strudel: def('strudel', 'consumable', 5, '#d9a55a', '▭'),
   tomato: def('tomato', 'material', 20, '#d23b2a', '●'),
   soup: def('soup', 'consumable', 5, '#c8402a', '♨'),
+  eel: def('eel', 'material', 5, '#5a5a3a', '≀'),
+  catfish: def('catfish', 'material', 5, '#4a4f55', '≺'),
+  amur: def('amur', 'material', 5, '#7a8a5a', '≺'),
+  pike: def('pike', 'material', 5, '#6a7a4a', '≺'),
+  tench: def('tench', 'material', 5, '#8a8a3a', '≺'),
+  compost: def('compost', 'material', 10, '#4b3a26', '▦'),
+  firewood: def('firewood', 'material', 20, '#9a6d41', '▥'),
+  carpveg: def('carpveg', 'consumable', 5, '#c98a3a', '♨'),
+  eeltomato: def('eeltomato', 'consumable', 5, '#c8402a', '♨'),
+  smokedeel: def('smokedeel', 'consumable', 5, '#8a5a2a', '♨'),
+  catgoulash: def('catgoulash', 'consumable', 5, '#a0401f', '♨'),
+  amurkale: def('amurkale', 'consumable', 5, '#5a8a3a', '♨'),
+  pikeherb: def('pikeherb', 'consumable', 5, '#b0a050', '♨'),
+  tenchbaked: def('tenchbaked', 'consumable', 5, '#c9963a', '♨'),
+  fishsoup: def('fishsoup', 'consumable', 5, '#d9a55a', '♨'),
+  vegsoup: def('vegsoup', 'consumable', 5, '#e07a2a', '♨'),
+  rabbitcarrot: def('rabbitcarrot', 'consumable', 5, '#b0623a', '♨'),
 };
 
 /** Consumables that restore HP (key H uses the best fit). */
-export const HEALS: Record<string, number> = { salve: 60, goulash: 50, strudel: 45, pie: 40, friedfish: 35, soup: 30, bandage: 25 };
+export const HEALS: Record<string, number> = { carpveg: 55, eeltomato: 60, smokedeel: 50, catgoulash: 80, amurkale: 60, pikeherb: 55, tenchbaked: 40, fishsoup: 65, vegsoup: 35, rabbitcarrot: 70, salve: 60, goulash: 50, strudel: 45, pie: 40, friedfish: 35, soup: 30, bandage: 25 };
 
 /** Materials required for the 3-box hutch. */
 export const HUTCH_RECIPE: Record<string, number> = {

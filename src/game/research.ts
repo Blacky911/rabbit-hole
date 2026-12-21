@@ -158,6 +158,19 @@ export class Research {
     }
   }
 
+  /** compost spread on the beds: the picked carrots sprout again (not on the final weighing day) */
+  regrowCarrots(): number {
+    if (!this.raising || this.raising.finished) return 0;
+    let n = 0;
+    for (const c of this.carrots)
+      if (!c.avail) {
+        c.avail = true;
+        c.obj.visible = true;
+        n++;
+      }
+    return n;
+  }
+
   private spawnSessionFood(): void {
     this.g.gear.spawnScrap();
     if (this.raising?.finished) {
@@ -931,20 +944,20 @@ export class Research {
   markers(): MapMarker[] {
     const m: MapMarker[] = [];
     const R = this.raising;
-    if (this.g.state.phase === 'collect' && this.g.state.inventory.has(HUTCH_RECIPE)) m.push({ x: HUTCH.x, z: HUTCH.z, color: '#ffcf4a', big: true });
+    if (this.g.state.phase === 'collect' && this.g.state.inventory.has(HUTCH_RECIPE)) m.push({ x: HUTCH.x, z: HUTCH.z, k: 'goal', big: true });
     if (!R || this.g.state.phase !== 'raise') return m;
     const inv = this.g.state.inventory;
     const needWork = R.rabbits.some((r) => !r.weighedThisSession || (!R.finished && (R.fedGrams(r) === 0 || !r.watered)));
-    if (needWork) m.push({ x: HUTCH.x, z: HUTCH.z, color: '#ffcf4a', big: true });
+    if (needWork) m.push({ x: HUTCH.x, z: HUTCH.z, k: 'goal', big: true });
     if (!R.finished) {
-      if (inv.count('pellets') + inv.count('hay') < 3) m.push({ x: SACK.x, z: SACK.z, color: '#9c7b4a' });
-      if (inv.count('water') === 0 && R.rabbits.some((r) => !r.watered)) m.push({ x: TAP.x, z: TAP.z, color: '#4aa3df' });
-      for (const d of this.dandelions) if (d.avail) m.push({ x: d.x, z: d.z, color: '#f2d23b' });
-      for (const c of this.carrots) if (c.avail) m.push({ x: c.x, z: c.z, color: '#f07c1f' });
-      for (const c of this.kales) if (c.avail) m.push({ x: c.x, z: c.z, color: '#2f9a45' });
-      if (!needWork) m.push({ x: SOFA.x, z: SOFA.z, color: '#ffffff', big: true });
+      if (inv.count('pellets') + inv.count('hay') < 3) m.push({ x: SACK.x, z: SACK.z, k: 'pellets' });
+      if (inv.count('water') === 0 && R.rabbits.some((r) => !r.watered)) m.push({ x: TAP.x, z: TAP.z, k: 'water' });
+      for (const d of this.dandelions) if (d.avail) m.push({ x: d.x, z: d.z, k: 'dandelion' });
+      for (const c of this.carrots) if (c.avail) m.push({ x: c.x, z: c.z, k: 'carrot' });
+      for (const c of this.kales) if (c.avail) m.push({ x: c.x, z: c.z, k: 'kale' });
+      if (!needWork) m.push({ x: SOFA.x, z: SOFA.z, k: 'sleep', big: true });
     }
-    if (this.turboObj && this.turboLeft > 0) m.push({ x: TURBO.x, z: TURBO.z, color: '#8de04a' });
+    if (this.turboObj && this.turboLeft > 0) m.push({ x: TURBO.x, z: TURBO.z, k: 'turbo' });
     return m;
   }
 
