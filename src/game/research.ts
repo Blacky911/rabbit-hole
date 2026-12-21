@@ -56,6 +56,8 @@ const HAYRACK = { x: LAYOUT.barn.x - 0.4, z: LAYOUT.barn.z - 3.2 };
 const STRAW = { x: LAYOUT.barn.x + 2.4, z: LAYOUT.barn.z - 1.5 };
 const TAP = { x: LAYOUT.house.x + 7.45, z: LAYOUT.house.z + 2.5 };
 const TURBO = { x: 3.0, z: GARDEN_HALF - 3.5 };
+/** feed sources + bed (the free-play farm shows them on the map too) */
+export const FEED_SPOTS = { sack: SACK, hayrack: HAYRACK, straw: STRAW, tap: TAP, bed: SOFA };
 
 export class Research {
   readonly hutch = new HutchModel();
@@ -160,7 +162,7 @@ export class Research {
 
   /** compost spread on the beds: the picked carrots sprout again (not on the final weighing day) */
   regrowCarrots(): number {
-    if (!this.raising || this.raising.finished) return 0;
+    if (this.raising ? this.raising.finished : !this.g.farm) return 0;
     let n = 0;
     for (const c of this.carrots)
       if (!c.avail) {
@@ -171,7 +173,8 @@ export class Research {
     return n;
   }
 
-  private spawnSessionFood(): void {
+  /** a new day's carrots, kale, dandelions and junk (also used by the free-play farm) */
+  spawnSessionFood(): void {
     this.g.gear.spawnScrap();
     if (this.raising?.finished) {
       // final weighing day: no more feeding – nothing grows back
@@ -261,7 +264,7 @@ export class Research {
           const r = this.raising?.rabbits[i];
           return `${L('Box', 'Box')} ${i + 1}: ${r?.name ?? ''}`;
         },
-        enabled: raisingOn,
+        enabled: () => raisingOn() && !!this.raising,
         act: () => this.openBox(i),
       });
     }
@@ -623,6 +626,7 @@ export class Research {
   syncVisuals(): void {
     const R = this.raising;
     this.syncAutoWater();
+    this.g.farm?.syncVisuals();
     if (!R) return;
     const b = R.breed;
     const w0 = refWeight(b, startAge(b));

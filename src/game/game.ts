@@ -33,6 +33,7 @@ import { Achievements } from './achievements';
 import { Wildlife } from './wildlife';
 import { saveKey, type GameMode } from './modes';
 import { Arena } from './arena';
+import { Farm } from './farm';
 
 export interface Interactable {
   x: number;
@@ -88,6 +89,8 @@ export class Game {
   tester = false;
   /** mutant arena controller (arena mode only) */
   arena: Arena | null = null;
+  /** free-play farm controller (free mode only) */
+  farm: Farm | null = null;
 
   setTester(on: boolean): void {
     this.tester = on;
@@ -151,6 +154,7 @@ export class Game {
     this.player.floorAt = (x, z, y) => this.garden.floorAt(x, z, y);
     this.hud.onMenu = () => this.toMainMenu();
     if (mode === 'arena') this.arena = new Arena(this);
+    if (mode === 'free') this.farm = new Farm(this);
     events.on('inventoryChanged', () => {
       this.refreshObjective();
       if (this.state.phase === 'collect' && this.tutorial?.finished) this.save();
@@ -210,6 +214,7 @@ export class Game {
       env: this.env.serialize(),
       vitals: this.vitals.serialize(),
       wild: this.wildlife.serialize(),
+      farm: this.farm?.serialize(),
     };
     try {
       localStorage.setItem(saveKey(this.mode), JSON.stringify(d));
@@ -249,6 +254,7 @@ export class Game {
       this.env.restore(d.env);
       this.vitals.restore(d.vitals);
       this.wildlife.restore(d.wild);
+      if (this.farm && d.farm) this.farm.restore(d.farm);
       this.roof.syncFinds();
       this.player.pos.set(d.pos[0], 0, d.pos[1]);
       this.lastPos.copy(this.player.pos);
@@ -277,6 +283,9 @@ export class Game {
     if (this.arena) {
       this.tutorial.finished = true;
       this.arena.begin();
+    } else if (this.farm && !this.loaded) {
+      this.tutorial.finished = true;
+      this.farm.begin();
     } else if (this.loaded) {
       this.tutorial.finished = true;
       if (this.state.phase !== 'evening') this.music('garden');
@@ -420,7 +429,7 @@ export class Game {
   private objTimer = 0;
   refreshObjective(): void {
     if (!this.hud) return;
-    const ro = this.arena?.objective() ?? this.finale?.objective() ?? this.research?.objective();
+    const ro = this.arena?.objective() ?? this.farm?.objective() ?? this.finale?.objective() ?? this.research?.objective();
     if (ro) {
       this.hud.setObjective(ro.title, ro.text, ro.list);
       return;
@@ -441,7 +450,7 @@ export class Game {
 
   private markers(): MapMarker[] {
     const m: MapMarker[] = [];
-    m.push(...this.research.markers(), ...this.finale.markers());
+    m.push(...this.research.markers(), ...this.finale.markers(), ...(this.farm?.markers() ?? []));
     m.push({ x: this.max.pos.x, z: this.max.pos.z, k: 'max' });
     m.push(...this.wildlife.markers());
     if (this.state.phase !== 'boss') {
@@ -459,9 +468,10 @@ export class Game {
     return m;
   }
 
-  /** hide the story's hutch materials (arena) */
-  hideStoryPickups(): void {
+  /** hide the story's hutch materials (arena, farm – the farm keeps the hammer on the workbench) */
+  hideStoryPickups(keepHammer = false): void {
     for (const p of this.pickups) {
+      if (keepHammer && p.def.item === 'hammer') continue;
       p.count = 0;
       this.scene.remove(p.root);
     }
@@ -538,7 +548,8 @@ export class Game {
     if (!this.arena && inp.wasPressed('KeyJ', true) && (this.hud.window === 'none' || this.hud.window === 'custom')) {
       if (this.hud.window === 'custom') {
         if (this.hud.customClosable) this.hud.closeWindow();
-      } else this.research.openLogbook();
+      } else if (this.farm) this.farm.openPanel('book');
+      else this.research.openLogbook();
     }
     if (inp.wasPressed('KeyM', true)) {
       this.hud.toggleWindow('map');
@@ -611,7 +622,8 @@ export class Game {
       this.achievements.update(dt);
       this.wildlife.update(dt);
       this.arena?.update(dt, uiBlocking);
-      if (!this.arena) this.checkPhaseEnd();
+      this.farm?.update(dt);
+      if (!this.arena && !this.farm) this.checkPhaseEnd();
       // footsteps
       const sp = this.player.vel.length();
       if (sp > 1 && !this.player.dead) {

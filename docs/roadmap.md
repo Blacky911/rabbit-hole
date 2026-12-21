@@ -94,7 +94,7 @@ Zrušeno (21. 12.): tvorba postavy, easter egg s autem a lovem lukem. Házení h
 Zkouškové zrušeno (21. 12.).
 1. **Výzkum (příběh)** – současná hra. ✔
 2. [x] **Aréna mutantů** (v0.12.0, 21. 12.) – výběr režimu v menu, vlastní save podle režimu; 9 mutantů (Hyla vždy, ostatní po poražení v příběhu, testeři vše), 3 obtížnosti, večer/noc + počasí, až 4 zbraně, výbava do 5 slotů, 0–3 guláše; časomíra (stojí v pauze), přijaté poškození, top 10 časů na mutanta a obtížnost, Znovu / Jiný mutant / Hlavní menu; 3 nové úspěchy.
-3. [ ] **Volné hraní (farma)** – bez termínu a mutanta, chov libovolných plemen, zahrada, lov, rybaření, sbírání úspěchů.
+3. [x] **Volné hraní (farma)** (v0.13.0, 21. 12.) – výběr startovního plemene (březí samice + samec + 5 mladých, 1 500 Kč); 6 boxů (jednotlivci i skupiny mladých); každá noc = 14 dní chovu; krmné dávky (tlačítko „Nakrmit do potřeby“, vláknina), voda, podestýlka; připouštění (i křížení), březost 31 d, vrhy podle plemene (albín největší), odstav od 30 d, výkrm podle křivky ze studie, ponechání samice/samce na chov; prodej živých, zpracování na porážkovém stole (výtěžnost do knihy chovu), nákup chovných králíků všech 9 plemen, výkup masa/kůží/medu, střelivo na lov; kniha chovu [J] (průměrná výtěžnost podle plemene vs. studie); hlad a zima nesmrtící, zahrada, lov, rybaření, vaření; 4 nové úspěchy. Gamepad: vlevo/vpravo v oknech drží řádek.
 4. [ ] **Přežití** – mutant uteče první noc a vrací se každou noc silnější; den = příprava, noc = obrana; králíci v boxech = „životy“; hlad a zima smrtící; vzácná munice; skóre = přežité noci.
 
 - [x] v0.12.1: v noci ikona měsíce místo slunce (jasno/slunečno/polojasno); kurzor gamepadu azurový a pulzující – odlišný od žlutě vybraných voleb.

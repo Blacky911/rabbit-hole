@@ -39,6 +39,10 @@ export const ACHIEVEMENTS: AchDef[] = [
   { id: 'arena', icon: '⚔️', cs: 'Gladiátorka', en: 'Gladiator', descCs: 'Vyhraj souboj v Aréně mutantů.', descEn: 'Win a fight in the Mutant arena.' },
   { id: 'arenafast', icon: '⏱️', cs: 'Bleskovka', en: 'Lightning fast', descCs: 'V aréně (normální nebo těžká) poraz mutanta do 1:30.', descEn: 'In the arena (normal or hard) kill a mutant within 1:30.' },
   { id: 'arena9', icon: '👑', cs: 'Šampionka arény', en: 'Arena champion', descCs: 'Poraz v aréně všech 9 plemen mutantů.', descEn: 'Beat all 9 mutant breeds in the arena.' },
+  { id: 'farmlitter', icon: '🐣', cs: 'Porodní bába', en: 'Midwife', descCs: 'Ve Volném hraní se dočkej prvního vrhu.', descEn: 'Get your first litter in Free play.' },
+  { id: 'farmherd', icon: '🐇', cs: 'Králičí farma', en: 'Rabbit ranch', descCs: 'Měj na farmě najednou 30 králíků (i s mláďaty).', descEn: 'Keep 30 rabbits on the farm at once (kits included).' },
+  { id: 'farmmoney', icon: '💰', cs: 'Podnikatelka', en: 'Entrepreneur', descCs: 'Vydělej na farmě 10 000 Kč.', descEn: 'Earn 10,000 CZK on the farm.' },
+  { id: 'farmbreeds', icon: '🌈', cs: 'Sbírka plemen', en: 'Breed collector', descCs: 'Chovej na farmě všech 9 plemen (postupně).', descEn: 'Keep all 9 breeds on the farm (over time).' },
   { id: 'grade1', icon: '🎓', cs: 'Výborně!', en: 'Excellent!', descCs: 'Obhaj práci za 1.', descEn: 'Defend the thesis with an A.' },
 ];
 

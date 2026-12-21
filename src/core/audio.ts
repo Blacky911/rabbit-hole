@@ -16,7 +16,7 @@ export type SfxName =
   | 'player_hurt' | 'player_death' | 'heal' | 'keypad' | 'keypad_wrong' | 'safe_open' | 'door' | 'drawer'
   | 'victory_sting' | 'mutation_sting' | 'grade_fanfare' | 'notify'
   | 'dog_bark' | 'dog_whine' | 'rifle' | 'bow' | 'bow_draw' | 'chew' | 'splash' | 'plop' | 'reel' | 'wood_split'
-  | 'thunder' | 'fox_yelp' | 'pheasant' | 'deer_bark' | 'hare_squeal' | 'achievement' | 'squash' | 'shiver' | 'stomach';
+  | 'thunder' | 'fox_yelp' | 'pheasant' | 'deer_bark' | 'hare_squeal' | 'achievement' | 'squash' | 'shiver' | 'stomach' | 'coin';
 export type MusicTrack = 'menu' | 'garden' | 'evening' | 'tension' | 'boss' | 'results';
 export type LoopName = 'chainsaw' | 'rain' | 'heartbeat' | 'wind';
 export interface PlayOpts { volume?: number; pitch?: number; /** stereo pan -1..1 */ pan?: number }
@@ -846,6 +846,14 @@ const SFX: Record<SfxName, Sfx> = {
     noise(e, { t: 1.45, d: 1.0, g: 0.08, ft: 'highpass', f: 5000 });
     tone(e, { t: 1.45, f: 98, f2: 90, d: 0.5, g: 0.45 });
     return 2.5;
+  } },
+  coin: { vol: 0.8, rev: 0.25, vary: 0.04, f: (e) => {
+    // cash-register "ka-ching": two bright metallic pings over a short rattle
+    noise(e, { d: 0.06, g: 0.25, ft: 'bandpass', f: 3500, q: 2 });
+    tone(e, { t: 0.04, type: 'triangle', f: 1975, d: 0.18, g: 0.25 });
+    tone(e, { t: 0.11, type: 'triangle', f: 2637, d: 0.4, g: 0.28 });
+    tone(e, { t: 0.11, f: 5274, d: 0.2, g: 0.05 });
+    return 0.55;
   } },
   notify: { vol: 1.1, rev: 0.3, vary: 0, f: (e) => {
     tone(e, { f: 880, d: 0.25, g: 0.2 });

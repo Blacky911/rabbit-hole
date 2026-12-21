@@ -4,7 +4,7 @@ export type GameMode = 'story' | 'arena' | 'free' | 'survival';
 export const MODES: { id: GameMode; icon: string; cs: string; en: string; descCs: string; descEn: string; ready: boolean }[] = [
   { id: 'story', icon: '🔬', cs: 'Výzkum', en: 'Research', descCs: 'Příběh: výkrm, rozbor, noc s mutantem.', descEn: 'The story: fattening, analysis, a night with the mutant.', ready: true },
   { id: 'arena', icon: '⚔️', cs: 'Aréna mutantů', en: 'Mutant arena', descCs: 'Vyber mutanta a výbavu, boj na čas.', descEn: 'Pick a mutant and gear, fight against the clock.', ready: true },
-  { id: 'free', icon: '🌻', cs: 'Volné hraní', en: 'Free play', descCs: 'Farma bez termínu. Připravujeme.', descEn: 'A farm with no deadline. Coming soon.', ready: false },
+  { id: 'free', icon: '🌻', cs: 'Volné hraní', en: 'Free play', descCs: 'Vlastní farma bez termínu: chov, vrhy, prodej.', descEn: 'Your own farm, no deadline: breeding, litters, sales.', ready: true },
   { id: 'survival', icon: '🌙', cs: 'Přežití', en: 'Survival', descCs: 'Každou noc silnější mutant. Připravujeme.', descEn: 'A stronger mutant every night. Coming soon.', ready: false },
 ];
 

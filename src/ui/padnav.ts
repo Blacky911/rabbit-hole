@@ -98,7 +98,8 @@ export class PadNav {
       const gap = vert ? Math.max(0, r.left - cur.right, cur.left - r.right) : Math.max(0, r.top - cur.bottom, cur.top - r.bottom);
       const across = vert ? Math.abs(x) : Math.abs(y);
       if (along <= 4) continue;
-      const score = along + gap * 2.2 + across * 0.1;
+      // left/right stays in the same row unless nothing is there (tabs above a grid of cards…)
+      const score = along + gap * (vert ? 2.2 : 5) + across * 0.1;
       if (score < bs) {
         bs = score;
         best = e;

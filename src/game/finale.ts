@@ -295,6 +295,14 @@ export class Finale {
     });
   }
 
+  /** the table already stands (free-play farm) */
+  placeTable(): void {
+    if (this.tableBuilt) return;
+    this.tableBuilt = true;
+    this.tableObj.visible = true;
+    this.g.garden.colliders.addBox(TABLE.x, TABLE.z, 1.8, 0.95);
+  }
+
   // ------------------------------------------------------------------ slaughter table
   private openTable(): void {
     const R = this.g.research.raising!;
