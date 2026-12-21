@@ -97,5 +97,7 @@ Zkouškové zrušeno (21. 12.).
 3. [ ] **Volné hraní (farma)** – bez termínu a mutanta, chov libovolných plemen, zahrada, lov, rybaření, sbírání úspěchů.
 4. [ ] **Přežití** – mutant uteče první noc a vrací se každou noc silnější; den = příprava, noc = obrana; králíci v boxech = „životy“; hlad a zima smrtící; vzácná munice; skóre = přežité noci.
 
+- [x] v0.12.1: v noci ikona měsíce místo slunce (jasno/slunečno/polojasno); kurzor gamepadu azurový a pulzující – odlišný od žlutě vybraných voleb.
+
 ## Fáze 5 – rezerva (22.–23. 12.)
 - [ ] Opravy z dalšího hraní, balanc, kontrola ovladače.

@@ -3,7 +3,8 @@ import { BTN, type Pad } from '../core/gamepad';
 import { h } from './dom';
 
 const css = `
-.padfocus { outline: 3px solid var(--accent) !important; outline-offset: 2px; box-shadow: 0 0 0 6px rgba(255,207,74,0.25) !important; }
+.padfocus { outline: 3px solid #4fd8ff !important; outline-offset: 3px; box-shadow: 0 0 0 7px rgba(79,216,255,0.28), 0 0 18px rgba(79,216,255,0.55) !important; animation: padPulse 1.1s ease-in-out infinite; }
+@keyframes padPulse { 50% { outline-color: #b8efff; box-shadow: 0 0 0 9px rgba(79,216,255,0.18), 0 0 24px rgba(79,216,255,0.7); } }
 .numpad { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); padding:14px; z-index:50; pointer-events:auto; text-align:center; }
 .numpad .v { font:700 30px monospace; background:#111; color:#7fff7a; border-radius:8px; padding:8px 12px; margin-bottom:8px; min-width:200px; }
 .numpad .g { display:grid; grid-template-columns:repeat(3,62px); gap:6px; justify-content:center; }

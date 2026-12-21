@@ -6,6 +6,9 @@ import { L } from '../core/L';
 import { h } from '../ui/dom';
 import type { Game } from './game';
 
+/** weather icons at night (the rest stay as they are) */
+const NIGHT_ICON: Partial<Record<string, string>> = { sunny: '🌙', clear: '🌙', partly: '☁️🌙', cloudy: '☁️' };
+
 export type Weather = 'sunny' | 'clear' | 'partly' | 'cloudy' | 'overcast' | 'rain' | 'storm' | 'snow';
 
 interface WxDef {
@@ -408,7 +411,10 @@ export class Environment {
     const mm = Math.floor(this.min % 60);
     const clock = late ? '' : `🕘 ${hh}:${String(mm).padStart(2, '0')}`;
     const w = WEATHER[this.weather];
-    const wx = `${w.icon} ${L(w.cs, w.en)}`;
+    // after dark the clear-sky icons show the moon instead of the sun
+    const dark = this.override === 'night' || (this.late && this.override !== 'dawn');
+    const icon = dark ? (NIGHT_ICON[this.weather] ?? w.icon) : w.icon;
+    const wx = `${icon} ${L(w.cs, w.en)}`;
     const tmp = `${Math.round(this.temp)} °C`;
     const key = clock + wx + tmp;
     if (key === this.lastHud) return;
