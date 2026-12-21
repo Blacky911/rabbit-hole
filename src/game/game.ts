@@ -35,6 +35,7 @@ import { saveKey, type GameMode } from './modes';
 import { Arena } from './arena';
 import { Farm } from './farm';
 import { Survival } from './survival';
+import { growBlock } from './pathing';
 
 export interface Interactable {
   x: number;
@@ -119,6 +120,9 @@ export class Game {
     this.garden = new Garden();
     this.scene.add(this.garden.root);
     this.rig.occluders = this.garden.occluders;
+    // mutants and game animals walk round the house including the ladder leaning on it
+    const ld = this.garden.ladder;
+    growBlock(0, ld.footX - 0.6, ld.footX + 0.1, ld.z - 0.35, ld.z + 0.35);
     this.scene.add(this.player.root);
     this.lastPos.copy(this.player.pos);
 

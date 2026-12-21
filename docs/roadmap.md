@@ -99,5 +99,14 @@ Zkouškové zrušeno (21. 12.).
 
 - [x] v0.12.1: v noci ikona měsíce místo slunce (jasno/slunečno/polojasno); kurzor gamepadu azurový a pulzující – odlišný od žlutě vybraných voleb.
 
+## Připomínky po Přežití (21. 12.)
+- [x] v0.14.1: zplacatělý mutant (lopata) se nehýbe ani neútočí, dokud se nevrátí do tvaru (zruší i rozběhnutý speciální útok); zplacatělá zvěř leží.
+- [x] v0.14.1: přikrčení – Ctrl / C (ovladač: stisk pravé páčky) přepíná, Mezerník vstane; pomalejší chůze, bez běhu; zvěř si hráčky všimne až na 30 % vzdálenosti a nejdřív se zarazí a kouká (1,6 s), tichý zásah nevyplašeného zvířete = dvojnásobné poškození.
+- [x] v0.14.1: AI zvěře – obcházení budov přes rohy (společný `game/pathing.ts` s mutanty v Přežití, dům vč. žebříku), klouzání po zdi domu, detekce zaseknutí (nový cíl / ostrá otočka při útěku).
+- [ ] Modulární batohy (víc typů, rozšiřitelné o pouche), toulec se šípy jako součást výbavy.
+- [ ] Opasek jako základ + pouche na něj (nosnost podle pouchí; materiál podle četnosti zvěře), pouzdro na nohu (+2 místa); každá výbava zpomaluje.
+- [ ] Dýmák a rybářský prut jako skutečné předměty v inventáři (model + místo).
+- [ ] Luk: natahování (delší držení = větší poškození); typy šípů – základní, lovecký (zvěř bez poškození kořisti, slabý na mutanty), útočný (silný na mutanty, méně kořisti ze zvěře).
+
 ## Fáze 5 – rezerva (22.–23. 12.)
 - [ ] Opravy z dalšího hraní, balanc, kontrola ovladače.

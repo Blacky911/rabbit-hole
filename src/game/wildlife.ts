@@ -12,6 +12,7 @@ import { GARDEN_HALF, LAYOUT } from '../world/garden';
 import { ball, box, cone, cyl, group } from '../world/lowpoly';
 import type { Game, Interactable } from './game';
 import type { WeaponId } from './weapons';
+import { route } from './pathing';
 
 export type GameKind = 'hare' | 'fox' | 'pheasant' | 'deer';
 
@@ -61,7 +62,14 @@ interface Animal {
   fleeDir: THREE.Vector3;
   barked?: boolean;
   item?: Interactable;
+  /** seconds it has been watching a crouching player (it bolts after a while) */
+  alert?: number;
+  /** seconds without real progress (stuck on a corner) */
+  stuckT?: number;
 }
+
+/** how long an animal watches a crouched player before it bolts */
+const ALERT_T = 1.6;
 
 const leg = (len: number, r: number, color: string, x: number, y: number, z: number): THREE.Group => {
   const g = group(cyl(r, r * 0.8, len, color, 5, { y: -len / 2 }));
@@ -268,6 +276,11 @@ export class Wildlife {
   /** a shot / swing hit an animal */
   hit(a: Animal, dmg: number, point: THREE.Vector3, dir: THREE.Vector3, weapon: WeaponId): void {
     if (a.state === 'dead') return;
+    // sneaking up crouched on an animal that has not bolted yet: a clean, double hit
+    if (this.g.player.crouched && a.state !== 'flee' && a.state !== 'fly') {
+      dmg *= 2;
+      events.emit('toast', { text: L('🤫 Tichý zásah – dvojnásobné poškození!', '🤫 Silent hit – double damage!'), kind: 'good' });
+    }
     a.hp -= dmg;
     this.g.combat.gore.spray(point, dir.clone().negate().add(new THREE.Vector3(0, 0.6, 0)), a.hp <= 0 ? 14 : 6, 3.5, 0.6);
     if (weapon === 'shovel') {
@@ -400,6 +413,9 @@ export class Wildlife {
   }
 
   private moveTo(a: Animal, dir: THREE.Vector3, speed: number, dt: number, free = false): void {
+    if (a.squash > 0 && a.state !== 'fly') return; // flattened by the shovel – lies still until it springs back
+    const x0 = a.pos.x;
+    const z0 = a.pos.z;
     let nx = a.pos.x + dir.x * speed * dt;
     let nz = a.pos.z + dir.z * speed * dt;
     const inside = Math.abs(nx) < GARDEN_HALF - 1 && Math.abs(nz) < GARDEN_HALF - 1;
@@ -408,13 +424,24 @@ export class Wildlife {
       nx = r.x;
       nz = r.z;
       const h = this.g.garden.houseRegion;
-      if (nx > h.x1 - 0.5 && nx < h.x2 + 0.5 && nz > h.z1 - 0.5 && nz < h.z2 + 0.5) {
-        nx = a.pos.x;
-        nz = a.pos.z;
+      const inHouse = (x: number, z: number) => x > h.x1 - 0.5 && x < h.x2 + 0.5 && z > h.z1 - 0.5 && z < h.z2 + 0.5;
+      if (inHouse(nx, nz)) {
+        // slide along the wall instead of stopping dead
+        if (!inHouse(nx, z0)) nz = z0;
+        else if (!inHouse(x0, nz)) nx = x0;
+        else {
+          nx = x0;
+          nz = z0;
+        }
       }
     }
     a.pos.x = nx;
     a.pos.z = nz;
+    // stuck detector: hardly any progress while trying to move
+    if (a.state !== 'fly' && speed > 0.3) {
+      const moved = Math.hypot(nx - x0, nz - z0);
+      a.stuckT = moved < speed * dt * 0.3 ? (a.stuckT ?? 0) + dt : Math.max(0, (a.stuckT ?? 0) - dt * 0.5);
+    }
     const want = Math.atan2(dir.x, dir.z);
     let d = want - a.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -428,14 +455,28 @@ export class Wildlife {
     const toT = a.target.clone().sub(a.pos).setY(0);
     const dist = toT.length();
     const dP = Math.hypot(player.x - a.pos.x, player.z - a.pos.z);
-    if (a.state !== 'dead' && a.state !== 'flee' && a.state !== 'fly' && dP < K.flee * (slow ? 0.55 : 1)) this.scare(a, player);
+    const crouch = this.g.player.crouched;
+    // crouched she is hard to make out: a much shorter range, and it first stops to look before it bolts
+    const range = K.flee * (crouch ? 0.3 : slow ? 0.55 : 1);
+    const calm = a.state !== 'dead' && a.state !== 'flee' && a.state !== 'fly';
+    if (calm && dP < range) {
+      if (crouch) {
+        a.alert = (a.alert ?? 0) + dt;
+        if (a.alert > ALERT_T) this.scare(a, player);
+      } else this.scare(a, player);
+    } else if (a.alert) a.alert = Math.max(0, a.alert - dt * 0.5);
+    const wary = calm && (a.alert ?? 0) > 0;
     switch (a.state) {
       case 'enter':
       case 'wander':
       case 'leave':
-        speed = K.walk * (a.state === 'enter' ? 1.6 : 1);
-        if (dist > 0.4) this.moveTo(a, toT.normalize(), speed, dt);
-        else if (a.state === 'leave') {
+        speed = wary ? 0 : K.walk * (a.state === 'enter' ? 1.6 : 1);
+        if (wary) break;
+        if (dist > 0.4) {
+          const way = route(a.pos, a.target, K.r + 0.4);
+          this.moveTo(a, way.clone().sub(a.pos).setY(0).normalize(), speed, dt);
+          if ((a.stuckT ?? 0) > 0.8) this.unstick(a);
+        } else if (a.state === 'leave') {
           this.remove(a);
           return;
         } else {
@@ -460,8 +501,8 @@ export class Wildlife {
         const c = new THREE.Vector3(LAYOUT.hutch.x, 0, LAYOUT.hutch.z);
         const ang = a.t * 0.5;
         const tgt = c.clone().add(new THREE.Vector3(Math.cos(ang) * 3.2, 0, Math.sin(ang) * 3.2));
-        speed = K.walk;
-        this.moveTo(a, tgt.sub(a.pos).setY(0).normalize(), speed, dt);
+        speed = wary ? 0 : K.walk;
+        if (!wary) this.moveTo(a, tgt.sub(a.pos).setY(0).normalize(), speed, dt);
         if (!a.barked && a.t > 1.5) {
           a.barked = true;
           this.g.sfx('dog_bark', { volume: 0.7 });
@@ -475,11 +516,13 @@ export class Wildlife {
       case 'flee': {
         speed = K.run;
         // away from her, bending towards the nearest fence; hares zig-zag
-        const d = a.fleeDir.clone();
+        // round the buildings towards a point far away in the flight direction
+        const far = a.pos.clone().addScaledVector(a.fleeDir, 40);
+        const d = route(a.pos, far, K.r + 0.4).sub(a.pos).setY(0).normalize();
         if (a.kind === 'hare') d.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.sin(a.t * 7) * 0.6);
         this.moveTo(a, d, speed, dt, Math.abs(a.pos.x) > GARDEN_HALF - 3 || Math.abs(a.pos.z) > GARDEN_HALF - 3);
-        // blocked by something: slide along
-        if (a.t > 0.3 && Math.random() < dt * 2) a.fleeDir.applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 0.8);
+        // blocked by something: turn away from it (not back towards her)
+        if ((a.stuckT ?? 0) > 0.5) this.unstick(a, player);
         if (Math.abs(a.pos.x) > GARDEN_HALF + 6 || Math.abs(a.pos.z) > GARDEN_HALF + 6) {
           this.remove(a);
           return;
@@ -512,13 +555,14 @@ export class Wildlife {
         break;
     }
     if (a.state !== 'dead') a.life -= dt;
+    if (a.squash > 0 && a.state !== 'fly') speed = 0; // flat: legs still too
     // animation: legs, hop, head down while grazing, wing flaps
     const run = speed / Math.max(1, K.run);
     a.anim += dt * (4 + speed * 2.2);
     const s = Math.sin(a.anim);
     a.legs.forEach((l, i) => (l.rotation.x = a.state === 'dead' ? 0.4 : s * (i % 2 ? 1 : -1) * Math.min(0.9, speed * 0.25)));
     if (a.kind === 'hare') a.body.position.y = a.state !== 'dead' && speed > 0 ? Math.abs(s) * 0.12 * Math.min(1, speed / 3) : a.body.position.y;
-    a.head.rotation.x = a.state === 'idle' ? (a.kind === 'pheasant' ? 0.9 + Math.sin(a.t * 9) * 0.35 : 0.7) : 0;
+    a.head.rotation.x = wary ? -0.25 : a.state === 'idle' ? (a.kind === 'pheasant' ? 0.9 + Math.sin(a.t * 9) * 0.35 : 0.7) : 0;
     for (const w of a.wings) w.rotation.z = Math.sin(a.t * 24) * 0.9 * (w.position.x > 0 ? 1 : -1);
     void run;
     // cartoon squash (shovel)
@@ -527,6 +571,26 @@ export class Wildlife {
     a.root.scale.set(1 + q * 0.55, 1 - q * 0.7, 1 + q * 0.55);
     a.root.position.copy(a.pos);
     a.root.rotation.y = a.yaw;
+  }
+
+  /** stuck on a corner: a new goal (wandering), another fence side (leaving) or a sharp turn (fleeing) */
+  private unstick(a: Animal, player?: THREE.Vector3): void {
+    a.stuckT = 0;
+    if (a.state === 'flee' && player) {
+      const away = a.pos.clone().sub(player).setY(0).normalize();
+      const up = new THREE.Vector3(0, 1, 0);
+      const l = a.fleeDir.clone().applyAxisAngle(up, 1.6 + Math.random() * 0.6);
+      const r = a.fleeDir.clone().applyAxisAngle(up, -1.6 - Math.random() * 0.6);
+      a.fleeDir.copy(l.dot(away) >= r.dot(away) ? l : r);
+    } else if (a.state === 'leave') {
+      const p = a.pos;
+      const E = GARDEN_HALF + 5;
+      const opts = [new THREE.Vector3(E, 0, p.z), new THREE.Vector3(-E, 0, p.z), new THREE.Vector3(p.x, 0, E), new THREE.Vector3(p.x, 0, -E)];
+      a.target = opts[Math.floor(Math.random() * 4)];
+    } else {
+      a.target = this.lawnPoint(a.pos, 8);
+      if (a.state === 'enter') a.state = 'wander';
+    }
   }
 
   private leave(a: Animal): void {

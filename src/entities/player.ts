@@ -353,6 +353,9 @@ export class Player {
   dead = false;
   /** jumping allowed right now (set by the game every frame) */
   canJump = false;
+  /** crouching (Ctrl / C / right stick click toggles it): slow and quiet, game animals notice her late */
+  crouched = false;
+  private crouchBlend = 0;
   /** scripted full-body action (petting Max, throwing a toy); blended over the normal animation */
   act: PlayerAct = 'none';
   private actT = 0;
@@ -998,13 +1001,17 @@ export class Player {
       analog = Math.min(1, Math.hypot(fx, fz));
     }
     const len = Math.hypot(fx, fz);
+    // crouch toggle (only where jumping is allowed: not in a fight, a window or a scripted action)
+    if (this.crouched && (!this.canJump || this.frozen || this.dead || this.scripted || this.seated)) this.crouched = false;
+    else if (this.canJump && !this.frozen && !this.dead && !this.seated && ['ControlLeft', 'ControlRight', 'KeyC', 'Crouch'].some((k) => input.wasPressed(k)))
+      this.crouched = !this.crouched;
     let running = input.isDown('ShiftLeft') || input.isDown('ShiftRight') || (input.enabled && input.analogRun);
     // sprint only forwards (W, W+A, W+D): forward component must dominate or equal the side one
     const fwd = len > 0 ? -fz / len : 0;
-    if (fwd < 0.6) running = false;
+    if (fwd < 0.6 || this.crouched) running = false;
     // strafing is a bit slower, back-pedalling much slower
     const dirMul = fwd >= 0.6 ? 1 : fwd > -0.3 ? 0.85 : 0.6;
-    const speed = (running ? this.runSpeed : this.walkSpeed) * (running ? 1 : Math.max(0.35, analog)) * dirMul * this.speedMul;
+    const speed = (running ? this.runSpeed : this.walkSpeed) * (running ? 1 : Math.max(0.35, analog)) * dirMul * this.speedMul * (this.crouched ? 0.45 : 1);
     let mx = 0;
     let mz = 0;
     if (len > 0) {
@@ -1034,7 +1041,9 @@ export class Player {
         this.pos.y = floor; // walking up / down a slope
         this.vy = 0;
       }
-      if (grounded && this.canJump && !this.frozen && !this.dead && input.wasPressed('Space')) this.vy = 4.3;
+      // Space while crouched = stand up (no jump)
+      if (this.crouched && input.wasPressed('Space')) this.crouched = false;
+      else if (grounded && this.canJump && !this.frozen && !this.dead && input.wasPressed('Space')) this.vy = 4.3;
       if (this.vy !== 0 || this.pos.y > floor) {
         this.vy -= 12.5 * dt;
         this.pos.y = Math.max(floor, this.pos.y + this.vy * dt);
@@ -1155,6 +1164,18 @@ export class Player {
   /** kneel = one knee down, petting at head height (Max sitting); kneelLow = same, hand down to a belly;
    *  bend = knees soft, leaning over to scratch a standing dog's rump; throw = overhand toss; give = crouch + hand out */
   private applyAct(dt: number): void {
+    // crouch: hips down, knees bent, leaning forward – added on top of the walk cycle (sneaking)
+    this.crouchBlend += ((this.crouched ? 1 : 0) - this.crouchBlend) * Math.min(1, dt * 10);
+    const cb = this.crouchBlend;
+    if (cb > 0.002) {
+      this.body.position.y -= 0.29 * cb;
+      this.legL.rotation.x -= 1.0 * cb;
+      this.legR.rotation.x -= 1.0 * cb;
+      this.kneeL.rotation.x += 1.7 * cb;
+      this.kneeR.rotation.x += 1.7 * cb;
+      this.torso.rotation.x += (this.pose === 'gun' ? 0.18 : 0.38) * cb;
+      this.elbowL.rotation.x -= 0.3 * cb;
+    }
     // sitting: thighs forward, shins down, hips lowered to the seat
     this.seatBlend += ((this.seated ? 1 : 0) - this.seatBlend) * Math.min(1, dt * 8);
     const sb = this.seatBlend;

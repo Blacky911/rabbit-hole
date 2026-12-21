@@ -48,6 +48,8 @@ export class Input {
       if (!this.down.has(e.code)) this.pressed.add(e.code);
       this.down.add(e.code);
       if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+      // Ctrl = crouch: keep the browser's Ctrl+S / Ctrl+D… shortcuts out of the game (Ctrl+W / Ctrl+T cannot be blocked)
+      if (e.ctrlKey && !e.altKey && !['KeyC', 'KeyV', 'KeyX', 'KeyR'].includes(e.code)) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.down.delete(e.code));
     window.addEventListener('blur', () => this.down.clear());
@@ -134,7 +136,8 @@ export class Input {
     if (p.pressed(BTN.VIEW)) this.press('KeyM');
     if (p.pressed(BTN.MENU)) this.press('Escape');
     if (p.pressed(BTN.UP)) this.press('KeyI');
-    if (p.pressed(BTN.DOWN) || p.pressed(BTN.RS)) this.press('KeyJ');
+    if (p.pressed(BTN.DOWN)) this.press('KeyJ');
+    if (p.pressed(BTN.RS)) this.press('Crouch');
     if (p.pressed(BTN.LEFT)) this.press('CamLeft');
     if (p.pressed(BTN.RIGHT)) this.press('CamRight');
     if (p.pressed(BTN.LB) || p.pressed(BTN.RB)) {

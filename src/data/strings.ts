@@ -12,9 +12,9 @@ const cs = {
   'menu.controls': 'Ovládání',
   'menu.nameMissing': 'Zadej prosím jméno.',
   'menu.controlsText':
-    '⌨ WASD – pohyb (A/D úkrok, S couvání) · Shift – běh (jen vpřed) · Myš – kamera a míření (klikni do hry) · Levé tlačítko – útok · Kolečko / 1–0 – zbraně · R – přebít · E – interakce · Mezerník – skok (v boji úskok) · H – léčení · I – inventář · M – mapa · J – deník · Šipky – kamera bez myši · Esc – pauza',
+    '⌨ WASD – pohyb (A/D úkrok, S couvání) · Shift – běh (jen vpřed) · Myš – kamera a míření (klikni do hry) · Levé tlačítko – útok · Kolečko / 1–0 – zbraně · R – přebít · E – interakce · Mezerník – skok (v boji úskok) · Ctrl / C – přikrčit se / vstát · H – léčení · I – inventář · M – mapa · J – deník · Šipky – kamera bez myši · Esc – pauza',
   'menu.padText':
-    '🎮 Ovladač: levá páčka – pohyb (naplno = běh) · pravá páčka – kamera a míření · RT – útok · A – interakce · B – skok / úskok · LT – úskok · X – přebít · Y – léčení · LB/RB – zbraně · ↑ inventář · ↓ deník · View – mapa · Menu – pauza',
+    '🎮 Ovladač: levá páčka – pohyb (naplno = běh) · pravá páčka – kamera a míření · RT – útok · A – interakce · B – skok / úskok · pravá páčka (stisk) – přikrčit se · LT – úskok · X – přebít · Y – léčení · LB/RB – zbraně · ↑ inventář · ↓ deník · View – mapa · Menu – pauza',
 
   'hud.interact': '[E] {action}',
   'hud.pickup': 'Sebrat: {item}',
@@ -245,9 +245,9 @@ const en: Record<StringKey, string> = {
   'menu.controls': 'Controls',
   'menu.nameMissing': 'Please enter a name.',
   'menu.controlsText':
-    '⌨ WASD – move (A/D strafe, S back-pedal) · Shift – run (forward only) · Mouse – camera & aim (click into the game) · Left click – attack · Wheel / 1–0 – weapons · R – reload · E – interact · Space – jump (dodge in a fight) · H – heal · I – inventory · M – map · J – logbook · Arrows – camera without mouse · Esc – pause',
+    '⌨ WASD – move (A/D strafe, S back-pedal) · Shift – run (forward only) · Mouse – camera & aim (click into the game) · Left click – attack · Wheel / 1–0 – weapons · R – reload · E – interact · Space – jump (dodge in a fight) · Ctrl / C – crouch / stand up · H – heal · I – inventory · M – map · J – logbook · Arrows – camera without mouse · Esc – pause',
   'menu.padText':
-    '🎮 Controller: left stick – move (full tilt = run) · right stick – camera & aim · RT – attack · A – interact · B – jump / dodge · LT – dodge · X – reload · Y – heal · LB/RB – weapons · ↑ inventory · ↓ logbook · View – map · Menu – pause',
+    '🎮 Controller: left stick – move (full tilt = run) · right stick – camera & aim · RT – attack · A – interact · B – jump / dodge · right stick click – crouch · LT – dodge · X – reload · Y – heal · LB/RB – weapons · ↑ inventory · ↓ logbook · View – map · Menu – pause',
 
   'hud.interact': '[E] {action}',
   'hud.pickup': 'Pick up: {item}',

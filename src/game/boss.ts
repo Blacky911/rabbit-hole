@@ -112,7 +112,12 @@ export class Boss {
   squash(): void {
     if (!this.baseScale) this.baseScale = this.vis.root.scale.clone();
     this.squashT = 1;
-    if (this.alive && this.state !== 'special') {
+    if (this.alive) {
+      // flat as a pancake: no moving, no attacking (a special attack in progress is cancelled) until it springs back
+      if (this.state === 'special') {
+        this.hop = 0;
+        this.look.charge(false);
+      }
       this.state = 'stunned';
       this.t = 0;
     }
@@ -356,7 +361,7 @@ export class Boss {
         }
         break;
       case 'stunned':
-        if (this.t > 1.1) {
+        if (this.t > 1.1 && this.squashT <= 0) {
           this.state = 'chase';
           this.t = 0;
         }

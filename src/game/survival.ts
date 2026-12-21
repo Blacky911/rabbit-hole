@@ -22,6 +22,7 @@ import type { Boss } from './boss';
 import type { Game } from './game';
 import { FEED_SPOTS } from './research';
 import { saveKey } from './modes';
+import { route } from './pathing';
 import type { WeaponId } from './weapons';
 
 const BOXES = 6;
@@ -48,69 +49,8 @@ const SIDES: { cs: string; en: string; x: number; z: number; ox: number; oz: num
   { cs: 'jižní', en: 'south', x: -14, z: H, ox: 0, oz: 1 },
 ];
 
-/** buildings the mutants walk around (centre + size) */
-const BLOCKS = [LAYOUT.house, LAYOUT.shed, LAYOUT.barn, LAYOUT.greenhouse].map((b) => ({ x1: b.x - b.w / 2, x2: b.x + b.w / 2, z1: b.z - b.d / 2, z2: b.z + b.d / 2 }));
 /** the hutch body (turned a quarter: its length runs north–south) – gnawed from whichever side they reach */
 const HUTCH_RECT = { x1: LAYOUT.hutch.x - 0.6, x2: LAYOUT.hutch.x + 0.6, z1: LAYOUT.hutch.z - 2.05, z2: LAYOUT.hutch.z + 2.05 };
-
-/** parameter (0..1) where the segment a→b enters the rectangle, or null (Liang–Barsky) */
-function hitRect(ax: number, az: number, bx: number, bz: number, r: { x1: number; x2: number; z1: number; z2: number }): number | null {
-  let t0 = 0;
-  let t1 = 1;
-  const dx = bx - ax;
-  const dz = bz - az;
-  for (const [p, q] of [
-    [-dx, ax - r.x1],
-    [dx, r.x2 - ax],
-    [-dz, az - r.z1],
-    [dz, r.z2 - az],
-  ]) {
-    if (p === 0) {
-      if (q < 0) return null;
-    } else {
-      const t = q / p;
-      if (p < 0) t0 = Math.max(t0, t);
-      else t1 = Math.min(t1, t);
-      if (t0 > t1) return null;
-    }
-  }
-  return t0;
-}
-
-/** next point on the way from → to: straight, or round the corner of the first building in the way */
-function route(from: THREE.Vector3, to: THREE.Vector3, m: number): THREE.Vector3 {
-  let best: { t: number; r: (typeof BLOCKS)[number] } | null = null;
-  for (const b of BLOCKS) {
-    const r = { x1: b.x1 - m, x2: b.x2 + m, z1: b.z1 - m, z2: b.z2 + m };
-    // already inside the margin (pushed along a wall): keep heading for the corner
-    const t = hitRect(from.x, from.z, to.x, to.z, r);
-    if (t !== null && (!best || t < best.t)) best = { t, r };
-  }
-  if (!best) return to;
-  const r = best.r;
-  const e = 0.6;
-  const corners = [
-    [r.x1 - e, r.z1 - e],
-    [r.x2 + e, r.z1 - e],
-    [r.x1 - e, r.z2 + e],
-    [r.x2 + e, r.z2 + e],
-  ];
-  let pick = corners[0];
-  let cost = Infinity;
-  for (const c of corners) {
-    const a = Math.hypot(c[0] - from.x, c[1] - from.z);
-    if (a < 1) continue; // standing on it – the next one
-    // a corner reachable without crossing the building (shrunk a little so sliding along a wall still counts)
-    const inner = { x1: r.x1 + 0.6, x2: r.x2 - 0.6, z1: r.z1 + 0.6, z2: r.z2 - 0.6 };
-    if (hitRect(from.x, from.z, c[0], c[1], inner) !== null) continue;
-    const k = a + Math.hypot(to.x - c[0], to.z - c[1]);
-    if (k < cost) {
-      cost = k;
-      pick = c;
-    }
-  }
-  return new THREE.Vector3(pick[0], 0, pick[1]);
-}
 
 const NAMES = {
   cs: ['Mrkvička', 'Bobek', 'Ušatka', 'Chlupáč', 'Hopsalka', 'Fousek', 'Kulička', 'Čumáček', 'Vločka', 'Žolík', 'Pírko', 'Kokos', 'Ťapka', 'Karamel', 'Bambule', 'Pepík'],
