@@ -36,6 +36,7 @@ import { Arena } from './arena';
 import { Farm } from './farm';
 import { Survival } from './survival';
 import { growBlock } from './pathing';
+import { Aiming } from './aim';
 
 export interface Interactable {
   x: number;
@@ -72,6 +73,8 @@ export class Game {
   vitals!: Vitals;
   achievements!: Achievements;
   wildlife!: Wildlife;
+  /** aim mode (right click / LT) and the binoculars (B / d-pad ←) */
+  aim!: Aiming;
   skyU!: { top: { value: THREE.Color }; horizon: { value: THREE.Color } };
   private stepAcc = 0;
   /** When set, the camera looks here instead of at the player (cutscenes). */
@@ -158,6 +161,7 @@ export class Game {
     this.vitals = new Vitals(this, uiRoot);
     this.achievements = new Achievements(this);
     this.wildlife = new Wildlife(this);
+    this.aim = new Aiming(this, uiRoot);
     this.player.floorAt = (x, z, y) => this.garden.floorAt(x, z, y);
     this.hud.onMenu = () => this.toMainMenu();
     if (mode === 'arena') this.arena = new Arena(this);
@@ -612,6 +616,8 @@ export class Game {
     this.hud.setCrosshair(!uiBlocking && !this.camFocus, !this.input.locked && !pad.active(this.input.lastKbm));
     this.rig.look(dt, this.input, pad, !uiBlocking || this.dialog.open);
 
+    // the pause menu puts the sights / binoculars away
+    if (this.paused) this.aim.update(0, true);
     if (!this.paused) {
       const aim = uiBlocking ? null : this.aimPoint();
       // Space / pad B: jump outside the fight (in the fight it is the dodge dash)
@@ -638,6 +644,7 @@ export class Game {
       this.finale.update(dt);
       this.max.update(dt);
       this.nature.update(dt);
+      this.aim.update(dt, uiBlocking);
       this.combat.update(dt, uiBlocking);
       this.env.update(dt, !this.dialog.open);
       this.vitals.update(dt);

@@ -646,11 +646,13 @@ export class Combat {
     if (!bow) this.g.wildlife.noise(this.g.player.pos, 32);
     const up = new THREE.Vector3(0, 1, 0);
     const side = new THREE.Vector3().crossVectors(aimDir, up).normalize();
+    // aim mode (right click / LT) tightens the spread, shooting from the hip scatters more
+    const spread = def.spread! * this.g.aim.spreadMul(id);
     for (let i = 0; i < def.pellets!; i++) {
       const dir = aimDir
         .clone()
-        .applyAxisAngle(up, (Math.random() - 0.5) * 2 * def.spread!)
-        .applyAxisAngle(side, (Math.random() - 0.5) * def.spread! * 0.8)
+        .applyAxisAngle(up, (Math.random() - 0.5) * 2 * spread)
+        .applyAxisAngle(side, (Math.random() - 0.5) * spread * 0.8)
         .normalize();
       this.ray.set(muzzle, dir);
       this.ray.far = def.range;
@@ -993,8 +995,8 @@ export class Combat {
     this.slowT = Math.max(0, this.slowT - dt);
     this.dashCd -= dt;
     const p = this.g.player;
-    // weapon switching
-    if (!blocked && !p.dead) {
+    // weapon switching (nothing while looking through the binoculars)
+    if (!blocked && !p.dead && !this.g.aim.binos) {
       for (let i = 0; i < 10; i++)
         if (inp.wasPressed(`Digit${(i + 1) % 10}`) && this.owned[i]) {
           this.equip(this.owned[i]);
@@ -1022,8 +1024,8 @@ export class Combat {
       // attack
       const id = this.current;
       const auto = id === 'pistol' || id === 'vz58';
-      // ease off the drawn bow without shooting (the prey ran out of range): right click, Q, Space / pad B
-      if (id === 'bow' && this.drawT > 0 && (inp.rightClicked || inp.wasPressed('KeyQ') || inp.wasPressed('Space'))) {
+      // ease off the drawn bow without shooting (the prey ran out of range): Q, Space / pad B (right click = aim mode)
+      if (id === 'bow' && this.drawT > 0 && (inp.wasPressed('KeyQ') || inp.wasPressed('Space'))) {
         this.drawT = 0;
         this.drawCancelled = true;
         p.recoil = 0;

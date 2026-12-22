@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { L } from '../core/L';
 import { h } from '../ui/dom';
 import type { Game } from './game';
+import { MOON_DIR, NightSky } from './sky';
 
 /** weather icons at night (the rest stay as they are) */
 const NIGHT_ICON: Partial<Record<string, string>> = { sunny: '🌙', clear: '🌙', partly: '☁️🌙', cloudy: '☁️' };
@@ -112,6 +113,10 @@ export class Environment {
   private cloudMats: THREE.MeshStandardMaterial[] = [];
   /** HUD row hosts (vitals add their bars here) */
   readonly panel: HTMLDivElement;
+  /** moon + stars */
+  readonly nightSky: NightSky;
+  /** 0 = day … 1 = night (dusk fades in, the finale overrides set it) */
+  dark = 0;
 
   constructor(private g: Game, host: HTMLElement) {
     const RN = 1400;
@@ -145,6 +150,7 @@ export class Environment {
       this.snowPos[i * 3 + 2] = (Math.random() - 0.5) * 40;
     }
     g.scene.add(this.rainMesh, this.snowMesh);
+    this.nightSky = new NightSky(g.scene);
     for (const c of g.clouds)
       c.traverse((o) => {
         const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
@@ -273,6 +279,9 @@ export class Environment {
     this.precip(dt);
     this.lightning(dt);
     this.apply();
+    // moon and stars: gone behind heavy clouds, rain or snow
+    const clear = THREE.MathUtils.clamp(1 - Math.max(0, this.cloud - 0.3) / 0.55 - (this.rain + this.snow) * 0.8, 0, 1);
+    this.nightSky.update(dt, this.g.rig.camera.position, this.dark, clear);
     this.hud();
   }
 
@@ -400,6 +409,13 @@ export class Environment {
     const az = s * Math.PI;
     const el = THREE.MathUtils.degToRad(6 + Math.sin(s * Math.PI) * 52);
     this.sunOffset.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)).multiplyScalar(52);
+    // after sunset the light (and its glint on the pond) comes from the moon
+    this.dark = this.override === 'night' ? 1 : this.override === 'evening' ? 0.12 : this.override === 'dawn' ? 0.08 : THREE.MathUtils.smoothstep(this.hour, 19, 20);
+    if (this.dark > 0) {
+      const sd = this.sunOffset.clone().normalize();
+      this.sunOffset.copy(sd.lerp(MOON_DIR, THREE.MathUtils.smoothstep(this.dark, 0.3, 1)).normalize().multiplyScalar(52));
+      if (!this.override) g.sun.color.lerp(cb.set('#b4c2f0'), 0.55 * this.dark);
+    }
     // snow cover
     g.garden.groundMat.emissive.set('#e6edf5').multiplyScalar(this.cover * 0.55 * (0.4 + 0.6 * light));
   }

@@ -896,6 +896,8 @@ export class Player {
       g.rotation.x = -0.1;
       put('head', this.headGroup, g);
     }
+    /** the outer garment over the torso (vest / coat): the scarf is laid over it */
+    let outer: Shell | null = null;
     if (eq.body === 'hidecoat') {
       // deerskin coat: longer than the vest, closed, with a fur collar
       const coat = new Shell(
@@ -912,6 +914,7 @@ export class Player {
         ],
         4,
       );
+      outer = coat;
       const g = new THREE.Group();
       g.add(mesh(coat.geometry(30), new THREE.MeshStandardMaterial({ color: '#8a5a35', roughness: 0.85, side: THREE.DoubleSide })));
       const collar = mesh(new THREE.TorusGeometry(0.075, 0.026, 6, 20), mat('#d9b98a', 1), 0, 0.385, 0.005);
@@ -934,6 +937,7 @@ export class Player {
         ],
         4,
       );
+      outer = vest;
       const g = new THREE.Group();
       const scales = eq.body === 'scalevest';
       g.add(mesh(vest.geometry(30), new THREE.MeshStandardMaterial({ color: scales ? '#6f7d74' : '#7a4a2a', roughness: scales ? 0.4 : 0.75, metalness: scales ? 0.3 : 0, side: THREE.DoubleSide })));
@@ -993,13 +997,32 @@ export class Player {
     }
     if (eq.charm === 'foxscarf') {
       const g = new THREE.Group();
-      const ring = mesh(new THREE.TorusGeometry(0.068, 0.03, 6, 18), mat('#d9752a', 0.95), 0, 0.39, 0.0);
+      const fur = mat('#d9752a', 0.95);
+      const ring = mesh(new THREE.TorusGeometry(0.068, 0.03, 6, 18), fur, 0, 0.39, 0.0);
       ring.rotation.x = Math.PI / 2 - 0.15;
       g.add(ring);
-      const end = mesh(new THREE.BoxGeometry(0.05, 0.16, 0.025), mat('#d9752a', 0.95), 0.04, 0.31, 0.095);
-      end.rotation.z = 0.15;
-      g.add(end);
-      g.add(mesh(new THREE.BoxGeometry(0.052, 0.035, 0.027), mat('#f2ead8', 1), 0.052, 0.225, 0.097));
+      if (outer) {
+        // worn over a vest / coat: a wider loop and the hanging end laid on the garment's surface
+        ring.scale.set(1.45, 1.2, 1);
+        ring.position.y = 0.395;
+        const top = outer.at(0.35, 0.3, 0.02);
+        const bot = outer.at(0.2, 0.3, 0.02);
+        const len = top.distanceTo(bot);
+        const end = mesh(new THREE.BoxGeometry(0.05, len, 0.025), fur);
+        end.position.copy(top).add(bot).multiplyScalar(0.5);
+        end.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), top.clone().sub(bot).normalize());
+        end.rotateZ(0.08);
+        g.add(end);
+        const tip = mesh(new THREE.BoxGeometry(0.052, 0.035, 0.027), mat('#f2ead8', 1));
+        tip.position.copy(outer.at(0.19, 0.3, 0.022));
+        tip.quaternion.copy(end.quaternion);
+        g.add(tip);
+      } else {
+        const end = mesh(new THREE.BoxGeometry(0.05, 0.16, 0.025), fur, 0.04, 0.31, 0.095);
+        end.rotation.z = 0.15;
+        g.add(end);
+        g.add(mesh(new THREE.BoxGeometry(0.052, 0.035, 0.027), mat('#f2ead8', 1), 0.052, 0.225, 0.097));
+      }
       put('charm', this.torso, g);
     }
     if (eq.belt) {
