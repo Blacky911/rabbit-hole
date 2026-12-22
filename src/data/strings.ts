@@ -12,9 +12,9 @@ const cs = {
   'menu.controls': 'Ovládání',
   'menu.nameMissing': 'Zadej prosím jméno.',
   'menu.controlsText':
-    '⌨ WASD – pohyb (A/D úkrok, S couvání) · Shift – běh (jen vpřed) · Myš – kamera a míření (klikni do hry) · Levé tlačítko – útok (luk: drž = natáhnout, pravé tlačítko / Q = povolit tětivu) · Kolečko / 1–0 – zbraně · R – přebít (luk: druh šípů) · E – interakce · Mezerník – skok (v boji úskok) · Ctrl / C – přikrčit se / vstát · H – léčení · I – inventář · M – mapa v telefonu · P – telefon (mapa, kuchařka, dílna) · J – deník · Šipky – kamera bez myši · Esc – pauza',
+    '⌨ WASD – pohyb (A/D úkrok, S couvání) · Shift – běh (jen vpřed) · Myš – kamera a míření (klikni do hry) · Levé tlačítko – útok (luk: drž = natáhnout, Q = povolit tětivu) · Pravé tlačítko – mířidla zap./vyp. (přesnější střelba, přiblížení) · B – dalekohled · Kolečko / 1–0 – zbraně · R – přebít (luk: druh šípů) · E – interakce · Mezerník – skok (v boji úskok) · Ctrl / C – přikrčit se / vstát · H – léčení · I – inventář · M – mapa v telefonu · P – telefon (mapa, kuchařka, dílna) · J – deník · Šipky – kamera bez myši · Esc – pauza',
   'menu.padText':
-    '🎮 Ovladač: levá páčka – pohyb (naplno = běh) · pravá páčka – kamera a míření · RT – útok (luk: drž; B = povolit tětivu) · A – interakce · B – skok / úskok · pravá páčka (stisk) – přikrčit se · LT – úskok · X – přebít / druh šípů · Y – léčení · LB/RB – zbraně · ↑ inventář · ↓ deník · View – telefon s mapou · Menu – pauza',
+    '🎮 Ovladač: levá páčka – pohyb (naplno = běh) · pravá páčka – kamera a míření · RT – útok (luk: drž; B = povolit tětivu) · LT (drž) – mířidla · A – interakce · B – skok / úskok · pravá páčka (stisk) – přikrčit se · ◀ (kříž) – dalekohled · X – přebít / druh šípů · Y – léčení · LB/RB – zbraně · ↑ inventář · ↓ deník · View – telefon s mapou · Menu – pauza',
 
   'hud.interact': '[E] {action}',
   'hud.pickup': 'Sebrat: {item}',
@@ -303,9 +303,9 @@ const en: Record<StringKey, string> = {
   'menu.controls': 'Controls',
   'menu.nameMissing': 'Please enter a name.',
   'menu.controlsText':
-    '⌨ WASD – move (A/D strafe, S back-pedal) · Shift – run (forward only) · Mouse – camera & aim (click into the game) · Left click – attack (bow: hold = draw, right click / Q = ease off) · Wheel / 1–0 – weapons · R – reload (bow: arrow kind) · E – interact · Space – jump (dodge in a fight) · Ctrl / C – crouch / stand up · H – heal · I – inventory · M – map on the phone · P – phone (map, cookbook, workshop) · J – logbook · Arrows – camera without mouse · Esc – pause',
+    '⌨ WASD – move (A/D strafe, S back-pedal) · Shift – run (forward only) · Mouse – camera & aim (click into the game) · Left click – attack (bow: hold = draw, Q = ease off) · Right click – sights on/off (more accurate shots, zoom) · B – binoculars · Wheel / 1–0 – weapons · R – reload (bow: arrow kind) · E – interact · Space – jump (dodge in a fight) · Ctrl / C – crouch / stand up · H – heal · I – inventory · M – map on the phone · P – phone (map, cookbook, workshop) · J – logbook · Arrows – camera without mouse · Esc – pause',
   'menu.padText':
-    '🎮 Controller: left stick – move (full tilt = run) · right stick – camera & aim · RT – attack (bow: hold; B = ease off) · A – interact · B – jump / dodge · right stick click – crouch · LT – dodge · X – reload / arrow kind · Y – heal · LB/RB – weapons · ↑ inventory · ↓ logbook · View – phone with the map · Menu – pause',
+    '🎮 Controller: left stick – move (full tilt = run) · right stick – camera & aim · RT – attack (bow: hold; B = ease off) · LT (hold) – aim down the sights · A – interact · B – jump / dodge · right stick click – crouch · ◀ (d-pad) – binoculars · X – reload / arrow kind · Y – heal · LB/RB – weapons · ↑ inventory · ↓ logbook · View – phone with the map · Menu – pause',
 
   'hud.interact': '[E] {action}',
   'hud.pickup': 'Pick up: {item}',

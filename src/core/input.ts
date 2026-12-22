@@ -10,6 +10,11 @@ export class Input {
   mouseDown = false;
   mouseClicked = false;
   rightClicked = false;
+  /** right button toggles aiming: on press while the mouse is captured, otherwise on a release without a drag */
+  rightToggle = false;
+  /** gamepad LT held = aiming */
+  padAim = false;
+  private rightDrag = 0;
   wheel = 0;
   /** When false, gameplay input is ignored (menus open). */
   enabled = true;
@@ -28,7 +33,6 @@ export class Input {
   private padRt = false;
   /** wheel delta came from LB/RB (weapon switch only, no zoom) */
   wheelIsPad = false;
-  private padLt = false;
 
   get locked(): boolean {
     return document.pointerLockElement === this.el;
@@ -41,6 +45,7 @@ export class Input {
         this.lookDX += e.movementX;
         this.lookDY += e.movementY;
       }
+      if (e.buttons & 2) this.rightDrag += Math.abs(e.movementX) + Math.abs(e.movementY);
     });
     window.addEventListener('keydown', (e) => {
       if (isTyping(e)) return;
@@ -67,10 +72,16 @@ export class Input {
       if (e.button === 0) {
         this.mouseDown = true;
         this.mouseClicked = true;
-      } else if (e.button === 2) this.rightClicked = true;
+      } else if (e.button === 2) {
+        this.rightClicked = true;
+        this.rightDrag = 0;
+        if (this.locked) this.rightToggle = true;
+      }
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.mouseDown = false;
+      // without pointer lock a right drag turns the camera – only a plain right click toggles aiming
+      if (e.button === 2 && !this.locked && this.rightDrag < 8 && e.target === el) this.rightToggle = true;
     });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     // a click / key that closed a window: re-capture the mouse inside the same user gesture
@@ -121,6 +132,7 @@ export class Input {
   applyPad(p: Pad, ui: boolean): void {
     this.moveX = this.moveY = 0;
     this.analogRun = false;
+    this.padAim = false;
     if (!p.connected) return;
     if (ui) {
       if (p.pressed(BTN.B) || p.pressed(BTN.MENU)) this.press('Escape');
@@ -139,15 +151,16 @@ export class Input {
     if (p.pressed(BTN.UP)) this.press('KeyI');
     if (p.pressed(BTN.DOWN)) this.press('KeyJ');
     if (p.pressed(BTN.RS)) this.press('Crouch');
-    if (p.pressed(BTN.LEFT)) this.press('CamLeft');
+    // d-pad left: binoculars
+    if (p.pressed(BTN.LEFT)) this.press('KeyB');
     if (p.pressed(BTN.RIGHT)) this.press('CamRight');
     if (p.pressed(BTN.LB) || p.pressed(BTN.RB)) {
       this.wheel += p.pressed(BTN.RB) ? 1 : -1;
       this.wheelIsPad = true;
     }
+    // LT held: aim (sights, zoom, tighter spread)
     const lt = p.lt > 0.5;
-    if (lt && !this.padLt) this.press('Space');
-    this.padLt = lt;
+    this.padAim = lt;
     const rt = p.rt > 0.5;
     if (rt && !this.padRt) this.mouseClicked = true;
     if (rt) this.mouseDown = true;
@@ -166,6 +179,7 @@ export class Input {
     this.pressed.clear();
     this.mouseClicked = false;
     this.rightClicked = false;
+    this.rightToggle = false;
     this.wheel = 0;
     this.wheelIsPad = false;
   }

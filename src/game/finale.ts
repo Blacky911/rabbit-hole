@@ -462,7 +462,7 @@ export class Finale {
           'Listen: there is a safe with a shotgun in the bedroom of the house. This afternoon I reset the code to your first dressing percentage – four digits, no decimal point. So you remember it for the defence! And grab anything you find – pitchfork, axe, anything!',
         ),
       ),
-      { who: 'narrator', name: L('Ovládání boje', 'Combat controls'), text: L('Myš – míření · Levé tlačítko – útok · Kolečko / 1–0 – zbraně · Mezerník – úskok · R – přebít · H – léčení. 🎮 Pravá páčka – míření · RT – útok · LB/RB – zbraně · B/LT – úskok · X – přebít · Y – léčení', 'Mouse – aim · Left click – attack · Wheel / 1–0 – weapons · Space – dodge · R – reload · H – heal. 🎮 Right stick – aim · RT – attack · LB/RB – weapons · B/LT – dodge · X – reload · Y – heal') },
+      { who: 'narrator', name: L('Ovládání boje', 'Combat controls'), text: L('Myš – míření · Levé tlačítko – útok · Pravé tlačítko – mířidla (přesnější střelba) · Kolečko / 1–0 – zbraně · Mezerník – úskok · R – přebít · H – léčení. 🎮 Pravá páčka – míření · RT – útok · LT (drž) – mířidla · LB/RB – zbraně · B – úskok · X – přebít · Y – léčení', 'Mouse – aim · Left click – attack · Right click – sights (more accurate shots) · Wheel / 1–0 – weapons · Space – dodge · R – reload · H – heal. 🎮 Right stick – aim · RT – attack · LT (hold) – sights · LB/RB – weapons · B – dodge · X – reload · Y – heal') },
     ]);
     this.startFight();
   }

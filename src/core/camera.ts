@@ -24,6 +24,14 @@ export class CameraRig {
   lockZoom = false;
   /** legacy field used by test scenarios */
   targetYaw = 0;
+  /** aiming / binoculars: camera distance override (null = normal), shoulder offset and look-speed multiplier */
+  distOverride: number | null = null;
+  shoulder = 0.55;
+  lookMul = 1;
+  /** current camera distance from the pivot (after collisions and easing) */
+  get distance(): number {
+    return this.curDist;
+  }
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(58, aspect, 0.08, 400);
@@ -44,19 +52,21 @@ export class CameraRig {
       input.lookDX = input.lookDY = 0;
       return;
     }
-    this.yaw -= input.lookDX * this.sensitivity;
-    this.pitch += input.lookDY * this.sensitivity * (this.invertY ? -1 : 1);
+    const sens = this.sensitivity * this.lookMul;
+    this.yaw -= input.lookDX * sens;
+    this.pitch += input.lookDY * sens * (this.invertY ? -1 : 1);
     input.lookDX = input.lookDY = 0;
-    const k = 2.2 * dt;
+    const k = 2.2 * dt * this.lookMul;
     if (input.isDown('ArrowLeft')) this.yaw += k;
     if (input.isDown('ArrowRight')) this.yaw -= k;
     if (input.isDown('ArrowUp')) this.pitch -= k * 0.6;
     if (input.isDown('ArrowDown')) this.pitch += k * 0.6;
     if (pad.connected) {
-      this.yaw -= pad.rx * 2.6 * dt;
-      this.pitch += pad.ry * 1.6 * dt * (this.invertY ? -1 : 1);
+      this.yaw -= pad.rx * 2.6 * dt * this.lookMul;
+      this.pitch += pad.ry * 1.6 * dt * this.lookMul * (this.invertY ? -1 : 1);
     }
-    this.pitch = THREE.MathUtils.clamp(this.pitch, -0.35, 1.15);
+    // looking through the sights / binoculars (first person) she can look higher up
+    this.pitch = THREE.MathUtils.clamp(this.pitch, this.distOverride !== null && this.distOverride < 0.5 ? -0.9 : -0.35, 1.15);
   }
 
   update(dt: number, target: THREE.Vector3, cutscene: THREE.Vector3 | null, indoors: boolean): void {
@@ -68,8 +78,8 @@ export class CameraRig {
       this.focus.lerp(pivot, Math.min(1, dt * 4));
     } else {
       const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-      pivot = target.clone().setY(target.y + 1.55).addScaledVector(right, 0.55);
-      want = indoors ? 2.6 : this.dist;
+      pivot = target.clone().setY(target.y + 1.55).addScaledVector(right, this.shoulder);
+      want = this.distOverride ?? (indoors ? 2.6 : this.dist);
       this.focus.lerp(pivot, Math.min(1, dt * 18));
     }
     const dir = new THREE.Vector3(
@@ -82,7 +92,7 @@ export class CameraRig {
       this.ray.set(this.focus, dir);
       this.ray.far = want;
       const hit = this.ray.intersectObjects(this.occluders, true).find((h) => h.object.visible);
-      if (hit) d = Math.max(0.6, hit.distance - 0.25);
+      if (hit) d = Math.min(want, Math.max(0.6, hit.distance - 0.25));
     }
     this.curDist = d < this.curDist ? d : this.curDist + (d - this.curDist) * Math.min(1, dt * 4);
     const pos = this.focus.clone().addScaledVector(dir, this.curDist);

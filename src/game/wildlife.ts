@@ -209,14 +209,34 @@ export class Wildlife {
     return g.tutorialDone() && !g.combat.active && ['collect', 'raise', 'slaughter', 'evening'].includes(ph);
   }
 
+  /** the last few kinds that came (newest last): keeps the mix varied instead of streaks of one kind */
+  private recent: GameKind[] = [];
+
   private pickKind(): GameKind {
     const hr = this.g.env.hour;
     // deer come out in the morning and in the evening
-    const ok = (Object.keys(KINDS) as GameKind[]).filter((k) => k !== 'deer' || hr < 10 || hr > 16.5);
-    const sum = ok.reduce((n, k) => n + KINDS[k].weight, 0);
+    let ok = (Object.keys(KINDS) as GameKind[]).filter((k) => k !== 'deer' || hr < 10 || hr > 16.5);
+    // never the same kind three times in a row
+    const r = this.recent;
+    if (r.length >= 2 && r[r.length - 1] === r[r.length - 2]) {
+      const rest = ok.filter((k) => k !== r[r.length - 1]);
+      if (rest.length) ok = rest;
+    }
+    // kinds seen lately are less likely (a soft shuffle bag); this evens the mix out, so the fox (weight 10)
+    // ends up at ~15 % of all visitors over the day (12.5 % with the deer around, 17.5 % at midday)
+    const w = (k: GameKind) => KINDS[k].weight * Math.pow(0.7, r.filter((x) => x === k).length);
+    const sum = ok.reduce((n, k) => n + w(k), 0);
     let x = Math.random() * sum;
-    for (const k of ok) if ((x -= KINDS[k].weight) < 0) return k;
-    return 'hare';
+    let pick: GameKind = ok[0];
+    for (const k of ok) {
+      if ((x -= w(k)) < 0) {
+        pick = k;
+        break;
+      }
+    }
+    r.push(pick);
+    if (r.length > 3) r.shift();
+    return pick;
   }
 
   /** random free lawn point inside the garden */
@@ -423,6 +443,11 @@ export class Wildlife {
   /** at night (sleep) the leftovers are gone – foxes and crows */
   clearCarcasses(): void {
     for (const a of this.animals.filter((x) => x.state === 'dead')) this.remove(a);
+  }
+
+  /** binoculars: name and a point above each animal (dead ones too) */
+  sightings(): { name: string; pos: THREE.Vector3; dead: boolean }[] {
+    return this.animals.map((a) => ({ name: L(KINDS[a.kind].cs, KINDS[a.kind].en), pos: a.pos.clone().setY(a.pos.y + (a.state === 'dead' ? LIE[a.kind][1] * 2 + 0.1 : LIE[a.kind][0] * 1.6 + 0.08)), dead: a.state === 'dead' }));
   }
 
   markers(): MapMarker[] {
