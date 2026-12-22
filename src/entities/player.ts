@@ -804,9 +804,11 @@ export class Player {
     onBelt: boolean,
   ): THREE.Group {
     const g = new THREE.Group();
-    if (id === 'quiver') {
+    if (id === 'quiver' || id === 'quiverhunt' || id === 'quiverwar') {
       const h = onBelt ? 0.34 : 0.42;
-      const tube = mesh(new THREE.CylinderGeometry(0.035, 0.03, h, 8), mat('#7a4a2a'), 0, onBelt ? -h / 2 + 0.06 : 0, 0);
+      // each kind of arrow has its own quiver: brown (basic), olive (hunting), dark red (war)
+      const col = id === 'quiverhunt' ? '#4f6a2a' : id === 'quiverwar' ? '#6a2a24' : '#7a4a2a';
+      const tube = mesh(new THREE.CylinderGeometry(0.035, 0.03, h, 8), mat(col), 0, onBelt ? -h / 2 + 0.06 : 0, 0);
       g.add(tube);
       for (let k = 0; k < 4; k++) {
         const top = (onBelt ? 0.06 : h / 2) + 0.06;
@@ -1067,6 +1069,17 @@ export class Player {
       put('belt', this.torso, g);
     }
     // modules on the backpack: on its sides and under it
+    // a quiver worn straight on the back (no pack): across the back, arrows over the right shoulder
+    if (eq.back && eq.back.startsWith('quiver')) {
+      const g = new THREE.Group();
+      const o = this.moduleMesh(eq.back, mat, mesh, false);
+      o.position.set(0.05, 0.22, -0.13);
+      o.rotation.z = -0.45;
+      g.add(o);
+      g.add(mesh(new THREE.BoxGeometry(0.02, 0.5, 0.01), mat('#4a3020'), 0, 0.2, 0.105));
+      g.children[1].rotation.z = 0.7;
+      put('back', this.torso, g);
+    }
     if (eq.back && eq.mb) {
       const g = new THREE.Group();
       const spots: [number, number, number][] = [
@@ -1079,7 +1092,7 @@ export class Player {
         const [x, y, z] = spots[k];
         const o = this.moduleMesh(m, mat, mesh, false);
         o.position.set(x, y, z);
-        if (m === 'quiver') {
+        if (m.startsWith('quiver')) {
           // across the back, arrows over the shoulder
           o.position.set(x * 0.6, 0.27, -0.25);
           o.rotation.z = x <= 0 ? -0.45 : 0.45;

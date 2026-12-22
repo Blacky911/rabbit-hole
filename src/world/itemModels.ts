@@ -189,9 +189,11 @@ export function itemModel(id: string): THREE.Object3D {
       );
     }
     case 'quiver':
-      // leather quiver with fletched arrows sticking out
+    case 'quiverhunt':
+    case 'quiverwar':
+      // leather quiver with fletched arrows sticking out (colour = the kind of arrows it is for)
       return group(
-        cyl(0.07, 0.06, 0.42, '#7a4a2a', 8, { y: 0.21, rz: 0.12 }),
+        cyl(0.07, 0.06, 0.42, id === 'quiverhunt' ? '#4f6a2a' : id === 'quiverwar' ? '#6a2a24' : '#7a4a2a', 8, { y: 0.21, rz: 0.12 }),
         ...[-0.03, 0.02, 0.0, 0.035].map((x, i) => cyl(0.006, 0.006, 0.22, '#c9a46b', 4, { x: x - 0.03, y: 0.48, z: (i % 2) * 0.03 - 0.015, rz: 0.12 })),
         ...[-0.03, 0.02, 0.0, 0.035].map((x, i) => box(0.004, 0.06, 0.04, '#d23b2a', { x: x - 0.045, y: 0.57, z: (i % 2) * 0.03 - 0.015, rz: 0.12, ry: i })),
       );
@@ -498,6 +500,29 @@ export function itemModel(id: string): THREE.Object3D {
         box(0.012, 0.012, 0.05, '#9aa3a9', { x: -0.38, y: 0.04, z: 0.085 }),
         ball(0.03, '#e0302a', 0, { x: 0.58, y: 0.0 }),
         cyl(0.002, 0.002, 0.3, '#e8e0cf', 3, { x: 0.56, y: 0.15 }),
+      );
+    case 'claw':
+      // three dark curved fox claws
+      return group(...[-0.06, 0, 0.06].map((x, i) => cone(0.022, 0.11, '#3a3430', 5, { x, y: 0.03, z: i * 0.02, rx: Math.PI / 2 - 0.4, ry: i * 0.3 })));
+    case 'fang':
+      return group(cone(0.03, 0.14, '#f2ecdc', 6, { y: 0.03, rx: Math.PI / 2, rz: 0.2 }), box(0.05, 0.03, 0.04, '#e0d6c0', { y: 0.03, z: -0.07 }));
+    case 'sinew':
+      // a bundle of pale sinew strands tied with a string
+      return group(...[-0.02, 0, 0.02].map((x, i) => cyl(0.012, 0.012, 0.36, '#d8c49a', 5, { x, y: 0.02 + i * 0.012, rz: Math.PI / 2, ry: 0.15 * (i - 1) })), cyl(0.02, 0.02, 0.03, '#8a5a35', 6, { y: 0.03, rz: Math.PI / 2 }));
+    case 'huntcharm':
+      return group(
+        cyl(0.004, 0.004, 0.3, '#d8c49a', 4, { y: 0.01, rz: Math.PI / 2 }),
+        cone(0.02, 0.1, '#f2ecdc', 6, { y: 0.03, z: 0.04, rx: Math.PI / 2 }),
+        cone(0.014, 0.07, '#3a3430', 5, { x: -0.06, y: 0.025, z: 0.03, rx: Math.PI / 2 }),
+        cone(0.014, 0.07, '#3a3430', 5, { x: 0.06, y: 0.025, z: 0.03, rx: Math.PI / 2 }),
+        box(0.02, 0.005, 0.12, '#b8743a', { x: 0.1, y: 0.01, ry: 0.5 }),
+      );
+    case 'trap':
+      return group(
+        cyl(0.2, 0.2, 0.02, '#5a5f63', 10, { y: 0.01 }),
+        box(0.06, 0.03, 0.06, '#b8322a', { y: 0.025 }),
+        box(0.34, 0.012, 0.05, '#7d8287', { y: 0.02, z: -0.12 }),
+        box(0.34, 0.012, 0.05, '#7d8287', { y: 0.02, z: 0.12 }),
       );
     default:
       return box(0.3, 0.3, 0.3, '#ff00ff', { y: 0.15 });
