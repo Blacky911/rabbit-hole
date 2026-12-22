@@ -244,6 +244,7 @@ export class Game {
       const d = JSON.parse(raw) as any;
       this.state.phase = d.phase;
       this.state.playerName = d.name;
+      this.achievements.setOwner(d.name);
       const inv = this.state.inventory;
       inv.slots = d.slots;
       this.state.taken = new Set(d.taken);

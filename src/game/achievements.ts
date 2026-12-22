@@ -51,23 +51,43 @@ export const ACHIEVEMENTS: AchDef[] = [
   { id: 'grade1', icon: '🎓', cs: 'Výborně!', en: 'Excellent!', descCs: 'Obhaj práci za 1.', descEn: 'Defend the thesis with an A.' },
 ];
 
-const KEY = 'rh.achievements';
-const KEY_EXTRA = 'rh.achievements.extra';
+// Badges belong to a player name: several people may play on one computer. The old shared record (before
+// v0.17) is handed over once, to the first player who starts after the update.
+const LEGACY = 'rh.achievements';
+const LEGACY_EXTRA = 'rh.achievements.extra';
+const norm = (name: string) => name.trim().toLowerCase() || '?';
 
 export class Achievements {
   got: Record<string, number> = {};
   /** extra progress kept across games (fish species, game animals, dishes, beaten breeds) */
   extra: Record<string, string[]> = {};
   private stormT = 0;
+  private key = '';
+  private keyExtra = '';
 
   constructor(private g: Game) {
+    this.setOwner(g.state.playerName);
+    g.hud.onAchievements = () => this.open();
+  }
+
+  /** switch to the badges of player `name` (called again when a save with another name is loaded) */
+  setOwner(name: string): void {
+    this.key = `${LEGACY}@${norm(name)}`;
+    this.keyExtra = `${LEGACY_EXTRA}@${norm(name)}`;
+    this.got = {};
+    this.extra = {};
     try {
-      this.got = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-      this.extra = JSON.parse(localStorage.getItem(KEY_EXTRA) ?? '{}');
+      if (localStorage.getItem(this.key) === null && localStorage.getItem(LEGACY) !== null) {
+        localStorage.setItem(this.key, localStorage.getItem(LEGACY)!);
+        localStorage.setItem(this.keyExtra, localStorage.getItem(LEGACY_EXTRA) ?? '{}');
+        localStorage.removeItem(LEGACY);
+        localStorage.removeItem(LEGACY_EXTRA);
+      }
+      this.got = JSON.parse(localStorage.getItem(this.key) ?? '{}');
+      this.extra = JSON.parse(localStorage.getItem(this.keyExtra) ?? '{}');
     } catch {
       /* ignore */
     }
-    g.hud.onAchievements = () => this.open();
   }
 
   has(id: string): boolean {
@@ -80,7 +100,7 @@ export class Achievements {
     if (!a) return;
     this.got[id] = Date.now();
     try {
-      localStorage.setItem(KEY, JSON.stringify(this.got));
+      localStorage.setItem(this.key, JSON.stringify(this.got));
     } catch {
       /* ignore */
     }
@@ -94,7 +114,7 @@ export class Achievements {
     if (!arr.includes(val)) {
       arr.push(val);
       try {
-        localStorage.setItem(KEY_EXTRA, JSON.stringify(this.extra));
+        localStorage.setItem(this.keyExtra, JSON.stringify(this.extra));
       } catch {
         /* ignore */
       }

@@ -64,7 +64,7 @@ export default async function (page, out) {
   await page.waitForFunction(() => document.querySelector('.window.arena-res'), null, { timeout: 20000 });
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${out}/06-victory.png` });
-  const v = await g(() => ({ best: JSON.parse(localStorage.getItem('rh.arena.best')), ach: JSON.parse(localStorage.getItem('rh.achievements') ?? '{}'), dmg: window.__game.combat.dmgTaken }));
+  const v = await g(() => ({ best: JSON.parse(localStorage.getItem('rh.arena.best')), ach: window.__game.achievements.got, dmg: window.__game.combat.dmgTaken }));
   ok('time recorded', Object.values(v.best).flat().length === 1, JSON.stringify(v.best));
   ok('achievement arena', !!v.ach.arena);
   // again → die

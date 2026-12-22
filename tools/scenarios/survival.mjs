@@ -157,7 +157,7 @@ export default async function (page, out) {
   await skipDialogs();
   s = await S();
   ok('night 1 survived (fled), day 2', s.state === 'day' && s.phase === 'raise' && s.survived === 1 && s.night === 2 && s.mutant.breed === 'hyla' && s.mutant.nights === 1 && s.fence === 50 && s.side !== 0, JSON.stringify(s));
-  const d2 = await g(() => ({ min: window.__game.env.min, ach: JSON.parse(localStorage.getItem('rh.achievements') ?? '{}').surv1, lock: window.__game.rig.lockRotate, fedReset: window.__game.survival.boxes.filter((r) => r?.fed).length, inv: window.__game.state.inventory.slots.filter(Boolean).map((x) => `${x.id}×${x.count}`) }));
+  const d2 = await g(() => ({ min: window.__game.env.min, ach: window.__game.achievements.got.surv1, lock: window.__game.rig.lockRotate, fedReset: window.__game.survival.boxes.filter((r) => r?.fed).length, inv: window.__game.state.inventory.slots.filter(Boolean).map((x) => `${x.id}×${x.count}`) }));
   ok('morning reset', d2.min < 372 && !!d2.ach && !d2.lock && d2.fedReset === 0, JSON.stringify(d2));
   await page.screenshot({ path: `${out}/11-day2.png` });
 
@@ -191,7 +191,7 @@ export default async function (page, out) {
   ok('night 2 kill → new breed', s.state === 'day' && s.kills === 1 && s.survived === 2 && s.mutant.breed === 'nzw' && s.mutant.nights === 0, JSON.stringify(s));
   const hung = await g(() => window.__game.survival.boxes.filter((r) => r && r.hunger === 1).length);
   ok('unfed rabbits are hungry', hung === 5, `${hung}`);
-  const ach = await g(() => JSON.parse(localStorage.getItem('rh.achievements') ?? '{}'));
+  const ach = await g(() => window.__game.achievements.got);
   ok('survkill achievement', !!ach.survkill);
 
   // ---- save → reload → continue
