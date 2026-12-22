@@ -236,6 +236,8 @@ export class Hud {
   private phoneBody: HTMLDivElement | null = null;
   private phoneBar: HTMLDivElement | null = null;
   private phoneRecent: string[] = [];
+  /** Android back stack: the screens we came from (empty = back closes the phone, i.e. returns to the game) */
+  private phoneStack: string[] = [];
   /** the phone was opened as the pause menu: closing it resumes the game */
   phonePause = false;
   /** messages from calls (the Messages app) */
@@ -269,6 +271,7 @@ export class Hud {
     this.customClosable = closable;
     this.phoneTemp = temp ?? null;
     this.phoneApp = temp ? temp.id : app;
+    this.phoneStack = [];
     this.windowWrap.style.display = 'flex';
     const w = h('div', 'panel window phone-win', undefined, this.windowWrap);
     this.winEl = w;
@@ -293,22 +296,29 @@ export class Hud {
   }
 
   /** switch the open phone to another app ('home', 'recent' or an app id) */
-  phoneGo(app: string): void {
-    if (this.window !== 'phone' || this.phoneTemp) return;
+  phoneGo(app: string, back = false): void {
+    if (this.window !== 'phone' || this.phoneTemp || app === this.phoneApp) return;
+    if (!back) {
+      // ○ home clears the history, like on Android
+      if (app === 'home') this.phoneStack = [];
+      else this.phoneStack.push(this.phoneApp);
+    }
     this.phoneApp = app;
     this.renderPhoneApp(false);
     audio.play('ui_click');
   }
 
-  /** Android back: an app → the home screen, the home screen → close the phone. Returns false when it closed. */
+  /** Android back: to the screen we came from; with nothing behind, the phone goes away (back to the game).
+   *  Returns false when it closed. */
   phoneBack(): boolean {
     if (this.window !== 'phone') return false;
     if (this.phoneTemp) {
       if (this.customClosable) this.closeWindow();
       return false;
     }
-    if (this.phoneApp !== 'home') {
-      this.phoneGo('home');
+    const prev = this.phoneStack.pop();
+    if (prev !== undefined) {
+      this.phoneGo(prev, true);
       return true;
     }
     this.closeWindow();
@@ -417,8 +427,8 @@ export class Hud {
       'div',
       'controls',
       L(
-        'P otevře plochu telefonu, M rovnou mapu (na gamepadu tlačítko View). Esc / B = zpět, ○ = plocha, ▢ = nedávné aplikace. Esc na ploše telefon zavře; Esc ve hře otevře Nastavení (pauza).',
-        'P opens the phone home screen, M the map (gamepad: View). Esc / B = back, ○ = home, ▢ = recent apps. Esc on the home screen closes the phone; Esc in the game opens Settings (pause).',
+        'P otevře plochu telefonu, M rovnou mapu (na gamepadu tlačítko View), J deník. Esc / B = zpět tam, odkud jsi přišla (nakonec zpět do hry), ○ = plocha, ▢ = nedávné aplikace. Esc ve hře otevře Nastavení (pauza).',
+        'P opens the phone home screen, M the map (gamepad: View), J the logbook. Esc / B = back to where you came from (in the end back to the game), ○ = home, ▢ = recent apps. Esc in the game opens Settings (pause).',
       ),
       el,
     );

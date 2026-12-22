@@ -140,6 +140,14 @@ export const ITEMS: Record<string, ItemDef> = {
   eelbelt: def('eelbelt', 'upgrade', 1, '#3f4a2e', '━'),
   fishpocket: def('fishpocket', 'upgrade', 1, '#4a4f3a', '▪'),
   fishcakes: def('fishcakes', 'consumable', 5, '#c9963a', '♨'),
+  // round 17: more materials from more animals, the hunter's charm, a quiver per arrow kind, traps
+  claw: def('claw', 'material', 30, '#3a3430', '❯'),
+  fang: def('fang', 'material', 20, '#f2ecdc', '⌵'),
+  sinew: def('sinew', 'material', 20, '#d8c49a', '∫'),
+  huntcharm: def('huntcharm', 'upgrade', 1, '#c9a227', '✦'),
+  quiverhunt: def('quiverhunt', 'upgrade', 1, '#4f6a2a', '➹'),
+  quiverwar: def('quiverwar', 'upgrade', 1, '#6a2a24', '➹'),
+  trap: def('trap', 'tool', 3, '#6a6f73', '⊓'),
 };
 
 /** What a fish gives when it is gutted with a blade (like game). */

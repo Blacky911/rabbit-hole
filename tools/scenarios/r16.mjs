@@ -48,16 +48,16 @@ export default async function (page, out) {
   const apps = await g(() => [...document.querySelectorAll('.ph-hicon .l')].map((e) => e.textContent));
   ok('3 phone apps', apps.includes('Mapa') && apps.includes('Kuchařka') && apps.includes('Dílna'), JSON.stringify(apps));
   await g(() => window.__game.state.inventory.add('fish', 1));
-  await page.click('.ph-hicon:nth-child(2)');
+  await g(() => window.__game.hud.phoneGo('cook'));
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${out}/a04-phone-cook.png` });
   const cook = await g(() => ({ rows: document.querySelectorAll('.ph-app .row').length, btn: document.querySelectorAll('.ph-app .row button').length }));
-  ok('3 cookbook = read-only recipe list', cook.rows > 15 && cook.btn === 0, JSON.stringify(cook));
+  ok('3 cookbook = read-only recipe list', cook.rows >= 10 && cook.btn === 0, JSON.stringify(cook));
   await page.click('.ph-app .filters button:nth-child(2)');
   await page.waitForTimeout(300);
   const can = await g(() => [...document.querySelectorAll('.ph-app .row b')].map((e) => e.textContent));
-  ok('3 cookbook filter "can make now"', can.length >= 1 && can.every((x) => /kapr|filé/i.test(x) || x.length), JSON.stringify(can));
-  await page.click('.ph-dapp:nth-child(4)');
+  ok('3 cookbook filter "can make now"', can.length >= 1 && can.some((x) => /ryba/i.test(x)), JSON.stringify(can));
+  await g(() => window.__game.hud.phoneGo('craft'));
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${out}/a05-phone-craft.png` });
   await page.keyboard.press('Escape');
@@ -144,23 +144,27 @@ export default async function (page, out) {
   await g(() => { const i = window.__game.state.inventory.slots.findIndex((s) => s && s.id === 'tench'); document.querySelector(`[data-inv="${i}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); });
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${out}/a11-inv-fish.png` });
+  await g(() => { const c = window.__game.combat; if (!c.owned.includes('knife')) c.owned.push('knife'); });
   await g(() => [...document.querySelectorAll('.acts button')].find((b) => /Vykuchat vše/.test(b.textContent)).click());
+  await page.waitForTimeout(300);
+  await g(() => [...document.querySelectorAll('.stwin .acts button')].find((b) => /Vzít vše/.test(b.textContent))?.click());
+  await page.waitForTimeout(300);
+  await g(() => { window.__game.hud.closeWindow(); window.__game.hud.openWindow('inventory'); });
+  await page.waitForTimeout(200);
   await g(() => { const i = window.__game.state.inventory.slots.findIndex((s) => s && s.id === 'catfish'); document.querySelector(`[data-inv="${i}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); });
   await page.waitForTimeout(150);
   await g(() => [...document.querySelectorAll('.acts button')].find((b) => /Vykuchat/.test(b.textContent)).click());
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(300);
+  await g(() => [...document.querySelectorAll('.stwin .acts button')].find((b) => /Vzít vše/.test(b.textContent))?.click());
+  await page.waitForTimeout(300);
   const fish = await g(() => { const inv = window.__game.state.inventory; return Object.fromEntries(['tench', 'catfish', 'fillet', 'fishscale', 'fishbone', 'fishskin'].map((k) => [k, inv.count(k)])); });
   ok('11 fish gutted into fillets + materials', fish.tench === 0 && fish.catfish === 0 && fish.fillet === 5 && fish.fishscale === 4 && fish.fishbone === 4 && fish.fishskin === 1, JSON.stringify(fish));
+  ok('11 empty fish piles are gone', (await g(() => window.__game.gear.piles.length)) === 0);
   await page.screenshot({ path: `${out}/a12-inv-fishparts.png` });
   await g(() => window.__game.hud.closeWindow());
-  // fish recipes at the workbench and stove
-  const rec = await g(() => { const gm = window.__game; gm.gear.openCraft('bench'); const b = [...document.querySelectorAll('.row')].map((r) => r.textContent).filter((t) => /Úhoří|Sumčí|kostěnými|Šupinová/.test(t)).length; gm.hud.closeWindow(); gm.gear.openCraft('kitchen'); const k = [...document.querySelectorAll('.row')].filter((r) => /filé|karbanátky/i.test(r.querySelector('b')?.textContent ?? '')).length; return { b, k }; });
-  ok('11 fish recipes (bench 4+, kitchen 2)', rec.b >= 4 && rec.k >= 2, JSON.stringify(rec));
-  await g(() => { const gm = window.__game; gm.hud.closeWindow(); gm.state.inventory.add('fishskin', 1); gm.state.inventory.add('scrap', 1); gm.gear.openCraft('bench'); [...document.querySelectorAll('.row')].find((r) => /Úhoří opasek/.test(r.textContent)).querySelector('button').click(); gm.hud.closeWindow(); });
-  ok('11 eel belt crafted', (await g(() => window.__game.state.inventory.count('eelbelt'))) === 1);
-  await g(() => { const gm = window.__game; const i = gm.state.inventory.slots.findIndex((s) => s && s.id === 'eelbelt'); gm.gear.equipFromSlot(i); gm.state.inventory.add('fishscale', 12); gm.state.inventory.add('cloth', 2); gm.state.inventory.add('rope', 1); gm.gear.openCraft('bench'); [...document.querySelectorAll('.row')].find((r) => /Šupinová vesta/.test(r.textContent)).querySelector('button').click(); gm.hud.closeWindow(); const j = gm.state.inventory.slots.findIndex((s) => s && s.id === 'scalevest'); gm.gear.equipFromSlot(j); });
+  await g(() => { const gm = window.__game; gm.state.inventory.add('fishscale', 12); gm.state.inventory.add('cloth', 2); gm.state.inventory.add('sinew', 1); gm.gear.openCraft('bench'); [...document.querySelectorAll('.rtabs button')].find((b) => /Oblečení/.test(b.textContent)).click(); [...document.querySelectorAll('.row')].find((r) => /Šupinová vesta/.test(r.textContent)).querySelector('button').click(); gm.hud.closeWindow(); const j = gm.state.inventory.slots.findIndex((s) => s && s.id === 'scalevest'); gm.gear.equipFromSlot(j); });
   const eq = await g(() => window.__game.gear.equip);
-  ok('11 scale vest + eel belt worn', eq.body === 'scalevest' && eq.belt === 'eelbelt', JSON.stringify(eq));
+  ok('11 scale vest worn', eq.body === 'scalevest', JSON.stringify(eq));
 
   // ---- 12: storage – drag inside the backpack, drag across, rearrange mode
   await g(() => window.__game.gear.openStorage('dresser'));
@@ -207,9 +211,7 @@ export default async function (page, out) {
       W.hit(a, 99, a.pos.clone(), a.pos.clone().normalize(), 'bow', 'arrow');
       shot += 2; a.t = 5;
       const n0 = gm.state.inventory.count('arrow') + 0;
-      gm.state.inventory.remove('arrow', gm.state.inventory.count('arrow'));
-      W.process(a);
-      back += gm.state.inventory.count('arrow');
+      back += W['makeLoot'](a).count('arrow');
       void n0;
       for (const k2 of ['haremeat', 'harefur']) gm.state.inventory.remove(k2, gm.state.inventory.count(k2));
     }

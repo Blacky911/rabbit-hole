@@ -303,3 +303,7 @@ body.dragging, body.dragging * { cursor:grabbing !important; }
 .phone-win .ph-art .bd { padding:0 12px 10px; font-size:13px; line-height:1.45; color:var(--ink); }
 .phone-win .ph-art div.hd { padding-bottom:4px; }
 .phone-win .ph-art .bd.small { font-size:11.5px; color:var(--ink-dim); }
+/* crafting: one card (tab) per kind of thing */
+.ph-rec .rtabs { display:flex; flex-wrap:wrap; gap:5px; margin:2px 0 8px; }
+.ph-rec .rtabs button { padding:6px 9px; font-size:12px; border-radius:16px; }
+.ph-rec .rtabs button.fsel { border-color:var(--accent); color:var(--accent); background:rgba(255,207,74,.1); }

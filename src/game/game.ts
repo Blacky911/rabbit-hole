@@ -32,6 +32,7 @@ import { Environment } from './environment';
 import { Vitals } from './vitals';
 import { Achievements } from './achievements';
 import { RabbitInfo } from './rabbitInfo';
+import { Traps } from './traps';
 import { Wildlife } from './wildlife';
 import { saveKey, type GameMode } from './modes';
 import { Arena } from './arena';
@@ -73,6 +74,7 @@ export class Game {
   env!: Environment;
   vitals!: Vitals;
   achievements!: Achievements;
+  traps!: Traps;
   wildlife!: Wildlife;
   skyU!: { top: { value: THREE.Color }; horizon: { value: THREE.Color } };
   private stepAcc = 0;
@@ -163,6 +165,7 @@ export class Game {
     this.gear = new Gear(this);
     this.nature = new Nature(this);
     new RabbitInfo(this);
+    this.traps = new Traps(this);
     this.roof = new Roof(this);
     this.env = new Environment(this, this.hud.root);
     this.vitals = new Vitals(this, uiRoot);
@@ -232,6 +235,7 @@ export class Game {
       env: this.env.serialize(),
       vitals: this.vitals.serialize(),
       wild: this.wildlife.serialize(),
+      traps: this.traps.serialize(),
       farm: this.farm?.serialize(),
       survival: this.survival?.serialize(),
     };
@@ -274,6 +278,7 @@ export class Game {
       this.env.restore(d.env);
       this.vitals.restore(d.vitals);
       this.wildlife.restore(d.wild);
+      this.traps.restore(d.traps);
       if (this.farm && d.farm) this.farm.restore(d.farm);
       if (this.survival && d.survival) this.survival.restore(d.survival);
       this.roof.syncFinds();

@@ -50,8 +50,8 @@ const after = await page.evaluate(() => ({ cd: window.__game.combat.cd, swing: w
 ok('RT attacks', after.cd > before || after.swing >= 0, JSON.stringify({ before, after }));
 await tap(9); // Start = pause
 await page.waitForTimeout(300);
-const pz = await page.evaluate(() => window.__game.hud.window);
-ok('Start opens pause', pz === 'pause', pz);
+const pz = await page.evaluate(() => `${window.__game.hud.window}:${window.__game.hud.phoneApp}:${window.__game.paused}`);
+ok('Start opens pause (Settings app in the phone)', pz === 'phone:system:true', pz);
 await page.screenshot({ path: `${out}/3-pause.png` });
 console.log(logs.join('\n') || 'no errors');
 await browser.close();

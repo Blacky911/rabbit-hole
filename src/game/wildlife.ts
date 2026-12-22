@@ -5,14 +5,15 @@
 import * as THREE from 'three';
 import { events } from '../core/events';
 import { L } from '../core/L';
-import { t } from '../core/i18n';
-import { ITEMS } from '../data/items';
+import { Inventory } from '../core/state';
 import type { MapMarker } from '../ui/map';
 import { GARDEN_HALF, LAYOUT } from '../world/garden';
 import { ball, box, cone, cyl, group } from '../world/lowpoly';
+import { h } from '../ui/dom';
 import type { Game, Interactable } from './game';
 import type { WeaponId } from './weapons';
 import { route } from './pathing';
+import { TRAP_CATCH, type Trap } from './traps';
 
 export type GameKind = 'hare' | 'fox' | 'pheasant' | 'deer';
 
@@ -26,18 +27,21 @@ interface KindDef {
   flee: number;
   r: number;
   drops: Record<string, number>;
+  /** materials it gives only sometimes: chance of one more */
+  extra?: Record<string, number>;
   cry: string;
   weight: number;
 }
 
 const KINDS: Record<GameKind, KindDef> = {
-  hare: { cs: 'Zajíc', en: 'Hare', hp: 18, walk: 1.6, run: 8.5, flee: 9, r: 0.3, drops: { haremeat: 1, harefur: 1 }, cry: 'hare_squeal', weight: 40 },
-  fox: { cs: 'Liška', en: 'Fox', hp: 30, walk: 2.2, run: 7.5, flee: 10, r: 0.35, drops: { foxfur: 1 }, cry: 'fox_yelp', weight: 10 },
-  pheasant: { cs: 'Bažant', en: 'Pheasant', hp: 10, walk: 1.0, run: 9, flee: 7, r: 0.3, drops: { pheasantmeat: 1, feather: 3 }, cry: 'pheasant', weight: 32 },
-  deer: { cs: 'Srna', en: 'Roe deer', hp: 55, walk: 1.4, run: 9.5, flee: 15, r: 0.55, drops: { venison: 2, deerhide: 1 }, cry: 'deer_bark', weight: 18 },
+  hare: { cs: 'Zajíc', en: 'Hare', hp: 18, walk: 1.6, run: 8.5, flee: 9, r: 0.3, drops: { haremeat: 1, harefur: 1, bones: 1 }, extra: { sinew: 0.4 }, cry: 'hare_squeal', weight: 40 },
+  fox: { cs: 'Liška', en: 'Fox', hp: 30, walk: 2.2, run: 7.5, flee: 10, r: 0.35, drops: { foxfur: 1, claw: 2, fang: 1 }, extra: { fang: 0.5, claw: 0.5 }, cry: 'fox_yelp', weight: 10 },
+  pheasant: { cs: 'Bažant', en: 'Pheasant', hp: 10, walk: 1.0, run: 9, flee: 7, r: 0.3, drops: { pheasantmeat: 1, feather: 3 }, extra: { feather: 0.5 }, cry: 'pheasant', weight: 32 },
+  deer: { cs: 'Srna', en: 'Roe deer', hp: 55, walk: 1.4, run: 9.5, flee: 15, r: 0.55, drops: { venison: 2, deerhide: 1, sinew: 2, bones: 1 }, extra: { bones: 0.5 }, cry: 'deer_bark', weight: 18 },
 };
 
-export const BLADES: WeaponId[] = ['knife', 'axe', 'shears', 'scythe'];
+/** game and fish are processed with the kitchen knife only (an axe or the scythe would ruin the hide) */
+export const BLADES: WeaponId[] = ['knife'];
 
 type State = 'enter' | 'wander' | 'idle' | 'prowl' | 'leave' | 'flee' | 'fly' | 'dead';
 
@@ -70,6 +74,10 @@ interface Animal {
   spoiled?: boolean;
   /** arrows stuck in it (each one has a 50 % chance to be pulled out whole when it is processed) */
   arrows?: string[];
+  /** what it gives, laid out once it is cut open (the player drags it into her backpack) */
+  loot?: Inventory;
+  /** an armed trap it is curious about and walks to */
+  lure?: Trap;
 }
 
 /** lying on the side: height of the torso centre when standing, half its width (its height when lying) */
@@ -346,7 +354,7 @@ export class Wildlife {
     this.g.sfx(KINDS[a.kind].cry, { volume: 0.6 });
   }
 
-  private kill(a: Animal): void {
+  private kill(a: Animal, quiet = false): void {
     a.state = 'dead';
     a.t = 0;
     this.g.sfx(KINDS[a.kind].cry, { volume: 1, pitch: 0.8 });
@@ -361,54 +369,79 @@ export class Wildlife {
       act: () => this.process(a),
     };
     this.g.interactables.push(a.item);
-    events.emit('toast', { text: `🎯 ${L('Ulovila jsi', 'You hunted')}: ${L(K.cs, K.en)}! ${L('Zpracuj úlovek nožem (E).', 'Process it with a blade (E).')}`, kind: 'good' });
+    if (!quiet) events.emit('toast', { text: `🎯 ${L('Ulovila jsi', 'You hunted')}: ${L(K.cs, K.en)}! ${L('Zpracuj úlovek nožem (E).', 'Process it with the knife (E).')}`, kind: 'good' });
   }
 
+  /** the loot of a kill: fixed drops, the lucky extras, +1 of each with the hunter's charm, arrows that survived */
+  private makeLoot(a: Animal): Inventory {
+    const K = KINDS[a.kind];
+    const loot = new Inventory(12);
+    const charm = this.g.gear.lootBonus();
+    const add = (id: string, n: number) => n > 0 && loot.add(id, n);
+    const all = new Map<string, number>();
+    for (const [id, n0] of Object.entries(K.drops)) all.set(id, (a.spoiled ? Math.floor(n0 / 2) : n0));
+    for (const [id, p] of Object.entries(K.extra ?? {})) if (!a.spoiled && Math.random() < p) all.set(id, (all.get(id) ?? 0) + 1);
+    for (const [id, n] of all) add(id, n > 0 ? n + charm : 0);
+    // arrows stuck in the kill: each comes out whole with a 50 % chance
+    const broke = (a.arrows ?? []).filter((ar) => Math.random() >= 0.5 || !add(ar, 1)).length;
+    if (broke) events.emit('toast', { text: L(`${broke}× šíp se zlomil`, `${broke}× arrow broke`), kind: 'info' });
+    if (a.spoiled) events.emit('toast', { text: L('Roztrhané útočným šípem – méně kořisti.', 'Torn by a war arrow – less loot.'), kind: 'info' });
+    return loot;
+  }
+
+  /** E on a kill: cut it open with the knife and take what you want (drag & drop / click); empty = gone */
   private process(a: Animal): void {
     const g = this.g;
     if (!BLADES.some((b) => g.combat.owned.includes(b))) {
-      events.emit('toast', { text: L('Potřebuješ nůž (leží na jídelním stole v domě) – nebo sekeru, nůžky či kosu.', 'You need a knife (on the dining table in the house) – or an axe, shears or the scythe.'), kind: 'bad' });
+      events.emit('toast', { text: L('Zvěř zpracuješ jen nožem – leží na jídelním stole v domě.', 'Game can only be processed with the knife – it is on the dining table in the house.'), kind: 'bad' });
       g.sfx('error');
       return;
     }
     const K = KINDS[a.kind];
-    const got: string[] = [];
-    for (const [id, n0] of Object.entries(K.drops)) {
-      const n = a.spoiled ? Math.floor(n0 / 2) : n0;
-      if (n <= 0) continue;
-      g.gear.giveOrDrop(id, n);
-      got.push(`${n}× ${t(ITEMS[id].name)}`);
+    if (!a.loot) {
+      a.loot = this.makeLoot(a);
+      g.sfx('hit_cut');
+      g.combat.gore.spray(a.pos.clone().setY(0.2), new THREE.Vector3(0, 1, 0), 8, 2, 0.6);
+      g.achievements.hunted(a.kind);
     }
-    // arrows stuck in the kill: each comes out whole with a 50 % chance
-    const back = new Map<string, number>();
-    for (const ar of a.arrows ?? []) if (Math.random() < 0.5) back.set(ar, (back.get(ar) ?? 0) + 1);
-    for (const [ar, n] of back) {
-      g.gear.giveOrDrop(ar, n);
-      got.push(`${n}× ${t(ITEMS[ar].name)} ${L('(šíp zpět)', '(arrow recovered)')}`);
-    }
-    if ((a.arrows?.length ?? 0) > [...back.values()].reduce((x, y) => x + y, 0)) got.push(L('(některé šípy se zlomily)', '(some arrows broke)'));
-    if (a.spoiled) got.push(L('(roztrhané útočným šípem – méně kořisti)', '(torn by a war arrow – less loot)'));
-    if (!got.length) got.push(L('nic použitelného', 'nothing usable'));
-    g.sfx('hit_cut');
-    g.combat.gore.spray(a.pos.clone().setY(0.2), new THREE.Vector3(0, 1, 0), 8, 2, 0.6);
-    events.emit('toast', { text: `${L(K.cs, K.en)}: ${got.join(', ')}`, kind: 'good' });
-    g.achievements.hunted(a.kind);
-    this.remove(a);
+    const loot = a.loot;
+    g.gear.openStore(loot, {
+      title: `🔪 ${L('Úlovek', 'Kill')}: ${L(K.cs, K.en)}`,
+      name: L(K.cs, K.en),
+      takeOnly: true,
+      acts: (acts, move) => {
+        h('button', 'primary', L('Vzít vše', 'Take all'), acts).onclick = () => loot.slots.forEach((x, i) => x && move(loot, g.state.inventory, i));
+        h('span', 'small', L('Co si nevezmeš, zůstane ležet u zvířete. Až vybereš všechno, zbytky zmizí.', 'What you do not take stays with the carcass. Once you take everything, the remains are gone.'), acts).style.cssText = 'font-size:11px;color:var(--ink-dim);align-self:center';
+      },
+      onEmpty: () => {
+        events.emit('toast', { text: `${L(K.cs, K.en)}: ${L('vše sebráno', 'all taken')}`, kind: 'good' });
+        this.remove(a);
+      },
+    });
+  }
+
+  /** at night (sleep) the leftovers are gone – foxes and crows */
+  clearCarcasses(): void {
+    for (const a of this.animals.filter((x) => x.state === 'dead')) this.remove(a);
   }
 
   markers(): MapMarker[] {
     return this.animals.map((a) => ({ x: a.pos.x, z: a.pos.z, k: a.state === 'dead' ? 'carcass' : 'game' }) as MapMarker);
   }
 
-  serialize(): { k: GameKind; x: number; z: number }[] {
-    return this.animals.filter((a) => a.state === 'dead').map((a) => ({ k: a.kind, x: a.pos.x, z: a.pos.z }));
+  serialize(): { k: GameKind; x: number; z: number; loot?: Inventory['slots'] }[] {
+    return this.animals.filter((a) => a.state === 'dead').map((a) => ({ k: a.kind, x: a.pos.x, z: a.pos.z, loot: a.loot?.slots }));
   }
 
-  restore(d?: { k: GameKind; x: number; z: number }[]): void {
+  restore(d?: { k: GameKind; x: number; z: number; loot?: Inventory['slots'] }[]): void {
     for (const c of d ?? []) {
       const a = this.spawn(c.k, new THREE.Vector3(c.x, 0, c.z));
-      this.kill(a);
+      this.kill(a, true);
       a.t = 5;
+      if (c.loot) {
+        a.loot = new Inventory(c.loot.length);
+        a.loot.slots = c.loot;
+      }
     }
   }
 
@@ -488,6 +521,38 @@ export class Wildlife {
       } else this.scare(a, player);
     } else if (a.alert) a.alert = Math.max(0, a.alert - dt * 0.5);
     const wary = calm && (a.alert ?? 0) > 0;
+    // an armed trap nearby: curiosity wins – it walks over, and 3 times out of 4 it is caught
+    if (calm && !wary && a.state !== 'enter' && a.state !== 'leave' && a.pos.y < 0.5) {
+      const tr = a.lure ?? this.g.traps.lure(a.pos);
+      if (tr && !tr.armed) a.lure = undefined;
+      else if (tr) {
+        a.lure = tr;
+        tr.lured = true;
+        if (a.state !== 'wander') {
+          a.state = 'wander';
+          a.t = 0;
+        }
+        a.target.set(tr.x, 0, tr.z);
+        a.life = Math.max(a.life, 6);
+        if (Math.hypot(a.pos.x - tr.x, a.pos.z - tr.z) < 0.5) {
+          a.lure = undefined;
+          const name = L(K.cs, K.en);
+          if (Math.random() < TRAP_CATCH) {
+            this.g.traps.spring(tr, true, name);
+            a.pos.set(tr.x, 0, tr.z);
+            a.root.position.copy(a.pos);
+            this.kill(a, true);
+          } else {
+            this.g.traps.spring(tr, false, name);
+            this.scare(a, new THREE.Vector3(tr.x, 0, tr.z));
+          }
+          return;
+        }
+      }
+    } else if (a.lure && !calm) {
+      a.lure.lured = false;
+      a.lure = undefined;
+    }
     switch (a.state) {
       case 'enter':
       case 'wander':

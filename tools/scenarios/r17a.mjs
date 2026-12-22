@@ -35,7 +35,14 @@ export default async function (page, out) {
   ok('22 legend draws the map arrow', ph.me && ph.cv > 250 && ph.map);
   await page.screenshot({ path: `${out}/a02-map.png` });
   await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  ok('13 Esc from a directly opened app = back to the game', (await st()).w === 'none', JSON.stringify(await st()));
+  await page.keyboard.press('KeyP');
+  await page.waitForTimeout(500);
+  await g(() => window.__game.hud.phoneGo('map'));
   await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
   ok('13 Esc = back to the home screen', JSON.stringify(await st()).includes('"app":"home"'), JSON.stringify(await st()));
   await page.screenshot({ path: `${out}/a03-home.png` });
   const apps = await g(() => [...document.querySelectorAll('.ph-hicon .l')].map((e) => e.textContent));
@@ -55,7 +62,7 @@ export default async function (page, out) {
   await page.screenshot({ path: `${out}/a06-help.png` });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
-  console.log('after esc1', JSON.stringify(await st()));
+  ok('13 back from help → home', (await st()).app === 'home', JSON.stringify(await st()));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   ok('13 Esc on home closes the phone', (await st()).w === 'none', JSON.stringify(await st()));
@@ -78,7 +85,7 @@ export default async function (page, out) {
   const p2 = await st();
   await page.keyboard.press('Escape'); await page.waitForTimeout(500);
   const p3 = await st();
-  ok('13 back, back → resumed', p2.w === 'phone' && p2.paused && p3.w === 'none' && !p3.paused, JSON.stringify([p2, p3]));
+  ok('13 back (badges → settings), back → resumed', p2.w === 'phone' && p2.app === 'system' && p2.paused && p3.w === 'none' && !p3.paused, JSON.stringify([p2, p3]));
 
   // logbook app + the scale's "write to logbook"
   await g(() => { const gm = window.__game; const inv = gm.state.inventory;
@@ -110,7 +117,7 @@ export default async function (page, out) {
   const lb = await st();
   ok('20 J opens the logbook app', lb.w === 'phone' && lb.app === 'log', JSON.stringify(lb));
   await page.screenshot({ path: `${out}/a11-logbook.png` });
-  await page.keyboard.press('KeyJ');
-  await page.waitForTimeout(300);
-  ok('20 J closes it', (await st()).w === 'none');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  ok('20 Esc closes the logbook (back to the game)', (await st()).w === 'none');
 }

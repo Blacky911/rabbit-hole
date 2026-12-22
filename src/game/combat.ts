@@ -279,6 +279,13 @@ export class Combat {
         label: () => `${L('Sebrat', 'Take')}: ${a.item === 'shells' ? L('Broky', 'Shells') : a.item === 'ammo762' ? L('Zásobník 7,62 mm', '7.62 mm magazine') : a.item === 'arrow' ? L('Toulec se šípy', 'Quiver of arrows') : L('Zásobník 9 mm', '9 mm magazine')} ×${left}`,
         enabled: () => !p.taken,
         act: () => {
+          // the quiver of arrows: the quiver itself first (worn straight away when there is a place for it)
+          if (a.item === 'arrow' && !this.g.gear.found.quiver0) {
+            if (this.g.state.inventory.add('quiver', 1) <= 0) return void events.emit('toast', { text: L('Na toulec nemáš místo v batohu.', 'No room in the backpack for the quiver.'), kind: 'bad' });
+            this.g.gear.found.quiver0 = true;
+            const worn = this.g.gear.wear('quiver');
+            events.emit('toast', { text: worn ? L('🏹 Toulec máš na sobě – unese 20 základních šípů navíc.', '🏹 You are wearing the quiver – it holds 20 more basic arrows.') : L('🏹 Toulec je v batohu – nasaď si ho (opasek, batoh nebo záda).', '🏹 The quiver is in your backpack – put it on (belt, pack or back).'), kind: 'good' });
+          }
           const n = this.g.state.inventory.add(a.item, left);
           if (n <= 0) {
             events.emit('toast', { text: this.g.gear.ammoFullMsg(a.item), kind: 'bad' });
