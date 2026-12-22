@@ -17,7 +17,7 @@ export default async function (page, out) {
     return { size: gm.state.inventory.size, kg: +G.weight().toFixed(2), speed: +G.speedMul().toFixed(3), equip: { ...G.equip }, mods: JSON.parse(JSON.stringify(G.mods)), cap9: G.ammoCap('ammo9'), capArrow: G.ammoCap('arrow') };
   });
   let s = await st();
-  ok('base: 12 slots, no weight, 10 arrows', s.size === 12 && s.kg === 0 && s.speed === 1 && s.capArrow === 10 && s.cap9 === 17, JSON.stringify(s));
+  ok('base: 12 slots, no weight, 5 arrows of a kind', s.size === 12 && s.kg === 0 && s.speed === 1 && s.capArrow === 5 && s.cap9 === 17, JSON.stringify(s));
   // give items and equip through the inventory window (clicks)
   await g(() => {
     const inv = window.__game.state.inventory;
@@ -36,7 +36,7 @@ export default async function (page, out) {
   s = await st();
   ok('carriers + modules equipped', s.equip.back === 'bag' && s.equip.belt === 'leatherbelt' && s.equip.leg === 'legbag' && s.mods.belt.includes('pouch') && s.mods.belt.includes('quiver') && s.mods.back.filter(Boolean).length === 2, JSON.stringify(s));
   ok('slots: 12 + bag 6 + leg 2 + pocket 2 + bigpouch 4 = 26', s.size === 26, `${s.size}`);
-  ok('ammo: pouch doubles 9 mm, quiver +20 arrows', s.cap9 === 34 && s.capArrow === 30, JSON.stringify(s));
+  ok('ammo: pouch doubles 9 mm, quiver +20 arrows', s.cap9 === 34 && s.capArrow === 25, JSON.stringify(s));
   ok('weight slows her', s.kg > 2.5 && s.speed < 0.97, JSON.stringify(s));
   await page.screenshot({ path: `${out}/02-inventory.png` });
   // no free mount for the rag pocket (bag 2 full, belt 3: pouch, quiver, + one free?) – fill and try one more
@@ -93,14 +93,13 @@ export default async function (page, out) {
 
   // the test runs long: keep her fed (hunger kills in survival) and the day from ending
   await g(() => { const gm = window.__game; setInterval(() => { gm.vitals.food = gm.vitals.warm = 100; gm.combat.hp = 100; gm.env.min = Math.min(gm.env.min, 12 * 60); }, 200); });
-  // arrow kinds share the carry limit
   const cap = await g(() => {
     const inv = window.__game.state.inventory;
     const a = inv.add('arrow', 50);
     const b = inv.add('arrowhunt', 50);
     return { a, b, total: inv.count('arrow') + inv.count('arrowhunt') };
   });
-  ok('arrow kinds share one limit (30 with a quiver)', cap.total === 30, JSON.stringify(cap));
+  ok('round 17: each arrow kind has its own limit (basic quiver 25, hunting 5 loose)', cap.total === 30 && cap.b === 5, JSON.stringify(cap));
 
   // bow: draw strength and arrow kinds
   const bow = await g(async () => {
@@ -121,6 +120,7 @@ export default async function (page, out) {
       W.animals.slice().forEach((a) => W.remove(a));
       W.spawnT = 9999;
       W.frozen = true; // a still target
+      gm.aim['toggled'] = true; // round 17: aimed shot (hip fire with the bow scatters)
       gm.player.pos.set(0, 0, 20);
       gm.player.crouched = false;
       const a = W.spawn('deer', new V(0.6, 0, 13));
