@@ -258,7 +258,7 @@ export class Survival {
           ['Každou noc přijde mutant. První noc se ještě zalekne a uteče – pak se vrací, každou noc silnější. Když ho zabiješ i s potomstvem, další noc přijde nový, jiného plemene.', 'A mutant comes every night. The first night it gets scared and runs – then it returns, stronger every night. Kill it with its whole brood and the next night brings a new one of another breed.'],
           ['Šest králíků v králíkárně jsou tvoje životy. Mutant nejdřív prokouše plot, pak jde po králíkárně, kdykoli nejsi poblíž. Každý rozbitý box = jeden sežraný králík.', 'The six rabbits in the hutch are your lives. The mutant first gnaws through the fence, then goes for the hutch whenever you are not close. Every broken box = one rabbit eaten.'],
           ['Ve dne se připrav: nakrm a napoj králíky (bez krmiva 2 dny uhynou), zpevni plot tam, kde jsou stopy drápů, oprav králíkárnu (prkna, polínka a kladivo), lov, rybař, vař, vyráběj.', 'Get ready during the day: feed and water the rabbits (2 days without feed and they die), reinforce the fence where the claw marks are, fix the hutch (planks, firewood and the hammer), hunt, fish, cook, craft.'],
-          ['Hlad a zima tu zabíjejí. Munice je vzácná – občas ti něco nechá soused na zápraží. Ve 20:00 se setmí a začne noc. Vydrž do svítání.', 'Hunger and cold kill here. Ammunition is scarce – sometimes the neighbour leaves some on the doorstep. Night falls at 20:00. Hold out until dawn.'],
+          ['Hlad a zima tu zabíjejí. Munice je vzácná – občas ti něco nechá soused na zápraží. Až zapadne slunce, začne noc. Vydrž do svítání.', 'Hunger and cold kill here. Ammunition is scarce – sometimes the neighbour leaves some on the doorstep. Night falls when the sun goes down. Hold out until dawn.'],
         ] as const)
           h('li', '', L(cs, en), ul);
         h('h3', '', `🏆 ${L('Nejvíc přežitých nocí', 'Most nights survived')}`, el).style.cssText = 'margin:10px 0 2px;font-size:13px';
@@ -289,8 +289,8 @@ export class Survival {
         who: 'narrator',
         name: L('Příprava', 'Getting ready'),
         text: L(
-          `Zbraně leží po zahradě jako vždycky. Kód k trezoru s brokovnicí v ložnici je ${this.g.combat.safeCode} (najdeš ho i v úkolech). Granule a seno jsou ve stodole, voda u domu, kladivo na ponku v kůlně, prkna a šrot se válí po zahradě, polínka naštípeš u špalku. Ve 20:00 se setmí.`,
-          `Weapons lie around the garden as always. The code of the gun safe in the bedroom is ${this.g.combat.safeCode} (it is in your objectives too). Pellets and hay are in the barn, water by the house, the hammer on the shed workbench, planks and scrap lie around the garden, split firewood at the chopping block. Night falls at 20:00.`,
+          `Zbraně leží po zahradě jako vždycky. Kód k trezoru s brokovnicí v ložnici je ${this.g.combat.safeCode} (najdeš ho i v úkolech). Granule a seno jsou ve stodole, voda u domu, kladivo na ponku v kůlně, prkna a šrot se válí po zahradě, polínka naštípeš u špalku. Se západem slunce se setmí.`,
+          `Weapons lie around the garden as always. The code of the gun safe in the bedroom is ${this.g.combat.safeCode} (it is in your objectives too). Pellets and hay are in the barn, water by the house, the hammer on the shed workbench, planks and scrap lie around the garden, split firewood at the chopping block. Night falls at sunset.`,
         ),
       },
     ]);
@@ -662,11 +662,11 @@ export class Survival {
       const hr = g.env.hour;
       if (hr >= 18 && !this.warned.dusk) {
         this.warned.dusk = true;
-        events.emit('toast', { text: L('🌇 Je 18:00 – za dvě hodiny se setmí. Dokonči přípravy!', '🌇 It is 18:00 – night falls in two hours. Finish your preparations!'), kind: 'info' });
+        events.emit('toast', { text: L('🌇 Slunce se sklání k západu – brzy se setmí. Dokonči přípravy!', '🌇 The sun is getting low – night is coming soon. Finish your preparations!'), kind: 'info' });
       }
       if (hr >= 19.5 && !this.warned.late) {
         this.warned.late = true;
-        events.emit('toast', { text: L('🌒 Za půl hodiny je tma. Mutant se blíží…', '🌒 Dark in half an hour. The mutant is coming…'), kind: 'bad' });
+        events.emit('toast', { text: L('🌒 Stmívá se. Mutant se blíží…', '🌒 Dusk is falling. The mutant is coming…'), kind: 'bad' });
         g.sfx('mutant_growl', { volume: 0.4, pitch: 0.7 });
       }
       if (g.env.late && !g.dialog.open) void this.startNight();
@@ -984,7 +984,7 @@ export class Survival {
     if (!g.combat.safeOpen) list.push({ text: `${L('Trezor v ložnici – kód', 'Bedroom safe – code')} ${g.combat.safeCode}`, done: false });
     const mb = BREEDS[this.mutant.breed];
     list.push({ text: `${L('Noc', 'Night')} ${this.night}: ${breedName(mb).replace(/\s*\(.*\)\s*/, '')}${this.mutant.nights ? L(' (vrací se silnější)', ' (back, stronger)') : L(' (nový mutant)', ' (a new mutant)')}`, done: false });
-    return { title: `🌙 ${L('Přežití', 'Survival')} · ${L('den', 'day')} ${this.night}`, text: `🐇 ${rs.length}/${BOXES} · ${L('přežito nocí', 'nights')}: ${this.survived} · ${L('noc ve 20:00', 'night at 20:00')}`, list };
+    return { title: `🌙 ${L('Přežití', 'Survival')} · ${L('den', 'day')} ${this.night}`, text: `🐇 ${rs.length}/${BOXES} · ${L('přežito nocí', 'nights')}: ${this.survived} · ${L('noc po západu slunce', 'night at sunset')}`, list };
   }
 
   markers(): MapMarker[] {

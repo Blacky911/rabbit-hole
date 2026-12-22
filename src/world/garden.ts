@@ -183,6 +183,9 @@ export class Garden {
       let y = 0;
       if (out > 0) y = Math.min(out * 0.12, 6) * (0.6 + 0.4 * Math.sin(x * 0.11) * Math.cos(z * 0.09)) + (r() - 0.5) * 0.4;
       else y = (r() - 0.5) * 0.05;
+      // under the buildings the lawn dips a little, so no grass pokes through the floors (grid step 3 m)
+      for (const b of [LAYOUT.house, LAYOUT.shed, LAYOUT.barn, LAYOUT.greenhouse])
+        if (Math.abs(x - b.x) < b.w / 2 + 3.1 && Math.abs(z - b.z) < b.d / 2 + 3.1) y = Math.min(y, -0.04);
       pos.setY(i, y);
       const v = 0.85 + r() * 0.2;
       c.setHSL(0.27 + (r() - 0.5) * 0.03, 0.45, 0.36 * v);

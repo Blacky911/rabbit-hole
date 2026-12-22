@@ -18,7 +18,7 @@ export default async function (page, out) {
 
   // clock speed: 7 minutes for 14 hours
   const r = await g(async () => { const e = window.__game.env; e.w0 = e.w1 = 'sunny'; e.min = 360; const m0 = e.min; await new Promise((r) => setTimeout(r, 3000)); return e.min - m0; });
-  ok('clock runs (headless fps caps dt)', r > 2 && r < 7.5, r.toFixed(2));
+  ok('clock runs (headless fps caps dt; 14-min day)', r > 1 && r < 3.75, r.toFixed(2));
   // vitals
   const v0 = await g(async () => { const v = window.__game.vitals; v.food = 50; window.__game.env.w0 = window.__game.env.w1 = 'snow'; window.__game.env.min = 7 * 60; const w0 = v.warm; await new Promise((r) => setTimeout(r, 2500)); return { food: v.food, dw: v.warm - w0, feels: v.feels() }; });
   ok('hunger drops, cold in snow', v0.food < 50 && v0.dw < 0, JSON.stringify(v0));

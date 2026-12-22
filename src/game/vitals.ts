@@ -141,7 +141,8 @@ export class Vitals {
       // satiety
       const sprint = g.player.vel.length() > 5.5 ? 1.5 : 1;
       const cold = this.warm < 25 ? 1.3 : 1;
-      this.food = Math.max(0, this.food - dt * 0.185 * sprint * cold);
+      // the day lasts 14 min: about the same food per day as before (0.185 / s with a 7-min day)
+      this.food = Math.max(0, this.food - dt * 0.1 * sprint * cold);
       // warmth
       const f = this.feels();
       if (f >= 12) this.warm = Math.min(100, this.warm + (f - 8) * 0.15 * dt * (inside ? 2 : 1));

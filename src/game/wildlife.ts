@@ -31,13 +31,13 @@ interface KindDef {
 }
 
 const KINDS: Record<GameKind, KindDef> = {
-  hare: { cs: 'Zajíc', en: 'Hare', hp: 18, walk: 1.6, run: 8.5, flee: 9, r: 0.3, drops: { haremeat: 1, harefur: 1 }, cry: 'hare_squeal', weight: 35 },
-  fox: { cs: 'Liška', en: 'Fox', hp: 30, walk: 2.2, run: 7.5, flee: 10, r: 0.35, drops: { foxfur: 1 }, cry: 'fox_yelp', weight: 22 },
-  pheasant: { cs: 'Bažant', en: 'Pheasant', hp: 10, walk: 1.0, run: 9, flee: 7, r: 0.3, drops: { pheasantmeat: 1, feather: 3 }, cry: 'pheasant', weight: 28 },
-  deer: { cs: 'Srna', en: 'Roe deer', hp: 55, walk: 1.4, run: 9.5, flee: 15, r: 0.55, drops: { venison: 2, deerhide: 1 }, cry: 'deer_bark', weight: 15 },
+  hare: { cs: 'Zajíc', en: 'Hare', hp: 18, walk: 1.6, run: 8.5, flee: 9, r: 0.3, drops: { haremeat: 1, harefur: 1 }, cry: 'hare_squeal', weight: 40 },
+  fox: { cs: 'Liška', en: 'Fox', hp: 30, walk: 2.2, run: 7.5, flee: 10, r: 0.35, drops: { foxfur: 1 }, cry: 'fox_yelp', weight: 10 },
+  pheasant: { cs: 'Bažant', en: 'Pheasant', hp: 10, walk: 1.0, run: 9, flee: 7, r: 0.3, drops: { pheasantmeat: 1, feather: 3 }, cry: 'pheasant', weight: 32 },
+  deer: { cs: 'Srna', en: 'Roe deer', hp: 55, walk: 1.4, run: 9.5, flee: 15, r: 0.55, drops: { venison: 2, deerhide: 1 }, cry: 'deer_bark', weight: 18 },
 };
 
-const BLADES: WeaponId[] = ['knife', 'axe', 'shears', 'scythe'];
+export const BLADES: WeaponId[] = ['knife', 'axe', 'shears', 'scythe'];
 
 type State = 'enter' | 'wander' | 'idle' | 'prowl' | 'leave' | 'flee' | 'fly' | 'dead';
 
@@ -68,7 +68,12 @@ interface Animal {
   stuckT?: number;
   /** hit by a war arrow: half the loot */
   spoiled?: boolean;
+  /** arrows stuck in it (each one has a 50 % chance to be pulled out whole when it is processed) */
+  arrows?: string[];
 }
+
+/** lying on the side: height of the torso centre when standing, half its width (its height when lying) */
+const LIE: Record<GameKind, [number, number]> = { hare: [0.2, 0.15], fox: [0.34, 0.16], pheasant: [0.26, 0.12], deer: [0.78, 0.22] };
 
 /** how long an animal watches a crouched player before it bolts */
 const ALERT_T = 1.6;
@@ -280,6 +285,7 @@ export class Wildlife {
     if (a.state === 'dead') return;
     // barbed war arrows tear the pelt and the meat
     if (arrow === 'arrowwar') a.spoiled = true;
+    if (arrow) (a.arrows ??= []).push(arrow);
     // sneaking up crouched on an animal that has not bolted yet: a clean, double hit
     if (this.g.player.crouched && a.state !== 'flee' && a.state !== 'fly') {
       dmg *= 2;
@@ -373,6 +379,14 @@ export class Wildlife {
       g.gear.giveOrDrop(id, n);
       got.push(`${n}× ${t(ITEMS[id].name)}`);
     }
+    // arrows stuck in the kill: each comes out whole with a 50 % chance
+    const back = new Map<string, number>();
+    for (const ar of a.arrows ?? []) if (Math.random() < 0.5) back.set(ar, (back.get(ar) ?? 0) + 1);
+    for (const [ar, n] of back) {
+      g.gear.giveOrDrop(ar, n);
+      got.push(`${n}× ${t(ITEMS[ar].name)} ${L('(šíp zpět)', '(arrow recovered)')}`);
+    }
+    if ((a.arrows?.length ?? 0) > [...back.values()].reduce((x, y) => x + y, 0)) got.push(L('(některé šípy se zlomily)', '(some arrows broke)'));
     if (a.spoiled) got.push(L('(roztrhané útočným šípem – méně kořisti)', '(torn by a war arrow – less loot)'));
     if (!got.length) got.push(L('nic použitelného', 'nothing usable'));
     g.sfx('hit_cut');
@@ -404,7 +418,7 @@ export class Wildlife {
       this.spawnT -= dt;
       const living = this.animals.filter((a) => a.state !== 'dead').length;
       if (this.spawnT <= 0) {
-        this.spawnT = 45 + Math.random() * 40;
+        this.spawnT = 40 + Math.random() * 35;
         if (living < 2) this.spawn();
       }
     } else if (this.g.state.phase === 'boss') for (const a of [...this.animals]) if (a.state !== 'dead') this.remove(a);
@@ -558,8 +572,13 @@ export class Wildlife {
             a.item.z = a.pos.z;
           }
         }
-        a.body.rotation.z = Math.min(Math.PI / 2, a.t * 5) * (a.kind === 'deer' ? 1 : 1);
-        a.body.position.y = -Math.min(1, a.t * 5) * (a.kind === 'deer' ? 0.55 : a.kind === 'fox' ? 0.2 : 0.1);
+        {
+          // roll onto the side about the body's centre, so the torso ends up lying ON the ground (not in it)
+          const th = Math.min(Math.PI / 2, a.t * 5);
+          const [c, w] = LIE[a.kind];
+          a.body.rotation.z = th;
+          a.body.position.set(c * Math.sin(th), w * Math.sin(th), 0);
+        }
         break;
     }
     if (a.state !== 'dead') a.life -= dt;

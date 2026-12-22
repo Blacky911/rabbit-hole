@@ -8,7 +8,8 @@ export default async function (page, out) {
   }
   await g(() => {
     const gm = window.__game; const inv = gm.state.inventory;
-    inv.grow(12);
+    // real extra room (a grown inventory without gear would not survive the next gear change)
+    gm.gear.equip.back = 'framepack'; gm.gear.mods.back = ['bigpouch', 'bigpouch', null]; gm.gear.apply();
     for (const [id, n] of Object.entries({ plank: 3, pot: 1, gloves: 1, sack: 1, vest: 1, meat: 2, skin: 1, paw: 2, bones: 1, goulash: 1, bandage: 2, scrap: 3, cloth: 2, rope: 1, kale: 2, turbo: 1, ammo762: 30, tabletop: 1, tableleg: 2, luckypaw: 1, bag: 1 })) inv.add(id, n);
     console.log('inv', JSON.stringify(inv.slots.map((s) => s && s.id)));
     gm.hud.openWindow('inventory');
@@ -33,10 +34,11 @@ export default async function (page, out) {
   await dragTo(await center(`[data-inv="${await idxOf('plank')}"]`), await center(`[data-inv="${last}"]`));
   // drag meat outside the window -> dropped
   await dragTo(await center(`[data-inv="${await idxOf('meat')}"]`), [30, 700]);
-  // gamepad-style: select gloves (programmatic click = detail 0) then click hands slot
+  // gamepad-style: select gloves (programmatic click = detail 0) then the Equip button
   await g(() => { const i = window.__game.state.inventory.slots.findIndex((s) => s && s.id === 'gloves'); document.querySelector(`[data-inv="${i}"]`).click(); });
   await page.waitForTimeout(200);
-  await g(() => document.querySelector('[data-eq="hands"]').click());
+  // (v0.16: clicking a slot no longer equips – the Equip button does)
+  await g(() => [...document.querySelectorAll('.acts button')].find((b) => /Obléct|Equip/.test(b.textContent)).click());
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${out}/i2-after.png` });
   console.log(JSON.stringify(await g(() => { const gm = window.__game; return { equip: gm.gear.equip, plankAt: gm.state.inventory.slots.findIndex((s) => s && s.id === 'plank'), size: gm.state.inventory.size, meat: gm.state.inventory.count('meat'), armor: gm.combat.armor }; })));

@@ -1,4 +1,4 @@
-// Time of day (6:00 → 20:00 in 7 real minutes; afterwards it just stays dusky), the moving sun, daily weather
+// Time of day (6:00 → 20:00 in 14 real minutes, no clock on screen – only the sun shows the time; afterwards it just stays dusky), the moving sun, daily weather
 // (sunny, clear, partly cloudy, cloudy, overcast, rain, thunderstorm, snow) with rain/snow particles, lightning,
 // snow cover on the lawn and the outside temperature used by the warmth system.
 import * as THREE from 'three';
@@ -39,7 +39,7 @@ export const WEATHER: Record<Weather, WxDef> = {
 const DAY_START = 6 * 60;
 const DAY_END = 20 * 60;
 /** real seconds for 6:00 → 20:00 */
-const DAY_REAL = 7 * 60;
+const DAY_REAL = 14 * 60;
 const RATE = (DAY_END - DAY_START) / DAY_REAL;
 
 interface Key {
@@ -406,10 +406,8 @@ export class Environment {
 
   private lastHud = '';
   private hud(): void {
-    const late = this.late || !!this.override;
-    const hh = Math.floor(this.min / 60);
-    const mm = Math.floor(this.min % 60);
-    const clock = late ? '' : `🕘 ${hh}:${String(mm).padStart(2, '0')}`;
+    // no exact time on screen – the light and the sun tell the time of day
+    const clock = '';
     const w = WEATHER[this.weather];
     // after dark the clear-sky icons show the moon instead of the sun
     const dark = this.override === 'night' || (this.late && this.override !== 'dawn');
@@ -420,7 +418,7 @@ export class Environment {
     if (key === this.lastHud) return;
     this.lastHud = key;
     this.ui.clock.textContent = clock;
-    this.ui.clock.style.display = late ? 'none' : '';
+    this.ui.clock.style.display = 'none';
     this.ui.wx.textContent = wx;
     this.ui.temp.textContent = tmp;
   }

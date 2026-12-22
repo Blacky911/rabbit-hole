@@ -1,4 +1,4 @@
-# Handover – Rabbit Hole (stav k 22. 12. 2026, v0.15.0 – všechny herní režimy hotové + přikrčení, modulární výbava, natahování luku)
+# Handover – Rabbit Hole (stav k 22. 12. 2026, v0.16.0 – všechny režimy hotové; telefon s aplikacemi, ryby jako zvěř, rozebírání výbavy)
 
 Dárková webová hra pro studentku zootechniky (bakalářka o jatečné výtěžnosti králíků). Three.js + TypeScript + Vite,
 vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnice i gamepad (hraje se i na ASUS ROG Ally).
@@ -33,12 +33,20 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
 - Regresní sada: `full`, `full` s TESTER=1, `finalday`, `elders` (občas flaky – zopakovat; totéž `padtest` a `full` při souběhu více testů – pouštět testy po jednom), `inv`, `save`, `r6`, `r7`, `r8`, `r8fetch`,
   `r8scene`, `r9`, `r9reload`, `r10env`, `r10hunt`, `r10mutants`, `r10specials`, `brood` pro všech 9 plemen, `node tools/padtest.mjs <url> <out>`,
   `node tools/padarena.mjs <url> <out>` (aréna jen gamepadem), `MODE=survival survival` (Přežití: pravidla, krmení, opravy, 3 noci, útěk, zabití, reload, konec hry, smrt hladem), `node tools/padsurv.mjs <url> <out>` (Přežití gamepadem), `SIDE=<0-3> MODE=survival survdbg` (ladění cesty mutanta od plotu), `MODE=survival squash` (lopata), `MODE=survival crouch` (přikrčení, plachost zvěře, obcházení budov), `MODE=survival gear2` (moduly, váha, migrace, luk a šípy), `MODE=survival gearlook` (výbava na postavě), `FROM=x,z TO=x,z KIND=deer MODE=survival wilddbg` (trasa zvířete), `MODE=free farm` (farma: start, krmení, noci, vrh, křížení, odstav, prodej, rozbor, reload), `node tools/padfarm.mjs <url> <out>` (farma gamepadem), `MODE=arena arena` a `MODE=arena ARENA_ALL=1 arena` (aréna; `MODE=<režim>` v `shot.mjs` klikne na kartu režimu, `ARENA_ALL` zaškrtne testery).
+- `r16` (telefon, výběr plemene, inventář, úložiště, ryby, luk, zvěř – 30 kontrol OK/FAIL), `r16look` (podlaha domu, prut s navijákem).
+- Pozn.: `vite preview` na 4173 může držet jiné vlákno (zámek) – pak build servírovat `python3 -m http.server 4174` ve složce `dist`.
 - Ladicí přístup v prohlížeči: `window.__game` (instance `Game`).
 - Poslední plná regrese (v0.15.0, 24 scénářů) prošla. Známé flaky: `padtest` (občas neotevře mapu), `elders`, `gear2` při souběhu.
   Tipy z `gear2`: v dlouhých testech v Přežití držet jídlo/HP/hodiny přes `setInterval` (jinak postava vyhladoví nebo začne noc),
   zvěř zmrazit (`W.frozen`), před střelbou vyprázdnit šípy (sdílený limit), mířit přes override `gm.aimTarget` na střed zvířete.
 
 ## Architektura (src/)
+- Telefon (v0.16.0): `Hud.openPhone(app, temp?, closable)` = okno `phone` (na šířku, `.phone-win`), `hud.phoneApps: PhoneApp[]` (mapa je vestavěná,
+  `gear` přidá `cook`/`craft` = `renderRecipes(el, station, view=true)`, `farm` přidá `market`/`farmbook`), `phoneTemp` = jednorázová aplikace
+  (výběr plemene, `closable=false`). M = telefon s mapou, P = plocha. `hud.refresh()` překreslí aplikaci (drží scroll).
+- Ryby (v0.16.0): `FISH_PARTS` v `data/items.ts`, `gear.gutFish` (čepel z `wildlife.BLADES`), `gear.salvageOf/salvage` = rozebrání (½ receptu nahoru).
+  Úložiště: `place()` v `openStorage` (přesun/sloučení/prohození i napříč, limity munice), `storeMode` 'move' | 'arrange', `storeDrag`.
+- Luk: `combat.drawCancelled` (pravé tl. / Q / Space = povolit), `player.drawingBow` blokuje skok. Zvěř: `a.arrows` → 50 % šípů zpět, `LIE` = poloha mrtvoly.
 - `main.ts` – úvodní menu (`ui/menu.ts`, výběr režimu) → `new Game(el, ui, name, mode)`, `game.load()` při „Pokračovat“, `game.start()`.
 - `game/modes.ts` – `GameMode`, karty režimů (`ready` = hratelný), `saveKey(mode)` (příběh dál `rh.save.v1`, ostatní `rh.save.<mode>.v1`),
   `MODE_KEY` = naposledy zvolený režim. `Game.hasSave(mode)/clearSave(mode)`, `game.mode`, `game.toMainMenu()` (pauza → 🏠 Hlavní menu = reload).
@@ -134,6 +142,8 @@ výzkumné jsou vypnuté, když `research.raising` chybí) a jak udělat vlastn�
 Uživatel má pár drobných připomínek, které pošle později (zatím nezadané) – až přijdou, zpracovat jako běžný číslovaný seznam.
 
 ## Historie posledních verzí
+- v0.16.0 (22. 12.): 20 připomínek z Výzkumu – telefon (mapa, kuchařka, dílna, výběr plemene, trh/kniha na farmě), bez hodin, den 14 min,
+  ryby jako zvěř + rybí recepty, rozebírání výbavy, přeskládání úložišť, pevné okno inventáře, povolení tětivy, šípy zpět, oprava mrtvol a podlahy.
 - v0.14.0 Přežití · v0.14.1 lopata zmrazí mutanta, přikrčení, obcházení budov zvěří · v0.15.0 modulární batohy/opasky/moduly, stehenní brašna,
   váha zpomaluje, dýmák a prut jako předměty, toulec jako modul, natahování luku + 3 druhy šípů. `zadani.txt` odstraněn z repa (v `.gitignore`, zůstává lokálně;
   ve starší historii gitu je – přepis historie uživatel nechtěl).

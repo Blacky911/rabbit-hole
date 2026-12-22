@@ -461,10 +461,39 @@ export function itemModel(id: string): THREE.Object3D {
         box(0.12, 0.2, 0.06, '#8a5a35', { x: -0.13, y: 0.12 }),
         ball(0.05, '#d9d9d9', 0, { y: 0.42, z: 0.05 }),
       );
+    // ---- fish parts and what is made of them
+    case 'fillet':
+      return group(box(0.3, 0.04, 0.14, '#f0b8a0', { y: 0.02 }), box(0.26, 0.012, 0.1, '#f7d2c0', { y: 0.045 }), ...[-0.08, 0, 0.08].map((x) => box(0.008, 0.013, 0.1, '#e8a088', { x, y: 0.046, ry: 0.4 })));
+    case 'fishscale':
+      return group(...Array.from({ length: 9 }, (_, k) => cyl(0.045, 0.045, 0.008, k % 2 ? '#c8d8d0' : '#a8b8b0', 8, { x: ((k % 3) - 1) * 0.07, y: 0.006 + (k % 2) * 0.004, z: (Math.floor(k / 3) - 1) * 0.07 })));
+    case 'fishskin':
+      return group(box(0.42, 0.02, 0.12, '#4a4f3a', { y: 0.01 }), box(0.4, 0.022, 0.05, '#c9c4a0', { y: 0.011, z: 0.04 }), cone(0.06, 0.1, '#4a4f3a', 4, { x: -0.25, y: 0.01, rz: -Math.PI / 2 }));
+    case 'fishbone':
+      return group(
+        box(0.36, 0.015, 0.015, '#e8e4d8', { y: 0.01 }),
+        ...Array.from({ length: 7 }, (_, k) => box(0.01, 0.012, 0.12, '#e8e4d8', { x: -0.14 + k * 0.045, y: 0.01, ry: 0.35 })),
+        ball(0.04, '#e8e4d8', 0, { x: 0.2, y: 0.03 }),
+      );
+    case 'scalevest':
+      return group(
+        box(0.18, 0.5, 0.08, '#6f7d74', { x: -0.13, y: 0.25 }),
+        box(0.18, 0.5, 0.08, '#6f7d74', { x: 0.13, y: 0.25 }),
+        box(0.08, 0.14, 0.08, '#6f7d74', { x: -0.17, y: 0.56 }),
+        box(0.08, 0.14, 0.08, '#6f7d74', { x: 0.17, y: 0.56 }),
+        ...Array.from({ length: 12 }, (_, k) => cyl(0.035, 0.035, 0.01, '#b8c8c0', 6, { x: (k % 2 ? 0.13 : -0.13) + ((k >> 1) % 2 ? 0.04 : -0.04), y: 0.08 + Math.floor(k / 4) * 0.14, z: 0.045, rx: Math.PI / 2 })),
+      );
+    case 'eelbelt':
+      return group(torus(0.2, 0.016, '#3f4a2e', { y: 0.02, rx: Math.PI / 2 }), box(0.05, 0.035, 0.02, '#9aa3a9', { z: 0.2, y: 0.02 }));
+    case 'fishpocket':
+      return group(box(0.16, 0.14, 0.06, '#4a4f3a', { y: 0.07 }), box(0.165, 0.05, 0.065, '#c9c4a0', { y: 0.13 }), box(0.025, 0.025, 0.01, '#9aa3a9', { y: 0.1, z: 0.035 }));
+    case 'fishcakes':
+      return dish(group(...[[-0.07, -0.04], [0.07, -0.03], [0, 0.07]].map(([x, z]) => cyl(0.06, 0.065, 0.035, '#b8803a', 8, { x, y: 0.02, z }))));
     case 'rod':
       return group(
         cyl(0.012, 0.02, 1.1, '#6e4b2c', 5, { y: 0.03, rz: Math.PI / 2 }),
-        cyl(0.04, 0.04, 0.035, '#2e3236', 10, { x: -0.38, y: 0.06, rx: Math.PI / 2 }),
+        // reel on the side of the rod, not on top
+        cyl(0.04, 0.04, 0.035, '#2e3236', 10, { x: -0.38, y: 0.04, z: 0.05, rx: Math.PI / 2 }),
+        box(0.012, 0.012, 0.05, '#9aa3a9', { x: -0.38, y: 0.04, z: 0.085 }),
         ball(0.03, '#e0302a', 0, { x: 0.58, y: 0.0 }),
         cyl(0.002, 0.002, 0.3, '#e8e0cf', 3, { x: 0.56, y: 0.15 }),
       );

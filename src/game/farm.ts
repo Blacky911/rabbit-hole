@@ -213,6 +213,12 @@ export class Farm {
     for (let i = 0; i < BOXES; i++) this.vis.push({ key: '', list: [] });
     const I = (it: Parameters<Game['interactables']['push']>[0]) => g.interactables.push(it);
     const on = () => this.started && g.state.phase === 'raise' && !this.busy;
+    // phone apps: the online market (buy breeding rabbits, sell products, ammo) and the farm book
+    const money = (el: HTMLDivElement) => (h('div', 'money', `💰 ${czk(this.money)} · ${L('den', 'day')} ${this.day}`, el).style.marginBottom = '6px');
+    g.hud.phoneApps.push(
+      { id: 'market', icon: '🛒', cls: 'farm', name: () => L('Trh', 'Market'), visible: () => this.started, render: (el) => (money(el), this.renderShop(el)) },
+      { id: 'farmbook', icon: '📖', cls: 'farm', name: () => L('Kniha chovu', 'Farm book'), visible: () => this.started, render: (el) => (money(el), this.renderBook(el)) },
+    );
     // one spot per column of boxes (lower + upper)
     for (let c = 0; c < 3; c++) {
       const bp = hutchPoint((c - 1) * HUTCH.boxW, HUTCH.depth / 2 + 0.6);

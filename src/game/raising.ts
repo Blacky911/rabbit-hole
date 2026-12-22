@@ -52,6 +52,8 @@ export interface RabbitSim {
   mutagen: number;
   watered: boolean;
   dirty: number; // cycles since last cleaning
+  /** bedding already changed this period (a clean box can be mucked out once per period, even on day one) */
+  cleanedNow?: boolean;
   weighedThisSession: boolean;
   rows: LogRow[];
   notes: string[];
@@ -201,6 +203,7 @@ export class Raising {
       r.fed = emptyFed();
       r.watered = false;
       r.dirty += 1;
+      r.cleanedNow = false;
       r.weighedThisSession = false;
       reports.push({ rabbit: r.name, gain, ratio, reasons });
     }

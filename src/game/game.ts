@@ -543,7 +543,7 @@ export class Game {
     const inp = this.input;
     if (this.dialog.open) return;
     if (inp.wasPressed('Escape', true)) {
-      if (this.hud.window === 'custom' && !this.hud.customClosable) {
+      if ((this.hud.window === 'custom' || this.hud.window === 'phone') && !this.hud.customClosable) {
         // modal that must be completed
       } else if (this.hud.window !== 'none') {
         this.hud.closeWindow();
@@ -554,7 +554,7 @@ export class Game {
       }
     }
     if (this.paused) return;
-    if (inp.wasPressed('KeyI', true) || inp.wasPressed('Tab', true)) {
+    if ((inp.wasPressed('KeyI', true) || inp.wasPressed('Tab', true)) && !((this.hud.window === 'custom' || this.hud.window === 'phone') && !this.hud.customClosable)) {
       this.hud.toggleWindow('inventory');
       if (this.hud.window === 'inventory') this.stats.invOpened = true;
     }
@@ -567,9 +567,15 @@ export class Game {
       }
       else this.research.openLogbook();
     }
-    if (inp.wasPressed('KeyM', true)) {
+    const modal = (this.hud.window === 'custom' || this.hud.window === 'phone') && !this.hud.customClosable;
+    if (inp.wasPressed('KeyM', true) && !modal) {
       this.hud.toggleWindow('map');
-      if (this.hud.window === 'map') this.stats.mapOpened = true;
+      if (this.hud.window === 'phone') this.stats.mapOpened = true;
+    }
+    // P = the phone's home screen (apps: map, cookbook, workshop manual…)
+    if (inp.wasPressed('KeyP', true) && !modal && (this.hud.window === 'none' || this.hud.window === 'phone')) {
+      if (this.hud.window === 'phone') this.hud.closeWindow();
+      else this.hud.openPhone('home');
     }
   }
 

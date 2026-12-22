@@ -489,6 +489,8 @@ export class Combat {
   nocked = 'arrow';
   /** seconds the bow has been drawn (0 = not drawing) */
   private drawT = 0;
+  /** the draw was eased off: wait until the attack button is released */
+  private drawCancelled = false;
   private bowPower = 1;
   private drawBar!: HTMLDivElement;
   private drawFill!: HTMLDivElement;
@@ -1020,7 +1022,18 @@ export class Combat {
       // attack
       const id = this.current;
       const auto = id === 'pistol' || id === 'vz58';
-      if (id === 'bow' && this.mag.bow > 0) {
+      // ease off the drawn bow without shooting (the prey ran out of range): right click, Q, Space / pad B
+      if (id === 'bow' && this.drawT > 0 && (inp.rightClicked || inp.wasPressed('KeyQ') || inp.wasPressed('Space'))) {
+        this.drawT = 0;
+        this.drawCancelled = true;
+        p.recoil = 0;
+        this.g.sfx('ui_close', { volume: 0.5 });
+        events.emit('toast', { text: L('Tětiva povolena – šíp zůstává nasazený.', 'Bow eased off – the arrow stays nocked.'), kind: 'info' });
+      }
+      if (this.drawCancelled && !inp.mouseDown) this.drawCancelled = false;
+      if (id === 'bow' && this.mag.bow > 0 && this.drawCancelled) {
+        // keep the button released before a new draw
+      } else if (id === 'bow' && this.mag.bow > 0) {
         // hold to draw the bow, release to shoot: the longer the draw, the harder the hit
         if (inp.mouseDown && this.cd <= 0 && this.reloadT <= 0) {
           if (this.drawT === 0) this.g.sfx('bow_draw', { volume: 0.7 });
@@ -1038,6 +1051,7 @@ export class Combat {
     } else this.drawT = 0;
     // draw meter + the arm pulled back a bit
     const drawing = this.drawT > 0 && this.current === 'bow';
+    p.drawingBow = drawing;
     this.drawBar.style.display = drawing ? 'block' : 'none';
     if (drawing) {
       const k = this.drawT / DRAW_FULL;

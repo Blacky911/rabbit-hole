@@ -10,7 +10,19 @@ import { h } from './dom';
 import { audio } from '../core/audio';
 import { drawMap, MARKER_KINDS, type MapMarker } from './map';
 
-export type WindowKind = 'none' | 'inventory' | 'map' | 'pause' | 'custom';
+export type WindowKind = 'none' | 'inventory' | 'map' | 'pause' | 'custom' | 'phone';
+
+/** An app on the in-game smartphone (map, cookbook, workshop manual, farm market…). */
+export interface PhoneApp {
+  id: string;
+  icon: string;
+  name: () => string;
+  /** extra class for the app's content area (reuse of a window's CSS, e.g. 'farm') */
+  cls?: string;
+  /** hidden on the home screen when false */
+  visible?: () => boolean;
+  render: (el: HTMLDivElement) => void;
+}
 
 export class Hud {
   readonly root: HTMLElement;
@@ -56,7 +68,7 @@ export class Hud {
     this.windowWrap = h('div', 'window-wrap', undefined, this.root);
     this.windowWrap.style.display = 'none';
     this.windowWrap.addEventListener('mousedown', (e) => {
-      if (e.target === this.windowWrap && this.window !== 'pause' && (this.window !== 'custom' || this.customClosable)) this.closeWindow();
+      if (e.target === this.windowWrap && this.window !== 'pause' && ((this.window !== 'custom' && this.window !== 'phone') || this.customClosable)) this.closeWindow();
     });
 
     events.on('toast', (p) => this.toast(p.text, p.kind));
@@ -125,7 +137,7 @@ export class Hud {
     const ctx = this.mini.getContext('2d')!;
     drawMap(ctx, this.mini.width, { cx: player.x, cz: player.z, radius: 28, labels: false, markerScale: 1 }, this.features, markers, player, this.time);
     this.miniHint.textContent = `[M] ${t('hud.map')}`;
-    if (this.window === 'map' && this.bigMap) {
+    if (this.window === 'phone' && this.phoneApp === 'map' && this.bigMap) {
       drawMap(this.bigMap.getContext('2d')!, this.bigMap.width, { cx: 0, cz: 0, radius: 50, labels: true, markerScale: 1.5 }, this.features, markers, player, this.time);
       this.updateLegend(markers);
     }
@@ -133,17 +145,25 @@ export class Hud {
 
   // ----------------------------------------------------------- windows
   toggleWindow(kind: WindowKind): void {
+    if (kind === 'map') {
+      if (this.window === 'phone' && this.phoneApp === 'map') this.closeWindow();
+      else this.openPhone('map');
+      return;
+    }
     if (this.window === kind) this.closeWindow();
     else this.openWindow(kind);
   }
 
   openWindow(kind: WindowKind): void {
+    if (kind === 'map' || kind === 'phone') {
+      this.openPhone(kind === 'map' ? 'map' : 'home');
+      return;
+    }
     this.closeWindow();
     this.window = kind;
     this.windowWrap.style.display = 'flex';
-    this.winEl = h('div', `panel window ${kind === 'map' ? 'bigmap' : ''} ${kind === 'pause' ? 'pause' : ''}`, undefined, this.windowWrap);
+    this.winEl = h('div', `panel window ${kind === 'pause' ? 'pause' : ''}`, undefined, this.windowWrap);
     if (kind === 'inventory') this.renderInventory();
-    else if (kind === 'map') this.renderMap();
     else if (kind === 'pause') this.renderPause();
   }
 
@@ -175,6 +195,7 @@ export class Hud {
       const after = scrolled(this.winEl);
       for (const [i, top, cls] of before) if (after[i] && after[i].className === cls) after[i].scrollTop = top;
     } else if (this.window === 'inventory') this.renderInventory();
+    else if (this.window === 'phone') this.renderPhoneApp(true);
   }
 
   closeWindow(): void {
@@ -185,6 +206,102 @@ export class Hud {
     this.winEl?.remove();
     this.winEl = null;
     this.bigMap = null;
+    this.phoneTemp = null;
+    this.phoneBody = null;
+  }
+
+  // ----------------------------------------------------------- the smartphone
+  /** apps on the phone (the map is built in; modules add the cookbook, workshop manual, market…) */
+  phoneApps: PhoneApp[] = [];
+  phoneApp = 'home';
+  /** a one-off app shown on the phone (breed choice); `closable` false = must be finished */
+  private phoneTemp: PhoneApp | null = null;
+  private phoneBody: HTMLDivElement | null = null;
+  private phoneTitle: HTMLSpanElement | null = null;
+  private phoneDock: HTMLDivElement | null = null;
+
+  private mapApp: PhoneApp = { id: 'map', icon: '🗺️', name: () => L('Mapa', 'Map'), render: (el) => this.renderMap(el) };
+
+  private allApps(): PhoneApp[] {
+    return [this.mapApp, ...this.phoneApps];
+  }
+
+  /** Open the phone on an app ('home' = the app grid). `temp` = a one-off app (e.g. the breed choice). */
+  openPhone(app = 'home', temp?: PhoneApp, closable = true): void {
+    this.closeWindow();
+    this.window = 'phone';
+    this.customClosable = closable;
+    this.phoneTemp = temp ?? null;
+    this.phoneApp = temp ? temp.id : app;
+    this.windowWrap.style.display = 'flex';
+    const w = h('div', 'panel window phone-win', undefined, this.windowWrap);
+    this.winEl = w;
+    h('div', 'ph-cam', undefined, w);
+    const screen = h('div', 'ph-screen', undefined, w);
+    const bar = h('div', 'ph-status', undefined, screen);
+    this.phoneTitle = h('span', 'ph-title', '', bar);
+    h('span', 'ph-icons', `▂▄▆█  📶  🔋 ${closable ? `· [Esc] ${L('zavřít', 'close')}` : ''}`, bar);
+    const body = h('div', 'ph-main', undefined, screen);
+    this.phoneDock = h('div', 'ph-dock', undefined, body);
+    this.phoneBody = h('div', 'ph-app', undefined, body);
+    this.renderPhoneApp(false);
+    audio.play('ui_open');
+  }
+
+  /** switch the open phone to another app */
+  phoneGo(app: string): void {
+    if (this.window !== 'phone' || this.phoneTemp) return;
+    this.phoneApp = app;
+    this.renderPhoneApp(false);
+    audio.play('ui_click');
+  }
+
+  private renderPhoneApp(keepScroll: boolean): void {
+    const body = this.phoneBody;
+    if (!body || !this.phoneDock || !this.phoneTitle) return;
+    const apps = this.allApps().filter((a) => !a.visible || a.visible());
+    // dock: home + every app (hidden while a one-off app must be finished)
+    const dock = this.phoneDock;
+    dock.innerHTML = '';
+    dock.style.display = this.phoneTemp ? 'none' : '';
+    if (!this.phoneTemp) {
+      const hb = h('button', `ph-dapp ${this.phoneApp === 'home' ? 'on' : ''}`, undefined, dock);
+      h('span', 'i', '⌂', hb);
+      h('span', 'l', L('Plocha', 'Home'), hb);
+      hb.onclick = () => this.phoneGo('home');
+      for (const a of apps) {
+        const b = h('button', `ph-dapp ${this.phoneApp === a.id ? 'on' : ''}`, undefined, dock);
+        h('span', 'i', a.icon, b);
+        h('span', 'l', a.name(), b);
+        b.onclick = () => this.phoneGo(a.id);
+      }
+    }
+    const top = keepScroll ? [body, ...body.querySelectorAll<HTMLElement>('*')].map((e) => e.scrollTop) : [];
+    body.innerHTML = '';
+    body.className = 'ph-app';
+    this.bigMap = null;
+    const app = this.phoneTemp ?? apps.find((a) => a.id === this.phoneApp);
+    if (!app) {
+      this.phoneApp = 'home';
+      this.phoneTitle.textContent = L('Telefon', 'Phone');
+      const grid = h('div', 'ph-home', undefined, body);
+      for (const a of apps) {
+        const b = h('button', 'ph-hicon', undefined, grid);
+        h('span', 'i', a.icon, b);
+        h('span', 'l', a.name(), b);
+        b.onclick = () => this.phoneGo(a.id);
+      }
+      return;
+    }
+    this.phoneTitle.textContent = `${app.icon} ${app.name()}`;
+    if (app.cls) body.classList.add(...app.cls.split(' '));
+    app.render(body);
+    if (keepScroll) {
+      const after = [body, ...body.querySelectorAll<HTMLElement>('*')];
+      top.forEach((t, i) => {
+        if (t > 0 && after[i]) after[i].scrollTop = t;
+      });
+    }
   }
 
   private header(title: string, keyHint: string): void {
@@ -223,13 +340,21 @@ export class Hud {
     });
   }
 
-  private renderMap(): void {
-    this.header(t('hud.map'), `[M] ${t('hud.close')}`);
-    const size = Math.min(640, window.innerHeight - 170, window.innerWidth - 80);
-    this.bigMap = h('canvas', '', undefined, this.winEl!);
-    this.bigMap.width = this.bigMap.height = size;
-    this.legendEl = h('div', 'legend', undefined, this.winEl!);
+  private renderMap(el: HTMLDivElement): void {
+    el.classList.add('ph-map');
+    const cv = h('canvas', '', undefined, el);
+    this.bigMap = cv;
+    const side = h('div', 'ph-mapside', undefined, el);
+    h('div', 'ph-maptip', L('[M] mapa · Esc zavřít', '[M] map · Esc close'), side);
+    this.legendEl = h('div', 'legend', undefined, side);
     this.legendKey = '';
+    // square canvas as tall as the screen allows (measured after layout)
+    const fit = () => {
+      const size = Math.max(200, Math.floor(Math.min(el.clientHeight - 24, el.clientWidth - 230)));
+      cv.width = cv.height = size;
+    };
+    cv.width = cv.height = 420;
+    requestAnimationFrame(fit);
   }
 
   private legendEl: HTMLDivElement | null = null;

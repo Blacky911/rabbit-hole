@@ -353,6 +353,8 @@ export class Player {
   dead = false;
   /** jumping allowed right now (set by the game every frame) */
   canJump = false;
+  /** Space / B eases off the drawn bow instead of jumping */
+  drawingBow = false;
   /** crouching (Ctrl / C / right stick click toggles it): slow and quiet, game animals notice her late */
   crouched = false;
   private crouchBlend = 0;
@@ -816,6 +818,7 @@ export class Player {
     }
     const size: Record<string, [number, number, number, string]> = {
       clothpocket: [0.05, 0.055, 0.03, '#b9a27a'],
+      fishpocket: [0.06, 0.065, 0.04, '#4a4f3a'],
       pocket: [0.06, 0.065, 0.04, '#a08a6a'],
       bigpouch: [0.085, 0.085, 0.05, '#8a6a46'],
       pouch: [0.06, 0.07, 0.05, '#7a5a3a'],
@@ -917,7 +920,7 @@ export class Player {
       for (const y of [-0.08, 0.02, 0.12, 0.22]) g.add(mesh(new THREE.BoxGeometry(0.03, 0.012, 0.012), mat('#e8dcc0'), 0, y, 0.1 + (y > 0.2 ? 0.004 : 0)));
       put('body', this.torso, g);
     }
-    if (eq.body === 'vest') {
+    if (eq.body === 'vest' || eq.body === 'scalevest') {
       // a leather shell slightly larger than the torso, open at the neck
       const vest = new Shell(
         [
@@ -932,8 +935,17 @@ export class Player {
         4,
       );
       const g = new THREE.Group();
-      g.add(mesh(vest.geometry(30), new THREE.MeshStandardMaterial({ color: '#7a4a2a', roughness: 0.75, side: THREE.DoubleSide })));
-      for (const y of [0.08, 0.16, 0.24]) g.add(mesh(new THREE.SphereGeometry(0.008, 6, 4), mat('#d9cfc0'), 0, y, 0.09 + (y > 0.2 ? 0.006 : 0)));
+      const scales = eq.body === 'scalevest';
+      g.add(mesh(vest.geometry(30), new THREE.MeshStandardMaterial({ color: scales ? '#6f7d74' : '#7a4a2a', roughness: scales ? 0.4 : 0.75, metalness: scales ? 0.3 : 0, side: THREE.DoubleSide })));
+      if (scales)
+        for (let k = 0; k < 18; k++) {
+          // rows of shiny scales on the front
+          const row = Math.floor(k / 6);
+          const sc = mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.004, 6), mat(k % 2 ? '#c8d8d0' : '#a8b8b0', 0.3), ((k % 6) - 2.5) * 0.034, 0.06 + row * 0.08, 0.09 + row * 0.004);
+          sc.rotation.x = Math.PI / 2;
+          g.add(sc);
+        }
+      else for (const y of [0.08, 0.16, 0.24]) g.add(mesh(new THREE.SphereGeometry(0.008, 6, 4), mat('#d9cfc0'), 0, y, 0.09 + (y > 0.2 ? 0.006 : 0)));
       put('body', this.torso, g);
     }
     if (eq.hands === 'furgloves')
@@ -993,7 +1005,7 @@ export class Player {
     if (eq.belt) {
       // the belt round the waist
       const g = new THREE.Group();
-      const ring = mesh(new THREE.TorusGeometry(0.122, eq.belt === 'ropebelt' ? 0.009 : 0.012, 5, 28), mat(eq.belt === 'ropebelt' ? '#c9a46b' : eq.belt === 'bandolier' ? '#5a3d27' : '#6e4628'), 0, -0.012, 0);
+      const ring = mesh(new THREE.TorusGeometry(0.122, eq.belt === 'ropebelt' ? 0.009 : 0.012, 5, 28), mat(eq.belt === 'ropebelt' ? '#c9a46b' : eq.belt === 'eelbelt' ? '#3f4a2e' : eq.belt === 'bandolier' ? '#5a3d27' : '#6e4628'), 0, -0.012, 0);
       ring.rotation.x = Math.PI / 2;
       ring.scale.set(1, 0.66, 1);
       g.add(ring);
@@ -1136,7 +1148,7 @@ export class Player {
       }
       // Space while crouched = stand up (no jump)
       if (this.crouched && input.wasPressed('Space')) this.crouched = false;
-      else if (grounded && this.canJump && !this.frozen && !this.dead && input.wasPressed('Space')) this.vy = 4.3;
+      else if (grounded && this.canJump && !this.drawingBow && !this.frozen && !this.dead && input.wasPressed('Space')) this.vy = 4.3;
       if (this.vy !== 0 || this.pos.y > floor) {
         this.vy -= 12.5 * dt;
         this.pos.y = Math.max(floor, this.pos.y + this.vy * dt);

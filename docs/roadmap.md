@@ -110,3 +110,25 @@ Zkouškové zrušeno (21. 12.).
 
 ## Fáze 5 – rezerva (22.–23. 12.)
 - [ ] Opravy z dalšího hraní, balanc, kontrola ovladače.
+
+### v0.16.0 – připomínky z Výzkumu (22. 12.)
+- [x] 1 Tutoriál: „růžové kosočtverce ukazují materiál“ (barva a tvar = mapa i legenda).
+- [x] 2 Velká mapa je aplikace v telefonu (na šířku, legenda vedle mapy); M = telefon s mapou (i v tutoriálu), View na ovladači.
+- [x] 3 Telefon s aplikacemi (P = plocha): Mapa, Kuchařka (recepty ze sporáku), Dílna (návody z ponku) – jen pro čtení, se zvýrazněním „mám materiál“ a filtrem „Můžu vyrobit teď“; na farmě navíc Trh (nákup/prodej) a Kniha chovu.
+- [x] 4 Hodiny se nezobrazují (čas plyne dál, ukazuje ho jen slunce a světlo); v Přežití texty bez „20:00“.
+- [x] 5 Výběr plemene v telefonu: 9 dlaždic 3×3 bez rolování + detail vybraného plemene vpravo (data ze studií, jména, potvrzení).
+- [x] 6 Zastřelená zvěř leží na boku NA zemi (dřív torzo pod terénem – hlavně liška).
+- [x] 7 Den 6–20 h trvá 14 minut (sytost klesá poloviční rychlostí → za den stejně jídla jako dřív).
+- [x] 8 Tráva už nekouká z podlahy domu (terén pod budovami je o 4 cm níž).
+- [x] 9 Při zpracování úlovku se každý šíp v něm s pravděpodobností 50 % vrátí (jinak „některé šípy se zlomily“).
+- [x] 10 Povolit tětivu bez výstřelu: pravé tlačítko / Q / mezerník (ovladač B) – šíp zůstane nasazený.
+- [x] 11 Ryby se zpracovávají jako zvěř (v inventáři „🔪 Vykuchat“ s čepelí): filé + rybí šupiny / kůže / kosti. Nové: šupinová vesta, úhoří opasek, sumčí kapsa, stehenní brašna z rybí kůže, šípy s kostěnými hroty; v kuchyni smažené filé a rybí karbanátky.
+- [x] 12 Úložiště (komoda, regál, lednice): přetahování myší na libovolné políčko (i v rámci batohu / úložiště) + režim „vybrat a položit“ (i pro ovladač).
+- [x] 13 Oblékání jen tlačítkem nebo přetažením (klik na věc → klik na slot zrušen).
+- [x] 14 Okno inventáře má pevnou velikost (880 × 660), dlouhé části se posouvají.
+- [x] 15 Krmení bez tlačítka ×5.
+- [x] 16 Vykydat jde i první den (jednou za období).
+- [x] 17 Naviják je na boku prutu (v ruce i jako předmět).
+- [x] 18 Liška chodí méně často (10 % místo 22 %), ostatní zvěř o trochu častěji (spawn 40–75 s místo 45–85 s).
+- [x] 19 Starší králíci mají při každé hře náhodná jména (ze zásobníku jmen, jiná než pokusní).
+- [x] 20 Vybavení a nástroje jdou v inventáři rozebrat („🔧 Rozebrat“) na polovinu materiálu z receptu (zaokrouhleno nahoru); jednorázový recept jde pak vyrobit znovu.

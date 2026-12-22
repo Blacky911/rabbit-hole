@@ -13,6 +13,7 @@ import {
   feedName,
   renderBoxPanel,
   renderBreedSelect,
+  randomNames,
   renderLogbook,
   renderScale,
   renderSleep,
@@ -448,7 +449,7 @@ export class Research {
     this.breedState.names = getLang() === 'en' ? ['Bobby', 'Fluffy', 'Hoppy'] : ['Bobek', 'Chlupáč', 'Hopsalka'];
     const render = (el: HTMLDivElement) =>
       renderBreedSelect(el, this.breedState, SWATCH, () => this.chooseBreed(), () => this.g.hud.refresh());
-    this.g.hud.openCustom('', render, false);
+    this.g.hud.openPhone('breeds', { id: 'breeds', icon: '🐇', name: () => L('Výběr plemene pro výzkum · hodnoty z odborných studií', 'Choose a breed · values from scientific studies'), render }, false);
   }
 
   private async chooseBreed(): Promise<void> {
@@ -457,7 +458,8 @@ export class Research {
     this.raising = new Raising(id, this.breedState.names);
     this.raising.openFirstFeedRow();
     const eb: BreedId = id === 'nzw' ? 'cal' : 'nzw';
-    const en = getLang() === 'en' ? ['Brownie', 'Floppy', 'Granny'] : ['Hnědka', 'Ušatec', 'Babča'];
+    // last year's rabbits: random names every game (not the same three each test run)
+    const en = randomNames(3, this.breedState.names);
     this.elders = en.map((name) => ({ name, breed: eb, weight: Math.round(3600 + this.rand() * 700), alive: true }));
     this.busy = true;
     await this.g.fade(() => {
@@ -672,6 +674,7 @@ export class Research {
             return;
           }
           r.dirty = 0;
+          r.cleanedNow = true;
           // the old bedding goes on the compost
           this.g.gear.giveOrDrop('muck', 1);
           events.emit('toast', { text: L('+1× hnůj s podestýlkou – vysyp ho na kompost', '+1× dirty bedding – dump it on the compost'), kind: 'info' });

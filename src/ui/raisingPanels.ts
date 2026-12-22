@@ -58,7 +58,30 @@ export function breedName(b: BreedData): string {
   return getLang() === 'en' ? b.nameEn : b.nameCs;
 }
 
-// ------------------------------------------------------------------ breed selection
+// ------------------------------------------------------------------ breed selection (on the phone)
+const breedCss = `
+.bsel { display:flex; gap:14px; height:100%; min-height:0; }
+.bsel .breeds { flex:1 1 56%; display:grid; grid-template-columns:repeat(3, 1fr); grid-auto-rows:1fr; gap:8px; min-width:0; }
+.bsel .bcard { padding:8px 10px; display:flex; flex-direction:column; justify-content:center; gap:2px; min-height:0; }
+.bsel .bcard h3 { font-size:14px; margin:0; padding-right:30px; line-height:1.15; }
+.bsel .bcard .sw { width:26px; height:26px; position:absolute; right:8px; top:8px; float:none; }
+.bsel .bcard .kv { font-size:11.5px; color:var(--ink-dim); line-height:1.35; }
+.bsel .bcard .kv b { color:var(--ink); }
+.bsel .bdet { flex:1 1 44%; min-width:0; display:flex; flex-direction:column; gap:6px; overflow-y:auto; padding-right:4px; }
+.bsel .bdet h3 { margin:0; font-size:17px; }
+.bsel .bdet p { margin:0; font-size:12.5px; color:var(--ink-dim); line-height:1.4; }
+.bsel .bdet table { width:100%; font-size:12.5px; border-collapse:collapse; }
+.bsel .bdet td { padding:1px 0; } .bsel .bdet td:last-child { text-align:right; font-weight:700; }
+.bsel .bdet .est { color:#ffb86b; font-weight:700; }
+.bsel .bdet .src { font-size:10.5px; color:var(--ink-dim); line-height:1.3; }
+.bsel .names { margin-top:2px; gap:6px; }
+.bsel .names input { width:104px; font-size:13px; padding:5px 7px; }
+.bsel .names button { padding:5px 9px; font-size:12px; }
+.bsel .foot { margin-top:auto; padding-top:4px; }
+.bsel .foot .small { font-size:11px; }
+`;
+let breedCssDone = false;
+
 export function renderBreedSelect(
   el: HTMLDivElement,
   st: { sel: BreedId | null; names: string[] },
@@ -67,10 +90,13 @@ export function renderBreedSelect(
   rerender: () => void,
 ): void {
   ensureCss();
-  const h2 = h('h2', '', undefined, el);
-  h('span', '', L('Výběr plemene pro výzkum', 'Choose a breed for your research'), h2);
-  h('small', '', L('Hodnoty z odborných studií', 'Values from scientific studies'), h2);
-  const grid = h('div', 'breeds', undefined, el);
+  if (!breedCssDone) {
+    breedCssDone = true;
+    h('style', '', breedCss, document.head);
+  }
+  const wrap = h('div', 'bsel', undefined, el);
+  const grid = h('div', 'breeds', undefined, wrap);
+  const det = h('div', 'bdet', undefined, wrap);
   for (const id of BREED_ORDER) {
     const b = BREEDS[id];
     const card = h('div', `bcard ${st.sel === id ? 'sel' : ''}`, undefined, grid);
@@ -79,16 +105,31 @@ export function renderBreedSelect(
     if (id === 'cs') sw.style.background = `radial-gradient(circle at 30% 35%, #111 0 18%, transparent 19%), radial-gradient(circle at 70% 70%, #111 0 14%, transparent 15%), #f4f4f0`;
     if (id === 'cal') sw.style.background = `radial-gradient(circle at 50% 50%, #f4f4f0 0 55%, #2b2420 56%)`;
     h('h3', '', breedName(b), card);
-    h('p', '', getLang() === 'en' ? b.descEn : b.descCs, card);
-    const tb = h('table', '', undefined, card);
+    const a0 = startAge(b);
+    const a1 = endAge(b);
+    h('div', 'kv', undefined, card).innerHTML = `⚖ ${num(refWeight(b, a0))} → <b>${num(refWeight(b, a1))} g</b>`;
+    h('div', 'kv', undefined, card).innerHTML = `🔪 ${L('výtěžnost', 'dressing')} <b>${num(b.dp, 1)} %</b>`;
+    card.onclick = () => {
+      st.sel = id;
+      rerender();
+    };
+  }
+  // detail of the picked breed
+  if (!st.sel) {
+    h('h3', '', L('Výběr plemene pro výzkum', 'Choose a breed for your research'), det);
+    h('p', '', L('Klepni na dlaždici plemene vlevo – tady uvidíš data z odborných studií (přírůstky, spotřebu krmiva i jatečnou výtěžnost).', 'Tap a breed tile on the left – its data from scientific studies (gains, feed intake, dressing percentage) shows up here.'), det);
+  } else {
+    const b = BREEDS[st.sel];
+    h('h3', '', breedName(b), det);
+    h('p', '', getLang() === 'en' ? b.descEn : b.descCs, det);
+    const tb = h('table', '', undefined, det);
     const a0 = startAge(b);
     const a1 = endAge(b);
     const adg = (refWeight(b, a1) - refWeight(b, a0)) / (a1 - a0);
     const row = (k: string, v: string, est = false) => {
       const tr = h('tr', '', undefined, tb);
       h('td', '', k, tr);
-      const td = h('td', est ? 'est' : '', v + (est ? ' *' : ''), tr);
-      void td;
+      h('td', est ? 'est' : '', v + (est ? ' *' : ''), tr);
     };
     row(L('Výkrm', 'Fattening'), `${a0}–${a1} ${L('dní', 'days')}`);
     row(L('Hmotnost', 'Weight'), `${num(refWeight(b, a0))} → ${num(refWeight(b, a1))} g`);
@@ -96,36 +137,39 @@ export function renderBreedSelect(
     row(L('Spotřeba krmiva', 'Feed intake'), `${b.intake} g/${L('den', 'day')}`, b.intakeEstimate);
     row(L('Konverze krmiva', 'Feed conversion'), `${num(b.fcr, 2)} kg/kg`, b.fcrEstimate);
     row(L('Jatečná výtěžnost', 'Dressing %'), `${num(b.dp, 1)} %`);
-    const src = h('div', 'src', `${L('Zdroj', 'Source')}: ${b.source}`, card);
+    const src = h('div', 'src', `${L('Zdroj', 'Source')}: ${b.source}`, det);
     const range = getLang() === 'en' ? b.rangeEn : b.rangeCs;
     if (range) h('div', '', `⚠ ${range}`, src);
     if (b.dpNote) h('div', '', `ℹ ${getLang() === 'en' ? b.dpNote.en : b.dpNote.cs}`, src);
-    card.onclick = () => {
-      st.sel = id;
-      rerender();
-    };
+    if (b.intakeEstimate || b.fcrEstimate) h('div', '', L('* odhad – ve studii neuvedeno, dopočteno z přírůstku a typické konverze', '* estimate – not reported in the study, derived from gain and typical FCR'), src);
   }
-  h('div', 'small', L('* odhad – ve studii neuvedeno, dopočteno z přírůstku a typické konverze', '* estimate – not reported in the study, derived from gain and typical FCR'), el).style.marginTop = '8px';
-  const names = h('div', 'names', undefined, el);
-  h('span', 'small', L('Jména pokusných králíků:', 'Names of your test rabbits:'), names);
+  const names = h('div', 'names', undefined, det);
+  h('span', 'small', L('Jména:', 'Names:'), names);
   st.names.forEach((n, i) => {
     const inp = h('input', '', undefined, names);
     inp.value = n;
     inp.maxLength = 14;
     inp.oninput = () => (st.names[i] = inp.value.trim() || n);
   });
-  const dice = h('button', '', `🎲 ${L('Náhodná jména', 'Random names')}`, names);
+  const dice = h('button', '', `🎲 ${L('Náhodná', 'Random')}`, names);
   dice.onclick = () => {
-    const pool = [...(getLang() === 'en' ? NAMES_EN : NAMES_CS)];
-    st.names = st.names.map(() => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    st.names = randomNames(st.names.length);
     rerender();
   };
-  const foot = h('div', 'foot', undefined, el);
-  h('span', 'small', L(`Všichni tři králíci budou stejného plemene. Budeš je krmit a vážit ${CYCLES} období.`, `All three rabbits will be the same breed. You will feed and weigh them over ${CYCLES} periods.`), foot);
+  const foot = h('div', 'foot', undefined, det);
+  h('span', 'small', L(`Všichni tři budou stejného plemene, krmení a vážení ${CYCLES} období.`, `All three of one breed, fed and weighed over ${CYCLES} periods.`), foot);
   const ok = h('button', 'primary', st.sel ? `${L('Vybrat', 'Choose')}: ${breedName(BREEDS[st.sel])}` : L('Vyber plemeno', 'Pick a breed'), foot);
   ok.disabled = !st.sel;
   ok.style.opacity = st.sel ? '1' : '0.5';
   ok.onclick = () => st.sel && onConfirm();
+}
+
+/** `n` different random rabbit names (CZ / EN pool), avoiding `except` */
+export function randomNames(n: number, except: string[] = []): string[] {
+  const pool = (getLang() === 'en' ? NAMES_EN : NAMES_CS).filter((x) => !except.includes(x));
+  const out: string[] = [];
+  for (let i = 0; i < n && pool.length; i++) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  return out;
 }
 
 const NAMES_CS = ['Bobek', 'Chlupáč', 'Hopsalka', 'Ušák', 'Mrkvička', 'Pecka', 'Kulička', 'Fousek', 'Skokan', 'Čumáček', 'Bambule', 'Dráček', 'Kapučíno', 'Pírko', 'Šmudla', 'Ťapka', 'Žolík', 'Ořech', 'Vločka', 'Bublina', 'Pepík', 'Žužu', 'Brambůrek', 'Rozárka', 'Sněhulka', 'Kokos', 'Karamel', 'Rambo', 'Hugo', 'Lupínek'];
@@ -192,12 +236,6 @@ export function renderBoxPanel(el: HTMLDivElement, i: number, raising: Raising, 
       iconEl(id, b, 'span');
       b.append(`${feedName(id)} +${FEEDS[id].grams} g (${n}×)`);
       b.onclick = () => a.feed(id, 1);
-      if (n >= 2) {
-        const k = Math.min(5, n);
-        const b5 = h('button', 'feedbtn', `×${k}`, fr);
-        b5.title = `${feedName(id)} +${FEEDS[id].grams * k} g`;
-        b5.onclick = () => a.feed(id, k);
-      }
     }
     if (!fr.children.length) h('span', 'warn', L('Nemáš žádné krmivo – sežeň ho (stodola, záhony, louka).', 'You have no feed – go get some (barn, beds, lawn).'), fr);
   }
@@ -207,7 +245,8 @@ export function renderBoxPanel(el: HTMLDivElement, i: number, raising: Raising, 
     const bw = h('button', r.watered ? '' : 'primary', r.watered ? `✓ ${L('Napojeno', 'Watered')}` : `${L('Napojit', 'Give water')} (${inv.count('water')}× ${L('kbelík', 'bucket')})`, acts);
     bw.disabled = r.watered;
     bw.onclick = a.water;
-    const clean = r.dirty === 0;
+    // a fresh box can be mucked out too (once per period) – the old bedding is still good for the compost
+    const clean = r.dirty === 0 && !!r.cleanedNow;
     const bc = h('button', '', clean ? `✓ ${L('Čisto', 'Clean')}` : `${L('Vyčistit a podestlat', 'Clean & bed')} (${inv.count('straw')}× ${L('sláma', 'straw')})`, acts);
     bc.disabled = clean;
     bc.onclick = a.clean;

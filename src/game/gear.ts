@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { events } from '../core/events';
 import { L } from '../core/L';
 import { t } from '../core/i18n';
-import { FOOD, HEALS, ITEMS } from '../data/items';
+import { FISH_PARTS, FOOD, HEALS, ITEMS } from '../data/items';
 import { Inventory } from '../core/state';
 import { h } from '../ui/dom';
 import { iconEl } from '../ui/icons';
@@ -12,6 +12,7 @@ import { box, cyl, drawerModel, group, rng } from '../world/lowpoly';
 import { itemModel } from '../world/itemModels';
 import type { Game } from './game';
 import { FEEDS } from './raising';
+import { BLADES } from './wildlife';
 
 export type EquipSlot = 'head' | 'body' | 'hands' | 'back' | 'charm' | 'belt' | 'leg';
 export const SLOTS: EquipSlot[] = ['head', 'body', 'hands', 'back', 'charm', 'belt', 'leg'];
@@ -67,6 +68,10 @@ export const GEAR: Record<string, GearDef> = {
   bigpouch: { slot: 'mod', slots: 4, weight: 0.5 },
   pouch: { slot: 'mod', ammo: 1, weight: 0.3 },
   quiver: { slot: 'mod', arrows: 20, weight: 0.4 },
+  // from fish (processed like game)
+  scalevest: { slot: 'body', armor: 0.68, weight: 1.6 },
+  eelbelt: { slot: 'belt', mounts: 3, weight: 0.15 },
+  fishpocket: { slot: 'mod', slots: 2, weight: 0.15 },
 };
 
 /** speed lost per kg of worn gear (capped) */
@@ -180,6 +185,12 @@ export const RECIPES: Recipe[] = [
   { id: 'pouch', station: 'bench', group: 'carry', gives: 'pouch', cs: 'Sumka na náboje', en: 'Ammo pouch', descCs: 'Modul: +1 zásobník (17× 9 mm, 30× 7,62) a +4 broky. Bez sumek uneseš jen 1 zásobník / 4 broky. 0,3 kg.', descEn: 'Module: +1 magazine (17× 9 mm, 30× 7.62) and +4 shells. Without pouches only 1 magazine / 4 shells. 0.3 kg.', need: { harefur: 1, rope: 1 } },
   { id: 'pouchskin', station: 'bench', group: 'carry', gives: 'pouch', cs: 'Sumka na náboje (z králičí kůže)', en: 'Ammo pouch (rabbit skin)', descCs: 'Stejná sumka, jen z kůže z porážky.', descEn: 'The same pouch, made from a slaughter skin.', need: { skin: 1, rope: 1 } },
   { id: 'bandolier', station: 'bench', group: 'carry', gives: 'bandolier', once: true, cs: 'Lovecký pás s nábojovnicí', en: 'Hunting bandolier', descCs: 'Opasek se 4 úchyty a nábojovnicí přes hruď: sám nese +1 zásobník / 4 broky a +10 šípů. 0,6 kg.', descEn: 'Belt with 4 mounts and a cartridge loop: carries +1 magazine / 4 shells and +10 arrows itself. 0.6 kg.', need: { deerhide: 1, rope: 1, scrap: 1 } },
+  // ---- workbench: from fish (gut them with a knife in the inventory)
+  { id: 'scalevest', station: 'bench', group: 'gear', gives: 'scalevest', once: true, cs: 'Šupinová vesta', en: 'Scale vest', descCs: 'Na tělo: šupiny našité na hadr jako kroužková zbroj – o 32 % menší zranění. 1,6 kg.', descEn: 'Body: scales sewn onto a rag like mail – 32% less damage. 1.6 kg.', need: { fishscale: 12, cloth: 2, rope: 1 } },
+  { id: 'eelbelt', station: 'bench', group: 'carry', gives: 'eelbelt', once: true, cs: 'Úhoří opasek', en: 'Eel-skin belt', descCs: 'Opasek se 3 úchyty, lehčí než kožený. 0,15 kg.', descEn: 'Belt with 3 mounts, lighter than the leather one. 0.15 kg.', need: { fishskin: 1, scrap: 1 } },
+  { id: 'fishpocket', station: 'bench', group: 'carry', gives: 'fishpocket', cs: 'Sumčí kapsa', en: 'Catfish pocket', descCs: 'Modul: +2 místa, z nepromokavé rybí kůže. 0,15 kg.', descEn: 'Module: +2 slots, waterproof fish skin. 0.15 kg.', need: { fishskin: 1 } },
+  { id: 'fishlegbag', station: 'bench', group: 'carry', gives: 'legbag', once: true, cs: 'Stehenní brašna (z rybí kůže)', en: 'Thigh bag (fish skin)', descCs: 'Stejná brašna (+2 místa) z úhoří nebo sumčí kůže.', descEn: 'The same bag (+2 slots) from eel or catfish skin.', need: { fishskin: 1, rope: 1 } },
+  { id: 'bonearrows', station: 'bench', group: 'tools', gives: 'arrow', count: 6, cs: 'Šípy s kostěnými hroty (6×)', en: 'Bone-tipped arrows (6×)', descCs: 'Základní šípy, hroty z rybích kostí a štičích zubů – bez šrotu.', descEn: 'Basic arrows with fish-bone and pike-tooth heads – no scrap needed.', need: { fishbone: 2, firewood: 1 } },
   // ---- workbench: healing
   { id: 'bandage', station: 'bench', group: 'heal', gives: 'bandage', cs: 'Obvaz', en: 'Bandage', descCs: 'Doplní 25 životů (klávesa H / Y).', descEn: 'Restores 25 HP (key H / Y).', need: { cloth: 1 } },
   { id: 'herbbandage', station: 'bench', group: 'heal', gives: 'bandage', count: 2, cs: 'Bylinné obvazy (2×)', en: 'Herbal bandages (2×)', descCs: 'Hadr napuštěný heřmánkem vydá na dva obvazy.', descEn: 'A rag soaked in chamomile makes two bandages.', need: { cloth: 1, herbs: 1 } },
@@ -212,6 +223,8 @@ export const RECIPES: Recipe[] = [
   { id: 'pheasantsoup', station: 'kitchen', group: 'food', gives: 'pheasantsoup', cs: 'Bažantí vývar', en: 'Pheasant broth', descCs: 'Doplní 40 životů a zahřeje.', descEn: 'Restores 40 HP and warms you.', need: { pheasantmeat: 1, carrot: 1 } },
   { id: 'venisonsteak', station: 'kitchen', group: 'food', gives: 'venisonsteak', cs: 'Srnčí steak s rybízovou omáčkou', en: 'Venison steak with currant sauce', descCs: 'Doplní 85 životů.', descEn: 'Restores 85 HP.', need: { venison: 1, berries: 2 } },
   { id: 'venisongoulash', station: 'kitchen', group: 'food', gives: 'venisongoulash', cs: 'Srnčí guláš', en: 'Venison goulash', descCs: 'Doplní 75 životů.', descEn: 'Restores 75 HP.', need: { venison: 1, tomato: 1 } },
+  { id: 'filletfry', station: 'kitchen', group: 'food', gives: 'friedfish', cs: 'Smažené rybí filé', en: 'Fried fish fillet', descCs: 'Doplní 35 životů. Z filé jakékoli ryby.', descEn: 'Restores 35 HP. From any fish fillet.', need: { fillet: 1 } },
+  { id: 'fishcakes', station: 'kitchen', group: 'food', gives: 'fishcakes', cs: 'Rybí karbanátky', en: 'Fish cakes', descCs: 'Doplní 55 životů. Filé s bylinkami.', descEn: 'Restores 55 HP. Fillets with herbs.', need: { fillet: 2, herbs: 1 } },
   { id: 'pie', station: 'kitchen', group: 'food', gives: 'pie', cs: 'Rybízový koláč s medem', en: 'Currant & honey pie', descCs: 'Doplní 40 životů.', descEn: 'Restores 40 HP.', need: { berries: 3, honey: 1 } },
 ];
 
@@ -302,6 +315,12 @@ export class Gear {
     g.scene.add(coil);
     this.findObjs.ropeCoil = coil;
     g.hud.inventoryRenderer = (el) => this.renderInventory(el);
+    // phone apps: the cookbook and the workshop manual (read-only recipe lists)
+    const crafting = () => !g.arena;
+    g.hud.phoneApps.push(
+      { id: 'cook', icon: '🍳', name: () => L('Kuchařka', 'Cookbook'), visible: crafting, render: (el) => this.renderRecipes(el, 'kitchen', true) },
+      { id: 'craft', icon: '🔨', name: () => L('Dílna', 'Workshop'), visible: crafting, render: (el) => this.renderRecipes(el, 'bench', true) },
+    );
     // wearable finds: a pot in the kitchen, work gloves in the shed
     this.placeFind('pot', LAYOUT.house.x - 4.3, LAYOUT.house.z - 1.4, 0.82); // on the dining table (reachable)
     this.placeFind('gloves', LAYOUT.shed.x - LAYOUT.shed.w / 2 + 0.6, LAYOUT.shed.z + 0.5, 0.9); // on the workbench
@@ -754,26 +773,23 @@ export class Gear {
     const dollCol = h('div', 'doll-col', undefined, wrap);
     const doll = h('div', 'doll', undefined, dollCol);
     doll.innerHTML = DOLL_SVG;
-    const selId = this.sel >= 0 ? inv.slots[this.sel]?.id : undefined;
-    const selMod = !!selId && GEAR[selId]?.slot === 'mod';
     for (const s of SLOTS) {
       const id = this.equip[s];
       const pos = DOLL_POS[s];
       const box = h('div', 'doll-slot', undefined, doll);
       box.style.left = `${pos.x}px`;
       box.style.top = `${pos.y}px`;
-      const slot = h('div', `slot interactive${id ? '' : ' empty'}${(selId && GEAR[selId]?.slot === s) || (selMod && id && (GEAR[id].mounts ?? 0) > 0) ? ' drop-hint' : ''}`, undefined, box);
+      const slot = h('div', `slot interactive${id ? '' : ' empty'}`, undefined, box);
       slot.dataset.eq = s;
       if (id) iconEl(id, slot);
       else h('div', 'ph', SLOT_GLYPH[s], slot);
       h('div', 'lbl', L(...SLOT_NAME[s]), box);
       slot.title = id ? `${t(ITEMS[id].name)} – ${L('klik = sundat, nebo přetáhni', 'click = take off, or drag')}` : L(...SLOT_NAME[s]);
       if (id) slot.addEventListener('pointerdown', (e) => this.startDrag(e, { eq: s }, id));
+      // a click only takes the piece off – equipping is the button or drag & drop
       slot.onclick = () => {
         if (this.swallowClick) return;
-        if (selId && GEAR[selId]?.slot === s) this.equipFromSlot(this.sel);
-        else if (selMod && (s === 'back' || s === 'belt')) this.attachMod(this.sel, s);
-        else if (id) this.unequip(s);
+        if (id) this.unequip(s);
       };
       slot.addEventListener('mouseenter', () => {
         if (!id) return;
@@ -792,7 +808,7 @@ export class Gear {
       const row = h('div', 'mrow', undefined, mounts);
       h('span', 'mlbl', `${t(ITEMS[carrier].name)}`, row);
       this.mods[c].forEach((m, k) => {
-        const ms = h('div', `slot interactive mslot${m ? '' : ' empty'}${selMod ? ' drop-hint' : ''}`, undefined, row);
+        const ms = h('div', `slot interactive mslot${m ? '' : ' empty'}`, undefined, row);
         ms.dataset.mnt = `${c}:${k}`;
         if (m) {
           iconEl(m, ms);
@@ -809,8 +825,7 @@ export class Gear {
         }
         ms.onclick = () => {
           if (this.swallowClick) return;
-          if (selMod) this.attachMod(this.sel, c, k);
-          else if (m) this.detachMod(c, k);
+          if (m) this.detachMod(c, k);
         };
       });
     }
@@ -860,11 +875,23 @@ export class Gear {
           this.g.vitals.eat(s.id);
           events.emit('inventoryChanged');
         };
+      if (FISH_PARTS[s.id]) {
+        const parts = Object.entries(FISH_PARTS[s.id]).map(([k, n]) => `${n}× ${t(ITEMS[k].name)}`).join(', ');
+        const bf = h('button', 'primary', `🔪 ${L('Vykuchat', 'Gut it')}`, acts);
+        bf.title = parts;
+        bf.onclick = () => this.gutFish(this.sel, 1);
+        if (s.count > 1) h('button', '', `🔪 ${L('Vykuchat vše', 'Gut all')} (${s.count}×)`, acts).onclick = () => this.gutFish(this.sel, s.count);
+      }
+      const salv = this.salvageOf(s.id);
+      if (salv) {
+        const bs = h('button', '', `🔧 ${L('Rozebrat', 'Take apart')} → ${Object.entries(salv).map(([k, n]) => `${n}× ${t(ITEMS[k].name)}`).join(', ')}`, acts);
+        bs.onclick = () => this.salvage(this.sel);
+      }
       if (this.canDrop(s.id)) {
         h('button', '', L('Zahodit 1', 'Drop 1'), acts).onclick = () => this.drop(this.sel, 1);
         if (s.count > 1) h('button', '', L('Zahodit vše', 'Drop all'), acts).onclick = () => this.drop(this.sel, s.count);
       }
-      h('div', 'small hint', L('Ovladač: vyber jiné políčko (A) = přesunout sem.', 'Gamepad: pick another slot (A) = move here.'), acts);
+      h('div', 'small hint', L('Obléká se tlačítkem nebo přetažením na postavu. Ovladač: vyber jiné políčko (A) = přesunout sem.', 'Equip with the button or by dragging onto the figure. Gamepad: pick another slot (A) = move here.'), acts);
     } else
       h(
         'div',
@@ -875,6 +902,65 @@ export class Gear {
         ),
         acts,
       );
+  }
+
+  // ------------------------------------------------------------------ gutting fish, taking gear apart
+  /** gut `n` fish from inventory slot `i` with a blade: fillets + scales / skin / bones (like game) */
+  private gutFish(i: number, n: number): void {
+    const g = this.g;
+    const inv = g.state.inventory;
+    const s = inv.slots[i];
+    if (!s || !FISH_PARTS[s.id]) return;
+    if (!BLADES.some((b) => g.combat.owned.includes(b))) {
+      events.emit('toast', { text: L('Potřebuješ nůž (leží na jídelním stole v domě) – nebo sekeru, nůžky či kosu.', 'You need a knife (on the dining table in the house) – or an axe, shears or the scythe.'), kind: 'bad' });
+      g.sfx('error');
+      return;
+    }
+    const id = s.id;
+    const k = Math.min(n, s.count);
+    s.count -= k;
+    if (s.count <= 0) {
+      inv.slots[i] = null;
+      this.sel = -1;
+    }
+    const got: string[] = [];
+    for (const [part, m] of Object.entries(FISH_PARTS[id])) {
+      this.giveOrDrop(part, m * k);
+      got.push(`${m * k}× ${t(ITEMS[part].name)}`);
+    }
+    g.sfx('hit_cut', { volume: 0.6 });
+    events.emit('toast', { text: `🔪 ${t(ITEMS[id].name)}${k > 1 ? ` ×${k}` : ''}: ${got.join(', ')}`, kind: 'good' });
+    events.emit('inventoryChanged');
+  }
+
+  /** materials back from taking a piece of gear (or a tool) apart: half of its recipe, rounded up */
+  salvageOf(id: string): Record<string, number> | null {
+    if (!GEAR[id] && id !== 'rod' && id !== 'smoker') return null;
+    const r = RECIPES.find((x) => x.gives === id && x.station === 'bench');
+    if (!r) return null;
+    const out: Record<string, number> = {};
+    for (const [k, n] of Object.entries(r.need)) out[k] = Math.ceil(n / 2);
+    return out;
+  }
+
+  private salvage(i: number): void {
+    const inv = this.g.state.inventory;
+    const s = inv.slots[i];
+    const out = s && this.salvageOf(s.id);
+    if (!s || !out) return;
+    const id = s.id;
+    s.count -= 1;
+    if (s.count <= 0) {
+      inv.slots[i] = null;
+      this.sel = -1;
+    }
+    for (const [k, n] of Object.entries(out)) this.giveOrDrop(k, n);
+    // a one-off recipe can be made again
+    for (const r of RECIPES) if (r.gives === id) delete this.crafted[r.id];
+    this.g.sfx('wood_split', { volume: 0.6 });
+    events.emit('toast', { text: `🔧 ${t(ITEMS[id].name)} → ${Object.entries(out).map(([k, n]) => `${n}× ${t(ITEMS[k].name)}`).join(', ')}`, kind: 'good' });
+    events.emit('inventoryChanged');
+    this.g.save();
   }
 
   private drop(i: number, n: number): void {
@@ -1020,29 +1106,103 @@ export class Gear {
       events.emit('inventoryChanged');
       this.g.hud.refresh();
     };
+    /** move / merge / swap one slot onto another – inside one side or across (drag & drop, rearrange mode) */
+    const place = (fa: Inventory, i: number, ta: Inventory, j: number) => {
+      const A = fa.slots[i];
+      if (!A || (fa === ta && i === j)) return;
+      if (fa === inv && ta !== inv && !this.canDrop(A.id)) {
+        events.emit('toast', { text: L('Kladivo budeš ještě potřebovat.', 'You will still need the hammer.'), kind: 'bad' });
+        return;
+      }
+      const B = ta.slots[j];
+      const capped = (id: string) => fa !== ta && Number.isFinite(inv.cap?.(id) ?? Infinity);
+      if (B && B.id === A.id) {
+        const k = Math.min(ITEMS[A.id].maxStack - B.count, A.count, ta === inv && fa !== inv ? inv.room(A.id) : Infinity);
+        B.count += k;
+        A.count -= k;
+        if (A.count <= 0) fa.slots[i] = null;
+      } else if (!B) {
+        if (ta === inv && capped(A.id)) {
+          // ammo into the backpack: only as much as she can carry
+          const k = inv.room(A.id) > 0 ? Math.min(A.count, inv.room(A.id), ITEMS[A.id].maxStack) : 0;
+          if (k <= 0) return void events.emit('toast', { text: this.ammoFullMsg(A.id), kind: 'bad' });
+          ta.slots[j] = { id: A.id, count: k };
+          A.count -= k;
+          if (A.count <= 0) fa.slots[i] = null;
+        } else {
+          ta.slots[j] = A;
+          fa.slots[i] = null;
+        }
+      } else {
+        if (capped(A.id) || capped(B.id)) return void events.emit('toast', { text: L('Náboje a šípy takhle prohodit nejdou – přesuň je na volné místo.', 'Ammo and arrows cannot be swapped like this – move them to a free slot.'), kind: 'bad' });
+        if (fa !== ta && ((fa === inv && !this.canDrop(A.id)) || (ta === inv && !this.canDrop(B.id)))) return;
+        fa.slots[i] = B;
+        ta.slots[j] = A;
+      }
+      this.g.sfx('ui_click');
+      events.emit('inventoryChanged');
+      this.g.hud.refresh();
+    };
+    const sides = { inv, st } as const;
+    let picked: { side: 'inv' | 'st'; i: number } | null = null;
     const render = (el: HTMLDivElement) => {
+      el.classList.add('stwin');
       h('h2', '', which === 'shelf' ? L('Regál v dílně', 'Workshop shelf') : which === 'fridge' ? L('Lednice v kuchyni', 'Kitchen fridge') : L('Komoda v ložnici', 'Bedroom dresser'), el);
-      h('p', 'small', L('Klikni na věc = přesunout celý balík na druhou stranu.', 'Click an item = move the whole stack to the other side.'), el).style.cssText = 'font-size:12px;color:var(--ink-dim);margin:0 0 8px';
+      const modes = h('div', 'modes', undefined, el);
+      for (const [m, txt] of [
+        ['move', L('Klik = přesunout na druhou stranu', 'Click = move to the other side')],
+        ['arrange', L('Klik = vybrat a položit (přeskládat)', 'Click = pick up & put down (rearrange)')],
+      ] as const) {
+        const b = h('button', this.storeMode === m ? 'fsel' : '', txt, modes);
+        b.onclick = () => {
+          this.storeMode = m;
+          picked = null;
+          this.g.hud.refresh();
+        };
+      }
+      h('span', 'small', L('Myší jde věc kdykoli přetáhnout na jakékoli políčko.', 'With the mouse you can always drag a thing onto any slot.'), modes).style.cssText = 'font-size:11px;color:var(--ink-dim)';
       const row = h('div', '', undefined, el);
       row.style.cssText = 'display:flex;gap:22px;align-items:flex-start';
-      const col = (title: string, src: Inventory, dst: Inventory) => {
+      const col = (title: string, side: 'inv' | 'st') => {
+        const src = sides[side];
+        const dst = side === 'inv' ? st : inv;
         const c = h('div', '', undefined, row);
         h('div', '', title, c).style.cssText = 'font-weight:800;margin-bottom:6px;color:var(--accent)';
         const grid = h('div', 'inv-grid', undefined, c);
         grid.style.gridTemplateColumns = 'repeat(6, 56px)';
         src.slots.forEach((s, i) => {
-          const sl = h('div', 'slot interactive', undefined, grid);
+          const sl = h('div', `slot interactive${picked && picked.side === side && picked.i === i ? ' picked' : ''}`, undefined, grid);
           sl.style.cssText = 'width:56px;height:56px';
+          sl.dataset.st = `${side}:${i}`;
+          sl.onclick = () => {
+            if (this.storeDragged) return;
+            if (this.storeMode === 'arrange') {
+              if (picked) {
+                const p0 = picked;
+                picked = null;
+                if (p0.side === side && p0.i === i) this.g.hud.refresh();
+                else place(sides[p0.side], p0.i, src, i);
+              } else if (s) {
+                picked = { side, i };
+                this.g.hud.refresh();
+              }
+            } else if (s) move(src, dst, i);
+          };
           if (!s) return;
           iconEl(s.id, sl);
           if (s.count > 1) h('div', 'n', String(s.count), sl);
           sl.title = t(ITEMS[s.id].name);
-          sl.onclick = () => move(src, dst, i);
+          sl.addEventListener('pointerdown', (e) => this.storeDrag(e, s.id, (x, y) => {
+            const tg = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-st]');
+            if (!tg) return;
+            const [ts, tj] = tg.dataset.st!.split(':');
+            place(src, i, sides[ts as 'inv' | 'st'], +tj);
+          }));
         });
         return c;
       };
-      col(L('Batoh', 'Backpack'), inv, st);
-      col(name, st, inv);
+      col(L('Batoh', 'Backpack'), 'inv');
+      col(name, 'st');
       const acts = h('div', 'acts', undefined, el);
       acts.style.marginTop = '10px';
       if (which === 'fridge')
@@ -1059,74 +1219,135 @@ export class Gear {
     this.g.hud.openCustom('', render);
   }
 
+  /** storage windows: 'move' = a click sends the stack across, 'arrange' = pick up and put down anywhere */
+  private storeMode: 'move' | 'arrange' = 'move';
+  /** a drag just ended – swallow the click that follows */
+  private storeDragged = false;
+  private storeDrag(e: PointerEvent, id: string, done: (x: number, y: number) => void): void {
+    if (e.button !== 0) return;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let ghost: HTMLElement | null = null;
+    const move = (ev: PointerEvent) => {
+      if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) {
+        ghost = document.createElement('div');
+        ghost.className = 'slot drag-ghost';
+        iconEl(id, ghost);
+        document.body.appendChild(ghost);
+        document.body.classList.add('dragging');
+      }
+      if (ghost) {
+        ghost.style.left = `${ev.clientX - 32}px`;
+        ghost.style.top = `${ev.clientY - 32}px`;
+        document.querySelectorAll('.drop-ok').forEach((x) => x.classList.remove('drop-ok'));
+        (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest('[data-st]')?.classList.add('drop-ok');
+      }
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (!ghost) return;
+      (ghost as HTMLElement).remove();
+      document.body.classList.remove('dragging');
+      document.querySelectorAll('.drop-ok').forEach((x) => x.classList.remove('drop-ok'));
+      this.storeDragged = true;
+      setTimeout(() => (this.storeDragged = false), 0);
+      done(ev.clientX, ev.clientY);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
   // ------------------------------------------------------------------ crafting
   openCraft(station: Station = 'bench'): void {
-    const inv = this.g.state.inventory;
-    const render = (el: HTMLDivElement) => {
+    this.g.hud.openCustom('', (el) => {
       h('h2', '', station === 'bench' ? L('Dílna', 'Workbench') : L('Kuchyň – sporák', 'Kitchen – stove'), el);
-      const order = Object.keys(GROUP_NAME);
-      const list = RECIPES.filter((r) => r.station === station).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
       const wrap = h('div', 'craft-list', undefined, el);
       wrap.style.cssText = 'max-height:62vh;overflow-y:auto;padding-right:6px;min-width:560px';
-      let lastGroup = '';
-      for (const r of list) {
-        if (r.group !== lastGroup) {
-          lastGroup = r.group;
-          const gh = h('div', '', L(...GROUP_NAME[r.group]), wrap);
-          gh.style.cssText = 'margin:12px 0 2px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);font-weight:800';
-        }
-        const done = !!(r.once && this.crafted[r.id]);
-        const row = h('div', '', undefined, wrap);
-        row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:14px;padding:7px 0;border-bottom:1px solid var(--line)';
-        const icon = r.gives ?? r.icon;
-        if (icon) {
-          const ic = h('div', 'slot', undefined, row);
-          ic.style.cssText = 'flex:0 0 46px;width:46px;height:46px';
-          iconEl(icon, ic);
-        }
-        const tx = h('div', '', undefined, row);
-        tx.style.flex = '1';
-        h('b', '', L(r.cs, r.en), tx);
-        h('div', 'small', L(r.descCs, r.descEn), tx).style.cssText = 'font-size:12px;color:var(--ink-dim)';
-        const needTxt = Object.entries(r.need)
-          .map(([k, n]) => `${inv.count(k)}/${n}× ${t(ITEMS[k].name)}`)
-          .join(', ');
-        const ok = Object.entries(r.need).every(([k, n]) => inv.count(k) >= n);
-        h('div', 'small', needTxt, tx).style.cssText = `font-size:12px;color:${ok ? 'var(--accent)' : '#d98a7a'}`;
-        const b = h('button', ok && !done ? 'primary' : '', done ? '✓' : station === 'kitchen' ? L('Uvařit', 'Cook') : L('Vyrobit', 'Craft'), row);
-        b.disabled = !ok || done;
+      this.renderRecipes(wrap, station, false);
+    });
+  }
+
+  /** recipe-app filter on the phone: everything / only what she can make now */
+  private recFilter: 'all' | 'can' = 'all';
+
+  /** The recipe list – at the workbench / stove (`view` false: with Craft buttons) or as a phone app (read-only). */
+  renderRecipes(el: HTMLElement, station: Station, view: boolean): void {
+    const inv = this.g.state.inventory;
+    el.classList.add('ph-rec');
+    const order = Object.keys(GROUP_NAME);
+    const canMake = (r: Recipe) => Object.entries(r.need).every(([k, n]) => inv.count(k) >= n) && !(r.once && this.crafted[r.id]);
+    let list = RECIPES.filter((r) => r.station === station).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+    if (view) {
+      h('div', 'small', station === 'bench'
+        ? L('Návody k výrobě – vyrábí se u ponku v kůlně. Zeleně = materiál máš u sebe.', 'Crafting manual – things are made at the workbench in the shed. Green = you carry the materials.')
+        : L('Kuchařka – vaří se na sporáku v kuchyni. Zeleně = suroviny máš u sebe.', 'Cookbook – cook on the kitchen stove. Green = you carry the ingredients.'), el).style.cssText = 'font-size:12px;color:var(--ink-dim);margin-bottom:6px';
+      const f = h('div', 'filters', undefined, el);
+      for (const [id, txt] of [['all', L('Vše', 'All')], ['can', L('Můžu vyrobit teď', 'Can make now')]] as const) {
+        const b = h('button', this.recFilter === id ? 'fsel' : '', txt, f);
         b.onclick = () => {
-          for (const [k, n] of Object.entries(r.need)) inv.remove(k, n);
-          if (r.gives) this.giveOrDrop(r.gives, r.count ?? 1);
-          r.effect?.(this.g);
-          if (r.once) this.crafted[r.id] = true;
-          if (station === 'kitchen') this.g.achievements.cooked(r.id);
-          this.g.sfx(station === 'kitchen' ? 'pour_feed' : 'hammer');
-          events.emit('toast', {
-            text: `${station === 'kitchen' ? L('Uvařeno', 'Cooked') : L('Vyrobeno', 'Crafted')}: ${L(r.cs, r.en)}${GEAR[r.gives ?? ''] ? L(' – nasaď v inventáři', ' – equip it in the inventory') : ''}`,
-            kind: 'good',
-          });
-          this.g.save();
-          this.g.refreshObjective();
+          this.recFilter = id;
           this.g.hud.refresh();
         };
       }
-      h(
-        'p',
-        'small',
-        station === 'bench'
-          ? L(
-              'Haraburdí (šrot, hadry, provazy, prkna) najdeš každý den jinde na zahradě. Byliny z květin, bobule z keřů, med z úlů v sadu.',
-              'Junk (scrap, rags, rope, planks) appears around the garden every day. Herbs from the flowers, berries from the bushes, honey from the orchard hives.',
-            )
-          : L(
-              'Maso z porážky, ryby z jezírka (prut + žížaly), mrkev ze záhonů, kapusta a rajčata ze skleníku, bobule, med, jablka a polínka od špalku. Co sníš ty, nesní králík – vyber si.',
-              'Meat from the slaughter, fish from the pond (rod + worms), carrots from the beds, kale and tomatoes from the greenhouse, berries, honey, apples and firewood from the chopping block. What you eat the rabbits do not – your choice.',
-            ),
-        el,
-      ).style.cssText = 'font-size:12px;color:var(--ink-dim);margin-top:10px';
-    };
-    this.g.hud.openCustom('', render);
+      if (this.recFilter === 'can') list = list.filter(canMake);
+      if (!list.length) h('p', 'small', L('Teď nemáš materiál na nic z toho.', 'You do not have the materials for any of it right now.'), el);
+    }
+    let lastGroup = '';
+    for (const r of list) {
+      if (r.group !== lastGroup) {
+        lastGroup = r.group;
+        h('div', 'grp', L(...GROUP_NAME[r.group]), el);
+      }
+      const done = !!(r.once && this.crafted[r.id]);
+      const row = h('div', 'row', undefined, el);
+      const icon = r.gives ?? r.icon;
+      if (icon) iconEl(icon, h('div', 'slot', undefined, row));
+      const tx = h('div', '', undefined, row);
+      tx.style.flex = '1';
+      h('b', '', L(r.cs, r.en), tx);
+      h('div', 'small', L(r.descCs, r.descEn), tx).style.cssText = 'font-size:12px;color:var(--ink-dim)';
+      const needTxt = Object.entries(r.need)
+        .map(([k, n]) => `${inv.count(k)}/${n}× ${t(ITEMS[k].name)}`)
+        .join(', ');
+      const ok = Object.entries(r.need).every(([k, n]) => inv.count(k) >= n);
+      h('div', 'small', needTxt, tx).style.cssText = `font-size:12px;color:${ok ? 'var(--accent)' : '#d98a7a'}`;
+      if (view) {
+        if (done) h('span', 'small', `✓ ${L('vyrobeno', 'made')}`, row).style.cssText = 'font-size:12px;color:var(--good)';
+        continue;
+      }
+      const b = h('button', ok && !done ? 'primary' : '', done ? '✓' : station === 'kitchen' ? L('Uvařit', 'Cook') : L('Vyrobit', 'Craft'), row);
+      b.disabled = !ok || done;
+      b.onclick = () => {
+        for (const [k, n] of Object.entries(r.need)) inv.remove(k, n);
+        if (r.gives) this.giveOrDrop(r.gives, r.count ?? 1);
+        r.effect?.(this.g);
+        if (r.once) this.crafted[r.id] = true;
+        if (station === 'kitchen') this.g.achievements.cooked(r.id);
+        this.g.sfx(station === 'kitchen' ? 'pour_feed' : 'hammer');
+        events.emit('toast', {
+          text: `${station === 'kitchen' ? L('Uvařeno', 'Cooked') : L('Vyrobeno', 'Crafted')}: ${L(r.cs, r.en)}${GEAR[r.gives ?? ''] ? L(' – nasaď v inventáři', ' – equip it in the inventory') : ''}`,
+          kind: 'good',
+        });
+        this.g.save();
+        this.g.refreshObjective();
+        this.g.hud.refresh();
+      };
+    }
+    h(
+      'p',
+      'small',
+      station === 'bench'
+        ? L(
+            'Haraburdí (šrot, hadry, provazy, prkna) najdeš každý den jinde na zahradě. Byliny z květin, bobule z keřů, med z úlů v sadu, kůže a kosti ze zvěře i z ryb. Nepotřebné vybavení jde v inventáři rozebrat zpět na materiál.',
+            'Junk (scrap, rags, rope, planks) appears around the garden every day. Herbs from the flowers, berries from the bushes, honey from the orchard hives, skins and bones from game and fish. Gear you no longer need can be taken apart for materials in the inventory.',
+          )
+        : L(
+            'Maso z porážky a ze zvěře, ryby z jezírka (prut + žížaly; vcelku, nebo zpracované na filé), mrkev ze záhonů, kapusta a rajčata ze skleníku, bobule, med, jablka a polínka od špalku. Co sníš ty, nesní králík – vyber si.',
+            'Meat from the slaughter and from game, fish from the pond (rod + worms; whole, or processed into fillets), carrots from the beds, kale and tomatoes from the greenhouse, berries, honey, apples and firewood from the chopping block. What you eat the rabbits do not – your choice.',
+          ),
+      el,
+    ).style.cssText = 'font-size:12px;color:var(--ink-dim);margin-top:10px';
   }
 
   serialize(): object {

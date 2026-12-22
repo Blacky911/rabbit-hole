@@ -8,7 +8,7 @@ import { t } from '../core/i18n';
 import { ITEMS } from '../data/items';
 import { itemModel } from '../world/itemModels';
 import { LAYOUT } from '../world/garden';
-import { ball, cyl, group } from '../world/lowpoly';
+import { ball, box, cyl, group } from '../world/lowpoly';
 import type { Game } from './game';
 
 const POND = LAYOUT.pond;
@@ -61,7 +61,10 @@ export class Fishing {
     this.rod = group(
       cyl(0.022, 0.03, 0.4, '#2e3236', 6, { y: -0.05 }),
       cyl(0.007, 0.02, 1.85, '#6e4b2c', 5, { y: -1.15 }),
-      cyl(0.045, 0.045, 0.04, '#9aa3a9', 10, { y: -0.12, z: 0.06, rx: Math.PI / 2 }),
+      // the reel sits on the side of the rod (spool axis across the rod) with a small crank
+      cyl(0.045, 0.045, 0.04, '#9aa3a9', 10, { y: -0.12, x: 0.055, rz: Math.PI / 2 }),
+      cyl(0.006, 0.006, 0.04, '#2e3236', 4, { y: -0.12, x: 0.09, rz: Math.PI / 2 }),
+      box(0.012, 0.05, 0.012, '#2e3236', { y: -0.1, x: 0.11 }),
     );
     this.rod.add(this.tip);
     this.rod.rotation.set(-1.1, 0, 0);

@@ -130,17 +130,36 @@ export const ITEMS: Record<string, ItemDef> = {
   pheasantsoup: def('pheasantsoup', 'consumable', 5, '#e0b860', '♨'),
   venisonsteak: def('venisonsteak', 'consumable', 5, '#7a2a24', '♨'),
   venisongoulash: def('venisongoulash', 'consumable', 5, '#8a3a1f', '♨'),
+  // fish processed like game: fillets for the kitchen, scales / skin / bones for the workbench
+  fillet: def('fillet', 'material', 10, '#f0b8a0', '◆'),
+  fishscale: def('fishscale', 'material', 40, '#b8c8c0', '⁂'),
+  fishskin: def('fishskin', 'material', 10, '#4a4f3a', '▰'),
+  fishbone: def('fishbone', 'material', 20, '#e8e4d8', '¥'),
+  scalevest: def('scalevest', 'upgrade', 1, '#8a9a8a', '▣'),
+  eelbelt: def('eelbelt', 'upgrade', 1, '#3f4a2e', '━'),
+  fishpocket: def('fishpocket', 'upgrade', 1, '#4a4f3a', '▪'),
+  fishcakes: def('fishcakes', 'consumable', 5, '#c9963a', '♨'),
+};
+
+/** What a fish gives when it is gutted with a blade (like game). */
+export const FISH_PARTS: Record<string, Record<string, number>> = {
+  fish: { fillet: 1, fishscale: 3, fishbone: 1 },
+  tench: { fillet: 1, fishscale: 2, fishbone: 1 },
+  amur: { fillet: 2, fishscale: 3, fishbone: 1 },
+  pike: { fillet: 2, fishbone: 2, fishscale: 1 },
+  eel: { fillet: 1, fishskin: 1 },
+  catfish: { fillet: 3, fishskin: 1, fishbone: 2 },
 };
 
 /** Consumables that restore HP (key H uses the best fit). */
-export const HEALS: Record<string, number> = { harestew: 60, roastpheasant: 65, pheasantsoup: 40, venisonsteak: 85, venisongoulash: 75, carpveg: 55, eeltomato: 60, smokedeel: 50, catgoulash: 80, amurkale: 60, pikeherb: 55, tenchbaked: 40, fishsoup: 65, vegsoup: 35, rabbitcarrot: 70, salve: 60, goulash: 50, strudel: 45, pie: 40, friedfish: 35, soup: 30, bandage: 25 };
+export const HEALS: Record<string, number> = { fishcakes: 55, harestew: 60, roastpheasant: 65, pheasantsoup: 40, venisonsteak: 85, venisongoulash: 75, carpveg: 55, eeltomato: 60, smokedeel: 50, catgoulash: 80, amurkale: 60, pikeherb: 55, tenchbaked: 40, fishsoup: 65, vegsoup: 35, rabbitcarrot: 70, salve: 60, goulash: 50, strudel: 45, pie: 40, friedfish: 35, soup: 30, bandage: 25 };
 
 /** Satiety (hunger bar) each food gives. Dishes also heal (HEALS). */
 export const FOOD: Record<string, number> = {
   apple: 8, berries: 5, honey: 10, carrot: 6, tomato: 5, kale: 4,
   goulash: 45, rabbitcarrot: 55, friedfish: 35, pie: 35, strudel: 40, soup: 30, carpveg: 45, eeltomato: 45, smokedeel: 40,
   catgoulash: 60, amurkale: 45, pikeherb: 45, tenchbaked: 35, fishsoup: 50, vegsoup: 35,
-  harestew: 55, roastpheasant: 55, pheasantsoup: 40, venisonsteak: 60, venisongoulash: 65,
+  fishcakes: 50, harestew: 55, roastpheasant: 55, pheasantsoup: 40, venisonsteak: 60, venisongoulash: 65,
 };
 
 /** Materials required for the 3-box hutch. */
