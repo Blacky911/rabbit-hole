@@ -1,6 +1,8 @@
 // Free play (farm): start breed, starter animals, feeding, nights, birth, mating, weaning, keep for breeding,
 // selling, buying, processing, shop/book tabs, map markers, save → reload → continue.  Run with MODE=free.
 export default async function (page, out) {
+  // the processing mini-game is covered by r17d – here processing resolves instantly (quick)
+  await page.evaluate(() => { window.__skipProc = true; });
   const g = (fn, arg) => page.evaluate(fn, arg);
   const ok = (name, cond, extra = '') => console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`);
   const skipDialogs = async () => {

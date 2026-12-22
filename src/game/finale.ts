@@ -11,6 +11,7 @@ import { HOUSE_SPOTS, LAYOUT, PROP_ZONES } from '../world/garden';
 import { HUTCH, hutchPoint } from '../world/hutch';
 import { box, cyl, group } from '../world/lowpoly';
 import { nailGame } from '../ui/nailgame';
+import { outcomeText, processGame } from '../ui/processGame';
 import { Boss, TIER_SCALE, type BossHooks, type Tier } from './boss';
 import { makeRabbit } from '../entities/rabbits';
 import { Pickup } from '../entities/pickup';
@@ -308,7 +309,7 @@ export class Finale {
     const R = this.g.research.raising!;
     const render = (el: HTMLDivElement) => {
       h('h2', '', L('Jatečný rozbor', 'Carcass analysis'), el);
-      h('p', 'small', L('Vyber králíka. (Proběhne mimo obraz – je to věda, ne horor. Zatím.)', 'Pick a rabbit. (Happens off-screen – this is science, not horror. Yet.)'), el);
+      h('p', 'small', L('Vyber králíka – zpracuješ ho krok za krokem. (Je to věda, ne horor. Zatím.)', 'Pick a rabbit – you process it step by step. (This is science, not horror. Yet.)'), el);
       const acts = h('div', 'acts', undefined, el);
       R.rabbits.forEach((r, i) => {
         if (i === this.mutantIdx || this.results.some((x) => x.name === r.name)) return;
@@ -331,6 +332,8 @@ export class Finale {
     const dp = Math.round((b.dp + (cond - 1) * 2.5 + (Math.random() - 0.5) * 1.6) * 100) / 100;
     const carcass = Math.round((live * dp) / 100);
     const skin = Math.round(live * (0.11 + Math.random() * 0.02));
+    // processing mini-game (only rating / pelt / bonus trimmings – the numbers above stay as they are)
+    const pg = await processGame(this.g, { name: r.name, breed: b.id, live, carcass });
     const res: SlaughterResult = { name: r.name, liveWeight: live, carcass, dp, skin };
     this.results.push(res);
     if (this.results.length === 1) this.g.combat.safeCode = String(Math.round(dp * 100)).padStart(4, '0').slice(0, 4);
@@ -340,7 +343,7 @@ export class Finale {
     }, 900);
     this.g.sfx('bone_crack', { volume: 0.4 });
     const gear = this.g.gear;
-    const dropped = gear.giveOrDrop('skin', 1) + gear.giveOrDrop('meat', 2) + gear.giveOrDrop('paw', 4) + gear.giveOrDrop('bones', 1) + gear.giveOrDrop('cloth', 1);
+    const dropped = gear.giveOrDrop('skin', 1) + gear.giveOrDrop('meat', 2 + pg.bonusMeat) + gear.giveOrDrop('paw', 4) + gear.giveOrDrop('bones', 1) + gear.giveOrDrop('cloth', 1);
     if (dropped > 0)
       events.emit('toast', { text: L('Inventář je plný – zbytek leží na zemi u stolu.', 'Inventory full – the rest is lying on the ground by the table.'), kind: 'info' });
     this.g.hud.openCustom('', (el) => {
@@ -358,7 +361,8 @@ export class Finale {
       row(L('Jatečná výtěžnost', 'Dressing percentage'), `${num(dp, 2)} %`, true);
       row(L('Kůže', 'Skin'), `${num(skin)} g`);
       row(L('Referenční hodnota plemene', 'Breed reference value'), `${num(b.dp, 2)} %`);
-      h('p', 'small', L('Získáno: kůže 1×, maso 2×, tlapky 4×, kosti 1×, hadr 1×. Výsledek je zapsán v deníku.', 'Gained: skin 1×, meat 2×, paws 4×, bones 1×, rag 1×. The result is stored in the logbook.'), el);
+      row(L('Zpracování', 'Processing'), outcomeText(pg));
+      h('p', 'small', L(`Získáno: kůže 1×, maso ${2 + pg.bonusMeat}×, tlapky 4×, kosti 1×, hadr 1×. Výsledek je zapsán v deníku.`, `Gained: skin 1×, meat ${2 + pg.bonusMeat}×, paws 4×, bones 1×, rag 1×. The result is stored in the logbook.`), el);
       if (this.results.length === 1)
         h('p', 'warn', L('Tohle číslo si pamatuj – jatečná výtěžnost je jádro tvé bakalářky!', 'Remember this number – dressing percentage is the core of your thesis!'), el);
       const b2 = h('button', 'primary', L('Pokračovat', 'Continue'), el);

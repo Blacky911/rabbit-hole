@@ -1,4 +1,6 @@
 export default async function (page, out) {
+  // the processing mini-game is covered by r17d – here processing resolves instantly (quick)
+  await page.evaluate(() => { window.__skipProc = true; });
   const g = (fn, arg) => page.evaluate(fn, arg);
   const space = async (n = 8) => { for (let i = 0; i < n; i++) { await page.keyboard.press('Space'); await page.waitForTimeout(110); } };
   const breed = process.env.BREED || 'cs';
