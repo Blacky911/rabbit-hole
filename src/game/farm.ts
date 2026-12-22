@@ -16,6 +16,7 @@ import { h } from '../ui/dom';
 import { iconEl } from '../ui/icons';
 import type { MapMarker } from '../ui/map';
 import { breedName, feedName } from '../ui/raisingPanels';
+import { outcomeText, processGame, quickOutcome, quickProcessing, setQuickProcessing } from '../ui/processGame';
 import { PROP_ZONES } from '../world/garden';
 import { HUTCH, hutchPoint } from '../world/hutch';
 import { rng } from '../world/lowpoly';
@@ -772,7 +773,14 @@ export class Farm {
   private openTable(): void {
     this.g.hud.openCustom('farm', (el) => {
       h('h2', '', L('Porážkový stůl', 'Slaughter table'), el);
-      h('p', 'small', L('Vyber králíka ke zpracování (proběhne mimo obraz). Dostaneš maso, kůži, tlapky a kosti; jatečná výtěžnost se zapíše do knihy chovu [J].', 'Pick a rabbit to process (happens off-screen). You get meat, skin, paws and bones; the dressing percentage goes into the farm book [J].'), el);
+      h('p', 'small', L('Vyber králíka ke zpracování. Dostaneš maso, kůži, tlapky a kosti; jatečná výtěžnost se zapíše do knihy chovu [J].', 'Pick a rabbit to process. You get meat, skin, paws and bones; the dressing percentage goes into the farm book [J].'), el);
+      // the step-by-step mini-game, or quick processing (no mini-game) for routine farm work
+      const qb = h('button', quickProcessing() ? 'primary' : '', quickProcessing() ? L('⚡ Rychlé zpracování: ZAP (bez minihry)', '⚡ Quick processing: ON (no mini-game)') : L('🔪 Zpracování krok za krokem (minihra) – přepnout na rychlé', '🔪 Step-by-step processing (mini-game) – switch to quick'), el);
+      qb.style.cssText = 'display:block;margin:0 0 8px;font-size:12px';
+      qb.onclick = () => {
+        setQuickProcessing(!quickProcessing());
+        this.g.hud.refresh();
+      };
       const acts = h('div', 'acts', undefined, el);
       let any = false;
       this.boxes.forEach((r, i) => {
@@ -801,7 +809,10 @@ export class Farm {
     const condAdj = r.weight < weightAt(b, r.age) * 0.85 ? -2 : 0;
     const dp = Math.round((b.dp + ageAdj + condAdj + (this.rand() - 0.5) * 2.4) * 100) / 100;
     const carcass = Math.round((live * dp) / 100);
-    const meat = Math.max(1, Math.round(carcass / 700));
+    const meat0 = Math.max(1, Math.round(carcass / 700));
+    // processing mini-game (rating / pelt / bonus trimmings only – the numbers above stay); quick when switched off
+    const pg = quickProcessing() ? quickOutcome() : await processGame(g, { name: r.name, breed: r.breed, live, carcass });
+    const meat = meat0 + pg.bonusMeat;
     await g.fade(() => {
       this.remove(i, 1);
       this.syncVisuals();
@@ -829,6 +840,7 @@ export class Farm {
         S(L('Jatečný trup', 'Carcass'), `${num(carcass)} g`);
         S(L('Jatečná výtěžnost', 'Dressing percentage'), `${num(dp, 2)} %`, true);
         S(L('Referenční hodnota (studie)', 'Reference value (study)'), `${num(b.dp, 1)} %`);
+        S(L('Zpracování', 'Processing'), outcomeText(pg));
         h('p', 'small', L(`Získáno: maso ${meat}×, kůže 1×, tlapky 4×, kosti 1×. Maso uvaříš v kuchyni nebo ho prodáš.`, `Gained: meat ${meat}×, skin 1×, paws 4×, bones 1×. Cook the meat in the kitchen or sell it.`), el);
         h('button', 'primary', L('Pokračovat', 'Continue'), el).onclick = () => {
           g.hud.closeWindow();

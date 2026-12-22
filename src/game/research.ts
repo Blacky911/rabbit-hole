@@ -21,6 +21,7 @@ import {
 import { GARDEN_HALF, HOUSE_SPOTS, LAYOUT } from '../world/garden';
 import { HUTCH, HutchModel, hutchPoint } from '../world/hutch';
 import { nailGame } from '../ui/nailgame';
+import { outcomeText, processGame } from '../ui/processGame';
 import { h } from '../ui/dom';
 import { ball, box, cone, cyl, group, rng } from '../world/lowpoly';
 import type { Game, Interactable } from './game';
@@ -560,7 +561,7 @@ export class Research {
   openElderTable(): void {
     const render = (el: HTMLDivElement) => {
       h('h2', '', L('Cvičný jatečný rozbor', 'Practice carcass analysis'), el);
-      h('p', 'small', L('Starší králíci z loňského pokusu – nejsou součástí tvé studie. (Proběhne mimo obraz.)', "Older rabbits from last year's trial – not part of your study. (Happens off-screen.)"), el);
+      h('p', 'small', L('Starší králíci z loňského pokusu – nejsou součástí tvé studie. Ideální na nácvik zpracování krok za krokem.', "Older rabbits from last year's trial – not part of your study. Ideal for practising the processing step by step."), el);
       const acts = h('div', 'acts', undefined, el);
       this.elders.forEach((e) => {
         if (!e.alive) return;
@@ -577,6 +578,8 @@ export class Research {
     const live = Math.round(e.weight * 0.97);
     const dp = Math.round((BREEDS[e.breed].dp - 1.5 + (this.rand() - 0.5) * 2) * 100) / 100;
     const carcass = Math.round((live * dp) / 100);
+    // processing mini-game (practice: only a rating / pelt grade, the numbers above stay)
+    const pg = await processGame(this.g, { name: e.name, breed: e.breed, live, carcass });
     await this.g.fade(() => {
       e.alive = false;
       const s = this.elderSlots[i];
@@ -588,7 +591,7 @@ export class Research {
     }, 900);
     this.g.sfx('bone_crack', { volume: 0.4 });
     const gear = this.g.gear;
-    const dropped = gear.giveOrDrop('skin', 1) + gear.giveOrDrop('meat', 2) + gear.giveOrDrop('paw', 4) + gear.giveOrDrop('bones', 1) + gear.giveOrDrop('cloth', 1);
+    const dropped = gear.giveOrDrop('skin', 1) + gear.giveOrDrop('meat', 2 + pg.bonusMeat) + gear.giveOrDrop('paw', 4) + gear.giveOrDrop('bones', 1) + gear.giveOrDrop('cloth', 1);
     if (dropped > 0)
       events.emit('toast', { text: L('Inventář je plný – zbytek leží na zemi u stolu.', 'Inventory full – the rest is lying on the ground by the table.'), kind: 'info' });
     const left = this.elders.filter((x) => x.alive).length;
@@ -607,7 +610,8 @@ export class Research {
         row(L('Porážková hmotnost', 'Slaughter weight'), `${num(live)} g`);
         row(L('Jatečný trup', 'Carcass'), `${num(carcass)} g`);
         row(L('Jatečná výtěžnost', 'Dressing percentage'), `${num(dp, 2)} %`, true);
-        h('p', 'small', L('Získáno: kůže 1×, maso 2×, tlapky 4×, kosti 1×, hadr 1×. V dílně v kůlně si z toho můžeš něco vyrobit.', 'Gained: skin 1×, meat 2×, paws 4×, bones 1×, rag 1×. You can craft something from it at the shed workbench.'), el);
+        row(L('Zpracování', 'Processing'), outcomeText(pg));
+        h('p', 'small', L(`Získáno: kůže 1×, maso ${2 + pg.bonusMeat}×, tlapky 4×, kosti 1×, hadr 1×. V dílně v kůlně si z toho můžeš něco vyrobit.`, `Gained: skin 1×, meat ${2 + pg.bonusMeat}×, paws 4×, bones 1×, rag 1×. You can craft something from it at the shed workbench.`), el);
         const b2 = h('button', 'primary', L('Pokračovat', 'Continue'), el);
         b2.onclick = () => {
           this.g.hud.closeWindow();
