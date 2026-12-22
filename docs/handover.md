@@ -1,4 +1,4 @@
-# Handover – Rabbit Hole (stav k 22. 12. 2026, v0.16.0 – všechny režimy hotové; telefon s aplikacemi, ryby jako zvěř, rozebírání výbavy)
+# Handover – Rabbit Hole (stav k 23. 12. 2026, v0.17.0 – všechny režimy hotové; Android telefon, loot okna, pasti, míření, dalekohled, minihra zpracování)
 
 Dárková webová hra pro studentku zootechniky (bakalářka o jatečné výtěžnosti králíků). Three.js + TypeScript + Vite,
 vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnice i gamepad (hraje se i na ASUS ROG Ally).
@@ -41,12 +41,24 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
   zvěř zmrazit (`W.frozen`), před střelbou vyprázdnit šípy (sdílený limit), mířit přes override `gm.aimTarget` na střed zvířete.
 
 ## Architektura (src/)
-- Telefon (v0.16.0): `Hud.openPhone(app, temp?, closable)` = okno `phone` (na šířku, `.phone-win`), `hud.phoneApps: PhoneApp[]` (mapa je vestavěná,
-  `gear` přidá `cook`/`craft` = `renderRecipes(el, station, view=true)`, `farm` přidá `market`/`farmbook`), `phoneTemp` = jednorázová aplikace
-  (výběr plemene, `closable=false`). M = telefon s mapou, P = plocha. `hud.refresh()` překreslí aplikaci (drží scroll).
-- Ryby (v0.16.0): `FISH_PARTS` v `data/items.ts`, `gear.gutFish` (čepel z `wildlife.BLADES`), `gear.salvageOf/salvage` = rozebrání (½ receptu nahoru).
-  Úložiště: `place()` v `openStorage` (přesun/sloučení/prohození i napříč, limity munice), `storeMode` 'move' | 'arrange', `storeDrag`.
-- Luk: `combat.drawCancelled` (pravé tl. / Q / Space = povolit), `player.drawingBow` blokuje skok. Zvěř: `a.arrows` → 50 % šípů zpět, `LIE` = poloha mrtvoly.
+- Telefon (v0.17.0, Android na výšku): `Hud.openPhone(app, temp?, closable)` = okno `phone` (`.phone-win`), vestavěné aplikace map/msgs/ach/help/system
+  (system = pauza; `openWindow('pause')` → `openPhone('system')` + `phonePause`, zavření telefonu = `onResume`), moduly přidávají do `hud.phoneApps`
+  (`gear`: cook/craft, `research`: log = deník, `rabbitInfo.ts`: rabbits, `farm`: market/farmbook; `PhoneApp.color`). `phoneGo(app)` + `phoneStack`
+  = Android zpět (`phoneBack()`; prázdný zásobník = zavřít), ○ maže historii, ▢ nedávné. `phoneTemp` = jednorázová aplikace (výběr plemene).
+  Hovory: `dialog.onLine` (do `hud.messages` = Zprávy, hovor profesora zavře telefon), `onCallEnd` (toast). Tutoriál čeká, až je telefon zavřený.
+  Widget úkolu na ploše = `hud.objText`. Esc / pad B = zpět, M mapa (pad View i v UI), P plocha, J deník.
+- Loot (v0.17.0): `gear.openStore(inv, {title, name, acts, onEmpty, takeOnly})` = obecné dvoustranné okno (komoda/regál/lednice přes `openStorage`).
+  Zvěř: `wildlife.makeLoot(a)` (KINDS.drops + `extra` šance + `gear.lootBonus()` talisman + šípy 50 %) → `a.loot`, `process()` otevře okno, prázdné = mršina pryč.
+  Ryby: `gear.gutFish` → `piles` (vykuchaná ryba na zemi s lootem, save `gear.piles`). Jen nůž (`wildlife.BLADES = ['knife']`).
+  `gear.clearGround()` (z `refillLine()` = nový den): drops, piles, mršiny pryč. Koš v inventáři (`binAsk`). Hromada haraburdí `buildJunkHeap` (`junkLeft` 3/den).
+- Recepty (v0.17.0): `RECIPES` se skupinami → karty (`recTab`), `NEED_ANY` zástupné suroviny (leather, shaft, tip, anyfish, game) – `needHave/needTake`.
+  Šípy: `ammoCap` = 5 + 20 za každý toulec daného druhu (`GEAR.quiver`, `QUIVER_OF`), `Inventory.group` vypnuté, opasek max 2 toulce, `wearOnBack()`
+  (toulec ve slotu back), `gear.wear(id)`. Pasti: `game/traps.ts` (`traps.place/lure/spring`, save `d.traps`), zvěř v `wildlife.step` jde k pasti (`a.lure`).
+  Skrýš: `garden.secretShells` (smrčky `buildSpruces`), sebrání v `nature.update` (výskok), `gear.found.magnum`, `combat.magnumIn` (1,7×).
+- Míření / dalekohled (v0.17.0, `game/aim.ts`): pravé tl. přepíná mířidla, pad LT drží; B / d-pad vlevo dalekohled. Obloha `game/sky.ts` (`env.dark`).
+- Odznaky: `achievements.setOwner(name)` – klíč `rh.achievements@<jméno>` (v0.16.1).
+- Ryby (v0.16.0): `FISH_PARTS` v `data/items.ts`, `gear.salvageOf/salvage` = rozebrání (½ receptu nahoru). Úložiště: `place()`, `storeMode`, `storeDrag`.
+- Luk: `combat.drawCancelled` (Q / Space / pad B = povolit), `player.drawingBow` blokuje skok. Zvěř: `LIE` = poloha mrtvoly.
 - `main.ts` – úvodní menu (`ui/menu.ts`, výběr režimu) → `new Game(el, ui, name, mode)`, `game.load()` při „Pokračovat“, `game.start()`.
 - `game/modes.ts` – `GameMode`, karty režimů (`ready` = hratelný), `saveKey(mode)` (příběh dál `rh.save.v1`, ostatní `rh.save.<mode>.v1`),
   `MODE_KEY` = naposledy zvolený režim. `Game.hasSave(mode)/clearSave(mode)`, `game.mode`, `game.toMainMenu()` (pauza → 🏠 Hlavní menu = reload).
@@ -142,6 +154,9 @@ výzkumné jsou vypnuté, když `research.raising` chybí) a jak udělat vlastn�
 Uživatel má pár drobných připomínek, které pošle později (zatím nezadané) – až přijdou, zpracovat jako běžný číslovaný seznam.
 
 ## Historie posledních verzí
+- v0.17.0 (23. 12.): 23 připomínek z Výzkumu – Android telefon (zpět, zprávy, nastavení = pauza, deník, Králíci, odznaky), loot okna, jen nůž,
+  pasti, toulce po druzích, karty craftingu + suroviny z víc zvířat, talisman, haraburdí, koš, míření s mířidly, dalekohled, měsíc a hvězdy,
+  skrytý Magnum, minihra zpracování králíka. v0.16.1: odznaky podle jména hráče.
 - v0.16.0 (22. 12.): 20 připomínek z Výzkumu – telefon (mapa, kuchařka, dílna, výběr plemene, trh/kniha na farmě), bez hodin, den 14 min,
   ryby jako zvěř + rybí recepty, rozebírání výbavy, přeskládání úložišť, pevné okno inventáře, povolení tětivy, šípy zpět, oprava mrtvol a podlahy.
 - v0.14.0 Přežití · v0.14.1 lopata zmrazí mutanta, přikrčení, obcházení budov zvěří · v0.15.0 modulární batohy/opasky/moduly, stehenní brašna,

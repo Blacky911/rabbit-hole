@@ -60,7 +60,7 @@ export default async function (page, out) {
   await g(() => window.__game.hud.phoneGo('craft'));
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${out}/a05-phone-craft.png` });
-  await page.keyboard.press('Escape');
+  await g(() => window.__game.hud.closeWindow());
   await page.waitForTimeout(300);
 
   // ---- 5: breed choice on the phone (build the hutch first)
@@ -79,8 +79,9 @@ export default async function (page, out) {
   await page.click('.bcard:nth-child(5)');
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${out}/a07-breeds-sel.png` });
-  const bs = await g(() => { const a = document.querySelector('.ph-app'); return { cards: document.querySelectorAll('.bcard').length, scroll: a.scrollHeight - a.clientHeight, det: document.querySelector('.bdet').scrollHeight - document.querySelector('.bdet').clientHeight, esc: 0 }; });
-  ok('5 breed choice on the phone, no scrolling', bs.cards === 9 && bs.scroll <= 2, JSON.stringify(bs));
+  // round 17: portrait phone – all 9 tiles fit on the first screen, the details below them scroll
+  const bs = await g(() => { const a = document.querySelector('.ph-app').getBoundingClientRect(); const gr = document.querySelector('.breeds').getBoundingClientRect(); return { cards: document.querySelectorAll('.bcard').length, fits: gr.bottom <= a.bottom + 1 && gr.right <= a.right + 1 }; });
+  ok('5 breed choice on the phone: all 9 tiles on the first screen', bs.cards === 9 && bs.fits, JSON.stringify(bs));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   ok('5 breed choice cannot be closed', (await g(() => window.__game.hud.window)) === 'phone');

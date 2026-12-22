@@ -132,3 +132,27 @@ Zkouškové zrušeno (21. 12.).
 - [x] 18 Liška chodí méně často (10 % místo 22 %), ostatní zvěř o trochu častěji (spawn 40–75 s místo 45–85 s).
 - [x] 19 Starší králíci mají při každé hře náhodná jména (ze zásobníku jmen, jiná než pokusní).
 - [x] 20 Vybavení a nástroje jdou v inventáři rozebrat („🔧 Rozebrat“) na polovinu materiálu z receptu (zaokrouhleno nahoru); jednorázový recept jde pak vyrobit znovu.
+
+### v0.17.0 – 2. kolo připomínek z Výzkumu (23. 12.)
+- [x] 1 Zvěř se generuje promíchaně (stejný druh nejvýš 2× za sebou, nedávné druhy mají nižší váhu).
+- [x] 2 + 23 Toulce: bez toulce 5 šípů od každého druhu, každý druh má vlastní toulec (+20), na opasek max 2 toulce, toulec jde i na batoh nebo rovnou na záda; „toulec se šípy“ v kůlně dá skutečný toulec (hned na sebe) a je vidět na postavě.
+- [x] 3 Liščí šála se kreslí přes vestu / kabát.
+- [x] 4 Měsíc a hvězdy (nad mraky/deštěm schované), noční světlo od měsíce sedí s odlesky v jezírku.
+- [x] 5 Dalekohled (B / d-pad vlevo): přiblížení, dvě čočky, popisky zvěře se vzdáleností; bez střelby.
+- [x] 6 Lišek o něco víc (~15 % díky promíchání).
+- [x] 7 Režim míření (pravé tlačítko přepíná, ovladač LT): menší rozptyl, mířidla podle zbraně (pistole, puška s puškohledem, brokovnice kolimátor, luk kříž), přiblížení; luk povolit Q / mezerník / B.
+- [x] 8 Past na zvěř (dílna): položit z inventáře, zvěř v okolí 9 m přijde, 75 % se chytí, jinak past sklapne a zvíře uteče; E = sebrat / nastražit znovu.
+- [x] 9 Prkno z 3 polínek; trvalá hromada haraburdí za stodolou (3× denně, šrot / provaz / hadr / prkno / hřebík).
+- [x] 10 Věci na zemi (i vykuchané ryby a mršiny) po noci zmizí; v inventáři „🗑️ Do koše“ (potvrzení druhým klikem).
+- [x] 11 Méně receptů: místo variant jedna položka se zástupnou surovinou („kůže“ = králičí/zaječí/rybí, „ryba nebo filé“, „maso“…); kuchyň 11 jídel.
+- [x] 12 Příběh bez teploty a počasí na obrazovce.
+- [x] 13 Telefon jako Android na výšku: plocha s ikonami a widgetem úkolu, ← v liště, navigace ◁ ○ ▢ (zpět = odkud jsi přišla, nakonec do hry), aplikace Mapa, Zprávy (historie hovorů), Kuchařka, Dílna, Deník, Králíci, Odznaky, Nápověda, Nastavení (= pauza, Esc). Hovor s profesorem zavře telefon, tutoriál nejdřív zavěsí a pak teprve chce mapu; další hovor čeká, až telefon zavřeš.
+- [x] 14 Loot: zpracování zvěře i kuchání ryb otevře okno s obsahem (přetáhnout / kliknout / „Vzít vše“); po vybrání všeho zbytky zmizí; vykuchaná ryba leží na zemi, dokud ji nevybereš.
+- [x] 15 Zpracovat zvěř i rybu jde jen nožem.
+- [x] 16 Minihra zpracování králíka (viz níže / blok D).
+- [x] 17 Aplikace Králíci: články a plemena; jeden „dědův zápisník“ nenápadně prozradí skrýš – 6× broky Magnum (1,7× zranění, nabíjí se první) ve špičce třetího ze 4 zakrslých smrčků u plotu (sebrat ve výskoku).
+- [x] 18 Crafting po kartách (Oblečení a zbroj, Rozšíření inventáře, Lov a zbraně, Léčení, Pro králíky, Materiál); nové suroviny drápy, tesák, šlachy, kosti ze zvěře; lepší věci (krosna, velká brašna, kabát, pás, talisman) chtějí suroviny z víc zvířat.
+- [x] 19 Lovecký talisman: +1 od každé suroviny ze zvěře i ryb.
+- [x] 20 Váha: tlačítko „📖 Zapsat do deníku“; deník je aplikace v telefonu (J).
+- [x] 21 Odznaky zvlášť pro každé jméno hráče (dosavadní společné dostane první hráč po aktualizaci) – v0.16.1.
+- [x] 22 Legenda mapy kreslí stejnou šipku hráče jako mapa.

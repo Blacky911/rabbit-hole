@@ -37,6 +37,10 @@ export default async function (page, out) {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   ok('13 Esc from a directly opened app = back to the game', (await st()).w === 'none', JSON.stringify(await st()));
+  await page.waitForTimeout(1500);
+  ok('13 next call comes after the phone is closed', await g(() => window.__game.dialog.open && window.__game.tutorial.step === 2));
+  for (let i = 0; i < 30 && (await g(() => window.__game.dialog.open)); i++) await space(1);
+  await page.waitForTimeout(300);
   await page.keyboard.press('KeyP');
   await page.waitForTimeout(500);
   await g(() => window.__game.hud.phoneGo('map'));
@@ -66,8 +70,7 @@ export default async function (page, out) {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   ok('13 Esc on home closes the phone', (await st()).w === 'none', JSON.stringify(await st()));
-  await page.waitForTimeout(800);
-  ok('13 next call comes after the phone is closed', await g(() => window.__game.dialog.open && window.__game.tutorial.step === 2));
+
 
   // Esc in the game = Settings app, game paused; back + back resumes
   for (let i = 0; i < 10 && (await g(() => window.__game.dialog.open)); i++) { await g(() => window.__game.dialog.skip()); await space(1); }

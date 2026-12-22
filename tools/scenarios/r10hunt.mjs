@@ -40,7 +40,12 @@ export default async function (page, out) {
       await new Promise((r) => setTimeout(r, 300));
       const it = gm['nearestInteractable']();
       const lbl = it?.label();
+      if (!gm.combat.owned.includes('knife')) gm.combat.owned.push('knife');
       it?.act();
+      // round 17: the kill opens a loot window – take everything, the carcass goes
+      await new Promise((r) => setTimeout(r, 200));
+      [...document.querySelectorAll('.stwin .acts button')].find((b) => /Vzít vše/.test(b.textContent))?.click();
+      await new Promise((r) => setTimeout(r, 300));
       return { lbl, left: W.animals.length };
     }, k);
     ok(`kill + process ${k}`, /Zpracovat/.test(r.lbl ?? '') && r.left === 0, JSON.stringify(r));
@@ -53,6 +58,7 @@ export default async function (page, out) {
   // ammo limits
   const am = await g(() => {
     const gm = window.__game; const inv = gm.state.inventory;
+    inv.slots = inv.slots.map(() => null); // round 17: the loot (bones, claws, sinew…) filled the backpack
     const a = inv.add('ammo9', 40); const s = inv.add('shells', 10);
     inv.add('ropebelt', 1); gm.gear.equipFromSlot(inv.slots.findIndex((x) => x?.id === 'ropebelt'));
     inv.add('pouch', 1); gm.gear.equipFromSlot(inv.slots.findIndex((x) => x?.id === 'pouch'));
