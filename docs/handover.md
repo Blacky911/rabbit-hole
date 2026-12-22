@@ -1,4 +1,4 @@
-# Handover – Rabbit Hole (stav k 21. 12. 2026, v0.14.0 – všechny herní režimy hotové: Aréna, Volné hraní, Přežití)
+# Handover – Rabbit Hole (stav k 22. 12. 2026, v0.15.0 – všechny herní režimy hotové + přikrčení, modulární výbava, natahování luku)
 
 Dárková webová hra pro studentku zootechniky (bakalářka o jatečné výtěžnosti králíků). Three.js + TypeScript + Vite,
 vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnice i gamepad (hraje se i na ASUS ROG Ally).
@@ -34,6 +34,9 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
   `r8scene`, `r9`, `r9reload`, `r10env`, `r10hunt`, `r10mutants`, `r10specials`, `brood` pro všech 9 plemen, `node tools/padtest.mjs <url> <out>`,
   `node tools/padarena.mjs <url> <out>` (aréna jen gamepadem), `MODE=survival survival` (Přežití: pravidla, krmení, opravy, 3 noci, útěk, zabití, reload, konec hry, smrt hladem), `node tools/padsurv.mjs <url> <out>` (Přežití gamepadem), `SIDE=<0-3> MODE=survival survdbg` (ladění cesty mutanta od plotu), `MODE=survival squash` (lopata), `MODE=survival crouch` (přikrčení, plachost zvěře, obcházení budov), `MODE=survival gear2` (moduly, váha, migrace, luk a šípy), `MODE=survival gearlook` (výbava na postavě), `FROM=x,z TO=x,z KIND=deer MODE=survival wilddbg` (trasa zvířete), `MODE=free farm` (farma: start, krmení, noci, vrh, křížení, odstav, prodej, rozbor, reload), `node tools/padfarm.mjs <url> <out>` (farma gamepadem), `MODE=arena arena` a `MODE=arena ARENA_ALL=1 arena` (aréna; `MODE=<režim>` v `shot.mjs` klikne na kartu režimu, `ARENA_ALL` zaškrtne testery).
 - Ladicí přístup v prohlížeči: `window.__game` (instance `Game`).
+- Poslední plná regrese (v0.15.0, 24 scénářů) prošla. Známé flaky: `padtest` (občas neotevře mapu), `elders`, `gear2` při souběhu.
+  Tipy z `gear2`: v dlouhých testech v Přežití držet jídlo/HP/hodiny přes `setInterval` (jinak postava vyhladoví nebo začne noc),
+  zvěř zmrazit (`W.frozen`), před střelbou vyprázdnit šípy (sdílený limit), mířit přes override `gm.aimTarget` na střed zvířete.
 
 ## Architektura (src/)
 - `main.ts` – úvodní menu (`ui/menu.ts`, výběr režimu) → `new Game(el, ui, name, mode)`, `game.load()` při „Pokračovat“, `game.start()`.
@@ -55,10 +58,20 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
   obcházení budov přes rohy `route()`), `onRaid()` hryže plot/králíkárnu (`GNAW`), `eat()` = sežraný králík, `endNight('dawn'|'fled'|'killed')` → `morning()`
   (hlad králíků, balíček munice, nový králík každé 3 noci, nové místo na plotě `side`), `gameOver()` + žebříček `rh.survival.best`, save `d.survival`.
   `Colliders.resolve(..., limit=false)` pro mutanty mimo plot.
-- `game/pathing.ts` – obcházení budov přes rohy (`route`, `BLOCKS` = dům vč. žebříku, kůlna, stodola, skleník) pro mutanty v Přežití i zvěř.
+- `game/pathing.ts` – obcházení budov přes rohy (`route`, `BLOCKS` = dům vč. žebříku přes `growBlock`, kůlna, stodola, skleník) pro mutanty v Přežití i zvěř.
+- Přikrčení (v0.14.1): `player.crouched` (Ctrl/C přepíná, gamepad RS = akce `Crouch`, mezerník postaví), rychlost ×0,45, bez sprintu, póza aditivně v `applyAct`.
+  Zvěř (`wildlife.ts`): dosah všimnutí ×0,3 při přikrčení, `alert` 1,6 s (zvedne hlavu) před útěkem, tichý zásah ×2, `stuckT` → `unstick()`, klouže po zdi domu.
+  Pozn.: Ctrl+W prohlížeč zablokovat nedovolí (zavře záložku) – proto alternativa C.
+- Lopata (v0.14.1): `Boss.squash()` vždy přepne do `stunned` a zruší speciál; ze `stunned` odejde až po `squashT <= 0`. Zplacatělá zvěř se nehýbe.
 - Výbava (v0.15.0): `GEAR[id]` má `weight`, `mounts` (batohy/opasky), `slot: 'mod'` = modul na úchyt; `gear.mods = { back, belt }`, `gear.change()` mění výbavu atomicky
-  (vše se musí vejít), `attachMod/detachMod`, `weight()/speedMul()` (Vitals násobí rychlost), `ammoCap` (sumky, toulce, pás), `Inventory.group` = šípy sdílí limit.
-  Luk: `combat.arrowType/nocked`, `drawT` (natahování), `ARROW_VS` (násobky na mutanty/zvěř), `wildlife.hit(..., arrow)` → `spoiled` = poloviční kořist.
+  (vše se musí vejít), `attachMod/detachMod`, `weight()/speedMul()` (1,5 %/kg, max −30 %, Vitals násobí rychlost), `ammoCap` (sumky, toulce, pás),
+  `Inventory.group` = šípy sdílí limit (10 + 20/toulec + 10 pás). Batohy: sack 4/1, bag 6/2, framepack 8/3 (místa/úchyty); opasky ropebelt 2, leatherbelt 3,
+  bandolier 4 úchyty; moduly clothpocket +1, pocket +2, bigpouch +4, pouch (munice), quiver (+20 šípů); slot `leg`: legbag +2, deerlegbag +3.
+  Materiál receptů podle četnosti zvěře (zajíc nejčastější → levné moduly). Dýmák a prut jsou předměty (`gear.has('rod'|'smoker')`), migrace starých savů v `gear.restore`.
+  Inventář: sloupec postavy s panelem úchytů (`data-mnt`), hlavička s váhou. Na postavě kreslí `player.setGear` (`moduleMesh`).
+  Luk: `combat.arrowType/nocked`, `drawT` (natahování, plný `DRAW_FULL` 1,1 s, násobek 0,45–1,2), ukazatel nátahu pod zaměřovačem, R / pad X = `cycleArrows`,
+  `ARROW_VS` (arrow 0,85/0,85, arrowhunt 0,5/1,4, arrowwar 1,6/1,2 – mutanti/zvěř), `wildlife.hit(..., arrow)` → útočný šíp = `spoiled` = poloviční kořist.
+  Aréna dává opasek leatherbelt/bandolier se sumkami (+ toulec u luku).
 - `game/game.ts` – scéna, smyčka `frame()`, interaktivní místa (`interactables`, `nearestInteractable`), ukládání (`save/load`, klíč `rh.save.v1`),
   mapa/markery, `setTimeOfDay` (override pro finále), `nextMorning(session)`.
 - `game/research.ts` + `raising.ts` – příběh: stavba králíkárny, výběr plemene, výkrm po obdobích, deník, spánek. `setCycles()` = počet období.
@@ -120,9 +133,14 @@ výzkumné jsou vypnuté, když `research.raising` chybí) a jak udělat vlastn�
 ## Odložené drobnosti
 Uživatel má pár drobných připomínek, které pošle později (zatím nezadané) – až přijdou, zpracovat jako běžný číslovaný seznam.
 
+## Historie posledních verzí
+- v0.14.0 Přežití · v0.14.1 lopata zmrazí mutanta, přikrčení, obcházení budov zvěří · v0.15.0 modulární batohy/opasky/moduly, stehenní brašna,
+  váha zpomaluje, dýmák a prut jako předměty, toulec jako modul, natahování luku + 3 druhy šípů. `zadani.txt` odstraněn z repa (v `.gitignore`, zůstává lokálně;
+  ve starší historii gitu je – přepis historie uživatel nechtěl).
+
 ## Další práce
-Fáze 5 – rezerva (22.–23. 12.): opravy z hraní, balanc (hlavně Přežití: rychlost hryzání `GNAW`, délka noci, balíčky munice), kontrola ovladače,
-odložené připomínky uživatele.
+Fáze 5 – rezerva (22.–23. 12., termín 23. 12.): opravy z hraní, balanc (Přežití: rychlost hryzání `GNAW`, délka noci, balíčky munice;
+váhy výbavy; síla šípů a nátahu), kontrola ovladače, odložené připomínky uživatele. Velké nové funkce už jen po dohodě – priorita je stabilita.
 
 ## Prompt pro nové vlákno
 > Pokračujeme na hře Rabbit Hole (/home/svarcm/AI/RabbitHole). Přečti si `docs/handover.md` a `docs/roadmap.md`.
