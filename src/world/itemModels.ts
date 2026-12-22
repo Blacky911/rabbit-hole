@@ -133,6 +133,8 @@ export function itemModel(id: string): THREE.Object3D {
           group(cyl(0.024, 0.024, 0.05, '#d9a62c', 8, { x, y: 0.125, z: 0.02 }), ball(0.024, '#b87333', 1, { x, y: 0.152, z: 0.02 })),
         ),
       );
+    case 'magnum':
+      return group(...[-0.12, 0, 0.12].map((z) => group(cyl(0.05, 0.05, 0.24, '#26262b', 8, { x: 0.02, y: 0.05, z, rz: Math.PI / 2 }), cyl(0.052, 0.052, 0.07, '#e0b43a', 8, { x: -0.13, y: 0.05, z, rz: Math.PI / 2 }))));
     case 'shells':
       return group(...[-0.12, 0, 0.12].map((z) => group(cyl(0.045, 0.045, 0.22, '#c23b2f', 8, { x: 0.02, y: 0.045, z, rz: Math.PI / 2 }), cyl(0.047, 0.047, 0.06, '#d9a62c', 8, { x: -0.12, y: 0.045, z, rz: Math.PI / 2 }))));
     case 'ammo762':

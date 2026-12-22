@@ -94,6 +94,44 @@ export class Garden {
     this.buildOrchard();
     for (const z of Object.values(PROP_ZONES)) this.exclude(z.x, z.z, z.w, z.d, 1.2);
     this.buildVegetation();
+    this.buildSpruces();
+  }
+
+  /** the hidden Magnum shells: a box tucked in the top of one of the dwarf spruces (jump for it like a high apple) */
+  secretShells: { x: number; z: number; obj: THREE.Object3D } | null = null;
+
+  /** a small grove of dwarf spruces in the west corner; grandpa hid a box of shells in the top of one of them */
+  private buildSpruces(): void {
+    const r = rng(1717);
+    const spots: [number, number][] = [];
+    for (const [cx, cz] of [[-40, -36], [-38, -38], [-40, 38], [-36, -40]] as [number, number][]) {
+      for (const [dx, dz] of [[0, 0], [2.6, 0.8], [0.9, 2.7], [-1.9, 2.1]] as [number, number][]) if (this.isFree(cx + dx, cz + dz)) spots.push([cx + dx, cz + dz]);
+      if (spots.length >= 4) break;
+      spots.length = 0;
+    }
+    spots.forEach(([x, z], i) => {
+      const s = 0.55 + r() * 0.08;
+      const t = new THREE.Group();
+      t.add(cyl(0.1, 0.14, 1.0 * s, '#5b3d24', 5, { y: 0.5 * s }));
+      for (let k = 0; k < 3; k++) t.add(cone((1.35 - k * 0.32) * s, 1.8 * s, k % 2 ? '#2f5e3a' : '#2a5434', 7, { y: (1.5 + k * 1.0) * s }));
+      t.position.set(x, 0, z);
+      t.rotation.y = r() * Math.PI * 2;
+      this.root.add(t);
+      this.colliders.addCircle(x, z, 0.3);
+      this.exclude(x, z, 0.5, 0.5, 1.2);
+      this.features.push({ kind: 'circle', x, z, r: 1.0, color: '#2f5e3a' });
+      if (i === 2) {
+        // a dark-red cardboard box hidden among the needles near the tip
+        const top = (1.5 + 2 * 1.0) * s;
+        const box3 = new THREE.Group();
+        box3.add(box(0.2, 0.1, 0.14, '#5a1e1a', { y: 0 }));
+        box3.add(box(0.205, 0.02, 0.145, '#c9a227', { y: 0.03 }));
+        box3.position.set(0.12, top - 0.05, 0.1);
+        box3.rotation.set(0.3, 0.6, -0.2);
+        t.add(box3);
+        this.secretShells = { x, z, obj: box3 };
+      }
+    });
   }
 
   update(dt: number, px: number, pz: number, camX: number, camZ: number, py = 0): void {

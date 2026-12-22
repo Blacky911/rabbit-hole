@@ -124,6 +124,7 @@ export class Input {
     if (!p.connected) return;
     if (ui) {
       if (p.pressed(BTN.B) || p.pressed(BTN.MENU)) this.press('Escape');
+      if (p.pressed(BTN.VIEW)) this.press('KeyM');
       return;
     }
     this.moveX = p.lx;

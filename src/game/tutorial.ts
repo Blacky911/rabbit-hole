@@ -62,6 +62,8 @@ export class Tutorial {
 
   update(): void {
     if (this.finished || this.talking) return;
+    // the next call waits until the phone (map…) is put away – it is the same phone
+    if (this.hud.window !== 'none') return;
     const s = STEPS[this.step];
     if (s.done && s.done(this.ctx)) {
       this.step++;

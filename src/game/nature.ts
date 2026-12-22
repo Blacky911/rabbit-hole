@@ -468,6 +468,16 @@ export class Nature {
     }
     this.appleCd -= dt;
     const p = g.player;
+    // grandpa's Magnum shells in the top of a dwarf spruce (the Rabbits app hints where)
+    const sec = g.garden.secretShells;
+    if (sec && g.gear.found.magnum && sec.obj.visible) sec.obj.visible = false;
+    if (sec && !g.gear.found.magnum && !g.arena && p.pos.y - p.floorY > 0.45 && p.floorY < 0.5 && Math.hypot(p.pos.x - sec.x, p.pos.z - sec.z) < 1.5) {
+      if (this.give('magnum', 6) > 0) {
+        g.gear.found.magnum = true;
+        sec.obj.visible = false;
+        events.emit('toast', { text: L('Krabička v koruně smrčku! Dědovy broky Magnum – bijí skoro dvakrát víc.', 'A box in the top of the spruce! Grandpa\'s Magnum shells – they hit almost twice as hard.'), kind: 'good' });
+      }
+    }
     if (p.pos.y - p.floorY < 0.45 || this.appleCd > 0 || p.floorY > 0.5) return;
     const trees = g.garden.appleTrees;
     for (let i = 0; i < trees.length; i++) {

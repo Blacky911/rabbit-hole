@@ -8,7 +8,7 @@ import type { MapFeature } from '../world/garden';
 import { iconEl } from './icons';
 import { h } from './dom';
 import { audio } from '../core/audio';
-import { drawMap, MARKER_KINDS, type MapMarker } from './map';
+import { drawMap, drawPlayerArrow, MARKER_KINDS, type MapMarker } from './map';
 
 export type WindowKind = 'none' | 'inventory' | 'map' | 'pause' | 'custom' | 'phone';
 
@@ -17,6 +17,8 @@ export interface PhoneApp {
   id: string;
   icon: string;
   name: () => string;
+  /** icon / app bar colour */
+  color?: string;
   /** extra class for the app's content area (reuse of a window's CSS, e.g. 'farm') */
   cls?: string;
   /** hidden on the home screen when false */
@@ -68,7 +70,7 @@ export class Hud {
     this.windowWrap = h('div', 'window-wrap', undefined, this.root);
     this.windowWrap.style.display = 'none';
     this.windowWrap.addEventListener('mousedown', (e) => {
-      if (e.target === this.windowWrap && this.window !== 'pause' && ((this.window !== 'custom' && this.window !== 'phone') || this.customClosable)) this.closeWindow();
+      if (e.target === this.windowWrap && this.window !== 'pause' && !this.phonePause && ((this.window !== 'custom' && this.window !== 'phone') || this.customClosable)) this.closeWindow();
     });
 
     events.on('toast', (p) => this.toast(p.text, p.kind));
@@ -84,6 +86,7 @@ export class Hud {
     this.objKey = key;
     this.objK.textContent = title;
     this.objV.textContent = text;
+    this.objText = text;
     this.objList.innerHTML = '';
     for (const it of list ?? []) h('li', it.done ? 'done' : '', (it.done ? '✔ ' : '• ') + it.text, this.objList);
   }
@@ -159,12 +162,18 @@ export class Hud {
       this.openPhone(kind === 'map' ? 'map' : 'home');
       return;
     }
+    if (kind === 'pause') {
+      // the pause menu lives in the phone (Settings); the game stays paused until the phone closes
+      this.openPhone('system');
+      this.phonePause = true;
+      this.renderPhoneApp(false);
+      return;
+    }
     this.closeWindow();
     this.window = kind;
     this.windowWrap.style.display = 'flex';
-    this.winEl = h('div', `panel window ${kind === 'pause' ? 'pause' : ''}`, undefined, this.windowWrap);
+    this.winEl = h('div', 'panel window', undefined, this.windowWrap);
     if (kind === 'inventory') this.renderInventory();
-    else if (kind === 'pause') this.renderPause();
   }
 
   private customRender: ((el: HTMLDivElement) => void) | null = null;
@@ -208,25 +217,52 @@ export class Hud {
     this.bigMap = null;
     this.phoneTemp = null;
     this.phoneBody = null;
+    this.phoneBar = null;
+    if (this.phonePause) {
+      this.phonePause = false;
+      this.onResume?.();
+    }
   }
 
   // ----------------------------------------------------------- the smartphone
-  /** apps on the phone (the map is built in; modules add the cookbook, workshop manual, market…) */
+  // A portrait Android-style phone: status bar, home screen with app icons, an app bar with ← back,
+  // and the navigation bar (◁ back · ○ home · ▢ recent apps). Everything goes through it: map, recipes,
+  // workshop manuals, breed choice, logbook, messages, help and the pause menu (Settings).
+  /** apps on the phone (built in: map, messages, help, badges, settings; modules add the rest) */
   phoneApps: PhoneApp[] = [];
   phoneApp = 'home';
   /** a one-off app shown on the phone (breed choice); `closable` false = must be finished */
   private phoneTemp: PhoneApp | null = null;
   private phoneBody: HTMLDivElement | null = null;
-  private phoneTitle: HTMLSpanElement | null = null;
-  private phoneDock: HTMLDivElement | null = null;
+  private phoneBar: HTMLDivElement | null = null;
+  private phoneRecent: string[] = [];
+  /** the phone was opened as the pause menu: closing it resumes the game */
+  phonePause = false;
+  /** messages from calls (the Messages app) */
+  messages: { who: string; name: string; text: string }[] = [];
+  /** current objective text for the home-screen widget */
+  private objText = '';
 
-  private mapApp: PhoneApp = { id: 'map', icon: '🗺️', name: () => L('Mapa', 'Map'), render: (el) => this.renderMap(el) };
+  private mapApp: PhoneApp = { id: 'map', icon: '🗺️', color: '#2f8f5b', name: () => L('Mapa', 'Map'), render: (el) => this.renderMap(el) };
+  private msgApp: PhoneApp = { id: 'msgs', icon: '💬', color: '#2f6fd0', name: () => L('Zprávy', 'Messages'), render: (el) => this.renderMessages(el) };
+  private helpApp: PhoneApp = { id: 'help', icon: '❓', color: '#7a5bd0', name: () => L('Nápověda', 'Help'), render: (el) => this.renderHelp(el) };
+  private achApp: PhoneApp = {
+    id: 'ach',
+    icon: '🏆',
+    color: '#c99a1c',
+    name: () => L('Odznaky', 'Badges'),
+    visible: () => !!this.achRender,
+    render: (el) => this.achRender?.(el),
+  };
+  private sysApp: PhoneApp = { id: 'system', icon: '⚙️', color: '#59616e', name: () => L('Nastavení', 'Settings'), render: (el) => this.renderPause(el) };
+  /** renders the badge list (set by the achievements module) */
+  achRender: ((el: HTMLDivElement) => void) | null = null;
 
   private allApps(): PhoneApp[] {
-    return [this.mapApp, ...this.phoneApps];
+    return [this.mapApp, this.msgApp, ...this.phoneApps, this.achApp, this.helpApp, this.sysApp];
   }
 
-  /** Open the phone on an app ('home' = the app grid). `temp` = a one-off app (e.g. the breed choice). */
+  /** Open the phone on an app ('home' = the home screen). `temp` = a one-off app (e.g. the breed choice). */
   openPhone(app = 'home', temp?: PhoneApp, closable = true): void {
     this.closeWindow();
     this.window = 'phone';
@@ -236,19 +272,27 @@ export class Hud {
     this.windowWrap.style.display = 'flex';
     const w = h('div', 'panel window phone-win', undefined, this.windowWrap);
     this.winEl = w;
-    h('div', 'ph-cam', undefined, w);
     const screen = h('div', 'ph-screen', undefined, w);
+    h('div', 'ph-cam', undefined, screen);
     const bar = h('div', 'ph-status', undefined, screen);
-    this.phoneTitle = h('span', 'ph-title', '', bar);
-    h('span', 'ph-icons', `▂▄▆█  📶  🔋 ${closable ? `· [Esc] ${L('zavřít', 'close')}` : ''}`, bar);
-    const body = h('div', 'ph-main', undefined, screen);
-    this.phoneDock = h('div', 'ph-dock', undefined, body);
-    this.phoneBody = h('div', 'ph-app', undefined, body);
+    h('span', 'ph-carrier', 'RH mobil', bar);
+    h('span', 'ph-icons', '📶 ▂▄▆█  🔋 87 %', bar);
+    this.phoneBar = h('div', 'ph-appbar', undefined, screen);
+    this.phoneBody = h('div', 'ph-app', undefined, screen);
+    const nav = h('div', 'ph-nav', undefined, screen);
+    const nb = (txt: string, title: string, fn: () => void) => {
+      const b = h('button', 'ph-navb', txt, nav);
+      b.title = title;
+      b.onclick = fn;
+    };
+    nb('◁', L('Zpět (Esc / B)', 'Back (Esc / B)'), () => this.phoneBack());
+    nb('○', L('Plocha', 'Home'), () => this.phoneGo('home'));
+    nb('▢', L('Nedávné aplikace', 'Recent apps'), () => this.phoneGo('recent'));
     this.renderPhoneApp(false);
     audio.play('ui_open');
   }
 
-  /** switch the open phone to another app */
+  /** switch the open phone to another app ('home', 'recent' or an app id) */
   phoneGo(app: string): void {
     if (this.window !== 'phone' || this.phoneTemp) return;
     this.phoneApp = app;
@@ -256,44 +300,48 @@ export class Hud {
     audio.play('ui_click');
   }
 
+  /** Android back: an app → the home screen, the home screen → close the phone. Returns false when it closed. */
+  phoneBack(): boolean {
+    if (this.window !== 'phone') return false;
+    if (this.phoneTemp) {
+      if (this.customClosable) this.closeWindow();
+      return false;
+    }
+    if (this.phoneApp !== 'home') {
+      this.phoneGo('home');
+      return true;
+    }
+    this.closeWindow();
+    return false;
+  }
+
   private renderPhoneApp(keepScroll: boolean): void {
     const body = this.phoneBody;
-    if (!body || !this.phoneDock || !this.phoneTitle) return;
+    const bar = this.phoneBar;
+    if (!body || !bar || !this.winEl) return;
     const apps = this.allApps().filter((a) => !a.visible || a.visible());
-    // dock: home + every app (hidden while a one-off app must be finished)
-    const dock = this.phoneDock;
-    dock.innerHTML = '';
-    dock.style.display = this.phoneTemp ? 'none' : '';
-    if (!this.phoneTemp) {
-      const hb = h('button', `ph-dapp ${this.phoneApp === 'home' ? 'on' : ''}`, undefined, dock);
-      h('span', 'i', '⌂', hb);
-      h('span', 'l', L('Plocha', 'Home'), hb);
-      hb.onclick = () => this.phoneGo('home');
-      for (const a of apps) {
-        const b = h('button', `ph-dapp ${this.phoneApp === a.id ? 'on' : ''}`, undefined, dock);
-        h('span', 'i', a.icon, b);
-        h('span', 'l', a.name(), b);
-        b.onclick = () => this.phoneGo(a.id);
-      }
-    }
     const top = keepScroll ? [body, ...body.querySelectorAll<HTMLElement>('*')].map((e) => e.scrollTop) : [];
     body.innerHTML = '';
     body.className = 'ph-app';
+    bar.innerHTML = '';
     this.bigMap = null;
     const app = this.phoneTemp ?? apps.find((a) => a.id === this.phoneApp);
+    this.winEl.classList.toggle('pause', app?.id === 'system');
     if (!app) {
-      this.phoneApp = 'home';
-      this.phoneTitle.textContent = L('Telefon', 'Phone');
-      const grid = h('div', 'ph-home', undefined, body);
-      for (const a of apps) {
-        const b = h('button', 'ph-hicon', undefined, grid);
-        h('span', 'i', a.icon, b);
-        h('span', 'l', a.name(), b);
-        b.onclick = () => this.phoneGo(a.id);
-      }
+      bar.style.display = 'none';
+      if (this.phoneApp === 'recent') this.renderRecent(body, apps);
+      else this.renderHome(body, apps);
       return;
     }
-    this.phoneTitle.textContent = `${app.icon} ${app.name()}`;
+    bar.style.display = '';
+    bar.style.background = app.color ?? '#2a3346';
+    if (!this.phoneTemp || this.customClosable) {
+      const back = h('button', 'ph-back', '←', bar);
+      back.title = L('Zpět', 'Back');
+      back.onclick = () => this.phoneBack();
+    }
+    h('span', 'ph-atitle', `${app.icon} ${app.name()}`, bar);
+    this.phoneRecent = [app.id, ...this.phoneRecent.filter((x) => x !== app.id)].slice(0, 6);
     if (app.cls) body.classList.add(...app.cls.split(' '));
     app.render(body);
     if (keepScroll) {
@@ -303,6 +351,79 @@ export class Hud {
       });
     }
   }
+
+  private appIcon(a: PhoneApp, parent: HTMLElement): void {
+    const b = h('button', 'ph-hicon', undefined, parent);
+    const i = h('span', 'i', a.icon, b);
+    i.style.background = a.color ?? '#3a4458';
+    h('span', 'l', a.name(), b);
+    b.onclick = () => this.phoneGo(a.id);
+  }
+
+  private renderHome(body: HTMLDivElement, apps: PhoneApp[]): void {
+    body.classList.add('ph-homescr');
+    // widget: the current task (what the professor wants now)
+    const wg = h('div', 'ph-widget', undefined, body);
+    h('div', 'k', L('📌 Úkol', '📌 Task'), wg);
+    h('div', 'v', this.objText || L('Žádný úkol', 'No task'), wg);
+    const dockIds = ['map', 'msgs', 'log', 'system'];
+    const grid = h('div', 'ph-home', undefined, body);
+    for (const a of apps) if (!dockIds.includes(a.id)) this.appIcon(a, grid);
+    const dock = h('div', 'ph-dock', undefined, body);
+    for (const id of dockIds) {
+      const a = apps.find((x) => x.id === id);
+      if (a) this.appIcon(a, dock);
+    }
+  }
+
+  private renderRecent(body: HTMLDivElement, apps: PhoneApp[]): void {
+    body.classList.add('ph-recent');
+    h('div', 'ph-rtitle', L('Nedávné aplikace', 'Recent apps'), body);
+    const list = this.phoneRecent.map((id) => apps.find((a) => a.id === id)).filter((a): a is PhoneApp => !!a);
+    if (!list.length) h('div', 'small', L('Zatím nic.', 'Nothing yet.'), body);
+    for (const a of list) {
+      const c = h('button', 'ph-rcard', undefined, body);
+      const hd = h('span', 'hd', `${a.icon} ${a.name()}`, c);
+      hd.style.background = a.color ?? '#3a4458';
+      c.onclick = () => this.phoneGo(a.id);
+    }
+  }
+
+  private renderMessages(el: HTMLDivElement): void {
+    el.classList.add('ph-msgs');
+    if (this.objText) {
+      const pin = h('div', 'ph-pin', undefined, el);
+      h('b', '', L('📌 Aktuální úkol: ', '📌 Current task: '), pin);
+      pin.append(this.objText);
+    }
+    if (!this.messages.length) h('div', 'small', L('Žádné zprávy.', 'No messages.'), el);
+    let last = '';
+    for (const m of this.messages) {
+      if (m.name !== last && m.who !== 'player') h('div', 'ph-from', m.name, el);
+      last = m.name;
+      h('div', `ph-bub ${m.who === 'player' ? 'me' : ''}`, m.text, el);
+    }
+    requestAnimationFrame(() => (el.scrollTop = el.scrollHeight));
+  }
+
+  private renderHelp(el: HTMLDivElement): void {
+    el.classList.add('ph-help');
+    h('h3', '', L('Ovládání – klávesnice a myš', 'Controls – keyboard & mouse'), el);
+    h('div', 'controls', t('menu.controlsText'), el);
+    h('h3', '', L('Ovládání – gamepad', 'Controls – gamepad'), el);
+    h('div', 'controls', t('menu.padText'), el);
+    h('h3', '', L('Telefon', 'Phone'), el);
+    h(
+      'div',
+      'controls',
+      L(
+        'P otevře plochu telefonu, M rovnou mapu (na gamepadu tlačítko View). Esc / B = zpět, ○ = plocha, ▢ = nedávné aplikace. Esc na ploše telefon zavře; Esc ve hře otevře Nastavení (pauza).',
+        'P opens the phone home screen, M the map (gamepad: View). Esc / B = back, ○ = home, ▢ = recent apps. Esc on the home screen closes the phone; Esc in the game opens Settings (pause).',
+      ),
+      el,
+    );
+  }
+
 
   private header(title: string, keyHint: string): void {
     const h2 = h('h2', '', undefined, this.winEl!);
@@ -344,16 +465,14 @@ export class Hud {
     el.classList.add('ph-map');
     const cv = h('canvas', '', undefined, el);
     this.bigMap = cv;
-    const side = h('div', 'ph-mapside', undefined, el);
-    h('div', 'ph-maptip', L('[M] mapa · Esc zavřít', '[M] map · Esc close'), side);
-    this.legendEl = h('div', 'legend', undefined, side);
+    h('div', 'ph-maptip', L('[M] mapa · Esc zpět', '[M] map · Esc back'), el);
+    this.legendEl = h('div', 'legend', undefined, el);
     this.legendKey = '';
-    // square canvas as tall as the screen allows (measured after layout)
+    // square canvas as wide as the phone screen (measured after layout)
     const fit = () => {
-      const size = Math.max(200, Math.floor(Math.min(el.clientHeight - 24, el.clientWidth - 230)));
-      cv.width = cv.height = size;
+      cv.width = cv.height = Math.max(200, Math.floor(el.clientWidth - 20));
     };
-    cv.width = cv.height = 420;
+    cv.width = cv.height = 360;
     requestAnimationFrame(fit);
   }
 
@@ -367,29 +486,29 @@ export class Hud {
     this.legendKey = key;
     const lg = this.legendEl;
     lg.innerHTML = '';
-    const item = (c: string, shape: string, txt: string) => {
-      const s = h('span', '', undefined, lg);
-      const i = h('i', '', undefined, s);
-      i.style.background = c;
-      if (shape === 'square') i.style.borderRadius = '2px';
-      if (shape === 'diamond') i.style.cssText += ';border-radius:1px;transform:rotate(45deg) scale(.85)';
-      s.append(txt);
-    };
-    item('#ffffff', 'arrow', L('▲ Ty', '▲ You'));
+    // the player: the very same arrow the map draws
+    const me = h('span', '', undefined, lg);
+    const ac = h('canvas', 'me', undefined, me);
+    ac.width = ac.height = 18;
+    drawPlayerArrow(ac.getContext('2d')!, 9, 9.5, 0, 0.85);
+    me.append(L('Ty (špička = kam se díváš)', 'You (tip = where you look)'));
     for (const k of kinds) {
       const d = MARKER_KINDS[k];
-      item(d.color, d.shape, L(d.cs, d.en));
+      const s = h('span', '', undefined, lg);
+      const i = h('i', '', undefined, s);
+      i.style.background = d.color;
+      if (d.shape === 'square') i.style.borderRadius = '2px';
+      if (d.shape === 'diamond') i.style.cssText += ';border-radius:1px;transform:rotate(45deg) scale(.85)';
+      s.append(L(d.cs, d.en));
     }
   }
 
-  private renderPause(): void {
-    this.header(t('hud.paused'), '');
-    const btns = h('div', 'btns', undefined, this.winEl!);
+  private renderPause(el: HTMLDivElement): void {
+    el.classList.add('ph-sys');
+    if (this.phonePause) h('div', 'ph-paused', `⏸ ${t('hud.paused')}`, el);
+    const btns = h('div', 'btns', undefined, el);
     const r = h('button', 'primary', t('hud.resume'), btns);
-    r.onclick = () => {
-      this.closeWindow();
-      this.onResume?.();
-    };
+    r.onclick = () => this.closeWindow();
     if (this.onSave) {
       const sv = h('button', '', L('💾 Uložit hru', '💾 Save game'), btns);
       sv.onclick = () => {
@@ -412,12 +531,12 @@ export class Hud {
       };
       draw();
     };
-    if (this.onAchievements) h('button', '', L('🏆 Úspěchy', '🏆 Achievements'), btns).onclick = () => this.onAchievements?.();
+    if (this.achRender) h('button', '', L('🏆 Úspěchy', '🏆 Achievements'), btns).onclick = () => this.phoneGo('ach');
     tog('music', L('🎵 Hudba: zapnutá', '🎵 Music: on'), L('🎵 Hudba: vypnutá', '🎵 Music: off'));
     tog('sfx', L('🔊 Zvuky: zapnuté', '🔊 Sounds: on'), L('🔇 Zvuky: vypnuté', '🔇 Sounds: off'));
+    h('button', '', L('❓ Ovládání', '❓ Controls'), btns).onclick = () => this.phoneGo('help');
     if (this.onMenu) h('button', '', L('🏠 Hlavní menu', '🏠 Main menu'), btns).onclick = () => this.onMenu?.();
-    for (const k of ['menu.controlsText', 'menu.padText'] as const)
-      h('div', 'controls', t(k), this.winEl!).style.cssText = 'margin-top:14px;font-size:12px;color:var(--ink-dim);max-width:340px;line-height:1.5';
-    h('div', 'version', __APP_VERSION__, this.winEl!);
+    h('div', 'version', __APP_VERSION__, el);
   }
 }
+

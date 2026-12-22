@@ -73,6 +73,8 @@ export class Combat {
   owned: WeaponId[] = [];
   current: WeaponId | null = null;
   mag: Record<string, number> = { pistol: 0, shotgun: 0, vz58: 0, bow: 0 };
+  /** how many of the shells in the shotgun are Magnum ones */
+  magnumIn = 0;
   hp = 100;
   /** got hurt during this fight (achievement 'untouchable') */
   tookHit = false;
@@ -509,6 +511,7 @@ export class Combat {
 
   private ammoOf(id: WeaponId): number {
     const a = this.ammoItemOf(id);
+    if (id === 'shotgun') return this.g.state.inventory.count('shells') + this.g.state.inventory.count('magnum');
     return a ? this.g.state.inventory.count(a) : 0;
   }
 
@@ -605,7 +608,10 @@ export class Combat {
     p.recoil = id === 'shotgun' ? 1 : id === 'vz58' ? 0.35 : bow ? 0.25 : 0.5;
     // bow: draw strength (a quick tap 0.45×, a full draw 1.2×) and the arrow kind
     const arrow = bow ? this.nocked : '';
-    const drawMul = bow ? 0.45 + 0.75 * this.bowPower : 1;
+    // Magnum shells (a hidden find) hit 1.7× harder; they are loaded first and fired first
+    const magnum = id === 'shotgun' && this.magnumIn > 0;
+    if (magnum) this.magnumIn--;
+    const drawMul = bow ? 0.45 + 0.75 * this.bowPower : magnum ? 1.7 : 1;
     const vsEnemy = bow ? (ARROW_VS[arrow]?.enemy ?? 1) : 1;
     const vsGame = bow ? (ARROW_VS[arrow]?.game ?? 1) : 1;
     this.g.sfx(id === 'vz58' ? 'rifle' : id === 'bow' ? 'bow' : id);
@@ -1083,7 +1089,12 @@ export class Combat {
         const def = WEAPONS[this.current];
         const need = def.magazine! - this.mag[this.current];
         const n = Math.min(need, this.ammoOf(this.current));
-        this.g.state.inventory.remove(this.current === 'bow' ? this.nocked : def.ammoItem!, n);
+        if (this.current === 'shotgun') {
+          const m = Math.min(n, this.g.state.inventory.count('magnum'));
+          this.g.state.inventory.remove('magnum', m);
+          this.g.state.inventory.remove('shells', n - m);
+          this.magnumIn += m;
+        } else this.g.state.inventory.remove(this.current === 'bow' ? this.nocked : def.ammoItem!, n);
         this.mag[this.current] += n;
         this.refreshHud();
       }

@@ -46,6 +46,7 @@ export const ITEMS: Record<string, ItemDef> = {
   water: def('water', 'consumable', 3, '#4aa3df', '≈'),
   ammo9: def('ammo9', 'consumable', 48, '#c9a227', '•'),
   shells: def('shells', 'consumable', 24, '#c23b2f', '▮'),
+  magnum: def('magnum', 'consumable', 12, '#2b2b30', '▮'),
   ammo762: def('ammo762', 'consumable', 90, '#4a4f3a', '⁞'),
   arrow: def('arrow', 'consumable', 30, '#c9a46b', '➶'),
   skin: def('skin', 'material', 10, '#d9cfc0', '◍'),

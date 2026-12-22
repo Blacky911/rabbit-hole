@@ -318,8 +318,8 @@ export class Gear {
     // phone apps: the cookbook and the workshop manual (read-only recipe lists)
     const crafting = () => !g.arena;
     g.hud.phoneApps.push(
-      { id: 'cook', icon: '🍳', name: () => L('Kuchařka', 'Cookbook'), visible: crafting, render: (el) => this.renderRecipes(el, 'kitchen', true) },
-      { id: 'craft', icon: '🔨', name: () => L('Dílna', 'Workshop'), visible: crafting, render: (el) => this.renderRecipes(el, 'bench', true) },
+      { id: 'cook', icon: '🍳', color: '#d0642f', name: () => L('Kuchařka', 'Cookbook'), visible: crafting, render: (el) => this.renderRecipes(el, 'kitchen', true) },
+      { id: 'craft', icon: '🔨', color: '#8a6a3a', name: () => L('Dílna', 'Workshop'), visible: crafting, render: (el) => this.renderRecipes(el, 'bench', true) },
     );
     // wearable finds: a pot in the kitchen, work gloves in the shed
     this.placeFind('pot', LAYOUT.house.x - 4.3, LAYOUT.house.z - 1.4, 0.82); // on the dining table (reachable)

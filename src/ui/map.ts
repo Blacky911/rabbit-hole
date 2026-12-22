@@ -128,10 +128,16 @@ export function drawMap(
     ctx.globalAlpha = 1;
   }
   // player arrow
-  const px = X(player.x);
-  const pz = Z(player.z);
-  ctx.translate(px, pz);
-  ctx.rotate(-player.yaw + Math.PI);
+  drawPlayerArrow(ctx, X(player.x), Z(player.z), -player.yaw + Math.PI);
+  ctx.restore();
+}
+
+/** the player's map arrow (shared by the map and its legend) */
+export function drawPlayerArrow(ctx: CanvasRenderingContext2D, x: number, y: number, rot: number, scale = 1): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.scale(scale, scale);
   ctx.beginPath();
   ctx.moveTo(0, -9);
   ctx.lineTo(6, 6);

@@ -68,6 +68,7 @@ export class Achievements {
   constructor(private g: Game) {
     this.setOwner(g.state.playerName);
     g.hud.onAchievements = () => this.open();
+    g.hud.achRender = (el) => this.render(el);
   }
 
   /** switch to the badges of player `name` (called again when a save with another name is loaded) */
@@ -158,11 +159,17 @@ export class Achievements {
   }
 
   open(): void {
-    this.g.hud.openCustom('', (el) => {
+    if (this.g.hud.window === 'phone') this.g.hud.phoneGo('ach');
+    else this.g.hud.openPhone('ach');
+  }
+
+  /** the badge list (the phone's Badges app) */
+  render(el: HTMLDivElement): void {
+    {
       const n = ACHIEVEMENTS.filter((a) => this.got[a.id]).length;
-      h('h2', '', `🏆 ${L('Úspěchy', 'Achievements')} ${n} / ${ACHIEVEMENTS.length}`, el);
+      h('h2', '', `${L('Získáno', 'Earned')} ${n} / ${ACHIEVEMENTS.length} · ${this.g.state.playerName}`, el);
       const grid = h('div', '', undefined, el);
-      grid.style.cssText = 'display:grid;grid-template-columns:repeat(2, minmax(250px, 1fr));gap:8px;max-height:60vh;overflow:auto;padding-right:4px';
+      grid.style.cssText = 'display:grid;grid-template-columns:1fr;gap:6px';
       for (const a of ACHIEVEMENTS) {
         const ok = !!this.got[a.id];
         const c = h('div', '', undefined, grid);
@@ -177,6 +184,6 @@ export class Achievements {
       const game = this.extra.game?.length ?? 0;
       const dishes = this.extra.dishes?.length ?? 0;
       h('div', '', L(`Druhy ryb ${fish}/6 · zvěř ${game}/4 · uvařená jídla ${dishes} · poražená plemena ${this.extra.breeds?.length ?? 0}`, `Fish species ${fish}/6 · game ${game}/4 · dishes cooked ${dishes} · breeds beaten ${this.extra.breeds?.length ?? 0}`), el).style.cssText = 'margin-top:10px;font-size:12px;color:var(--ink-dim)';
-    });
+    }
   }
 }

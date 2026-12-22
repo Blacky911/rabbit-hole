@@ -117,7 +117,7 @@ export function renderBreedSelect(
   // detail of the picked breed
   if (!st.sel) {
     h('h3', '', L('Výběr plemene pro výzkum', 'Choose a breed for your research'), det);
-    h('p', '', L('Klepni na dlaždici plemene vlevo – tady uvidíš data z odborných studií (přírůstky, spotřebu krmiva i jatečnou výtěžnost).', 'Tap a breed tile on the left – its data from scientific studies (gains, feed intake, dressing percentage) shows up here.'), det);
+    h('p', '', L('Klepni na dlaždici plemene nahoře – tady dole uvidíš data z odborných studií (přírůstky, spotřebu krmiva i jatečnou výtěžnost).', 'Tap a breed tile above – its data from scientific studies (gains, feed intake, dressing percentage) shows up down here.'), det);
   } else {
     const b = BREEDS[st.sel];
     h('h3', '', breedName(b), det);
@@ -269,15 +269,22 @@ export function renderBoxPanel(el: HTMLDivElement, i: number, raising: Raising, 
 }
 
 // ------------------------------------------------------------------ scale
-export function renderScale(el: HTMLDivElement, name: string, value: string, settled: boolean, onClose: () => void): void {
+export function renderScale(el: HTMLDivElement, name: string, value: string, settled: boolean, onClose: () => void, onLog?: () => void): void {
   ensureCss();
   el.classList.add('scale');
   h('h2', '', L('Digitální váha', 'Digital scale'), el).style.justifyContent = 'center';
   h('div', 'small', name, el);
   h('div', 'lcd', value, el);
   h('div', 'small', settled ? L('Hodnota ustálena. Zapiš ji do deníku!', 'Reading stable. Write it in the logbook!') : L('Králík se vrtí…', 'The rabbit is wriggling…'), el);
-  const b = h('button', 'primary', L('Hotovo', 'Done'), el);
-  b.style.marginTop = '12px';
+  const row = h('div', 'btns', undefined, el);
+  row.style.cssText = 'display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap';
+  // one click writes the settled reading into the (phone) logbook – typing it by hand still works
+  if (onLog) {
+    const lb = h('button', 'primary', `📖 ${L('Zapsat do deníku', 'Write to logbook')}`, row);
+    lb.disabled = !settled;
+    lb.onclick = onLog;
+  }
+  const b = h('button', onLog ? '' : 'primary', L('Hotovo', 'Done'), row);
   b.disabled = !settled;
   b.onclick = onClose;
 }

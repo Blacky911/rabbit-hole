@@ -421,6 +421,8 @@ export class Environment {
     this.ui.clock.style.display = 'none';
     this.ui.wx.textContent = wx;
     this.ui.temp.textContent = tmp;
+    // the story needs neither: the player sees the weather and feels the cold (other modes keep the panel)
+    if (this.g.mode === 'story') this.panel.style.display = 'none';
   }
 
   setVisible(v: boolean): void {

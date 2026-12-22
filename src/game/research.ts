@@ -86,6 +86,16 @@ export class Research {
     this.hutch.setBuildProgress(0);
     this.buildSources();
     this.registerInteractables();
+    // phone apps: the electronic lab logbook
+    g.hud.phoneApps.push({
+      id: 'log',
+      icon: '📖',
+      color: '#8a5a2b',
+      cls: 'log',
+      name: () => L('Deník', 'Logbook'),
+      visible: () => !!this.raising,
+      render: (el) => renderLogbook(el, this.raising!, this.logTab, () => this.g.hud.refresh()),
+    });
   }
 
   // ------------------------------------------------------------------ world props
@@ -449,7 +459,7 @@ export class Research {
     this.breedState.names = getLang() === 'en' ? ['Bobby', 'Fluffy', 'Hoppy'] : ['Bobek', 'Chlupáč', 'Hopsalka'];
     const render = (el: HTMLDivElement) =>
       renderBreedSelect(el, this.breedState, SWATCH, () => this.chooseBreed(), () => this.g.hud.refresh());
-    this.g.hud.openPhone('breeds', { id: 'breeds', icon: '🐇', name: () => L('Výběr plemene pro výzkum · hodnoty z odborných studií', 'Choose a breed · values from scientific studies'), render }, false);
+    this.g.hud.openPhone('breeds', { id: 'breeds', icon: '🐇', color: '#b0476a', name: () => L('Výběr plemene', 'Choose a breed'), render }, false);
   }
 
   private async chooseBreed(): Promise<void> {
@@ -701,12 +711,19 @@ export class Research {
     slot.vis.root.position.copy(this.hutch.scalePlate);
     let settled = false;
     let shown = '— g';
+    const done = () => {
+      slot.onScale = false;
+      slot.vis.root.position.copy(slot.pos);
+      this.g.hud.closeWindow();
+      this.g.refreshObjective();
+    };
     const render = (el: HTMLDivElement) =>
-      renderScale(el, `${r.name} · ${breedName(R.breed)}`, shown, settled, () => {
-        slot.onScale = false;
-        slot.vis.root.position.copy(slot.pos);
-        this.g.hud.closeWindow();
-        this.g.refreshObjective();
+      renderScale(el, `${r.name} · ${breedName(R.breed)}`, shown, settled, done, () => {
+        const { weightRow } = R.currentRows(r);
+        weightRow.weightEntered = weightRow.weightTrue ?? value;
+        events.emit('toast', { text: L(`📖 Zapsáno do deníku: ${r.name} ${num(weightRow.weightEntered)} g`, `📖 Logged: ${r.name} ${num(weightRow.weightEntered)} g`), kind: 'good' });
+        this.g.sfx('ui_click');
+        done();
       });
     this.g.hud.openCustom('', render, false);
     let t = 0;
@@ -734,13 +751,9 @@ export class Research {
       events.emit('toast', { text: L('Deník zatím nemáš – nejdřív postav králíkárnu.', 'No logbook yet – build the hutch first.'), kind: 'info' });
       return;
     }
-    const R = this.raising;
-    const render = (el: HTMLDivElement) =>
-      renderLogbook(el, R, this.logTab, () => {
-        this.g.hud.refresh();
-      });
-    this.g.hud.openCustom('', render);
-    this.g.sfx('ui_open');
+    // the logbook is an app on the phone
+    if (this.g.hud.window === 'phone') this.g.hud.phoneGo('log');
+    else this.g.hud.openPhone('log');
   }
 
   // ------------------------------------------------------------------ sleep

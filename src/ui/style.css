@@ -190,36 +190,69 @@ body.dragging, body.dragging * { cursor:grabbing !important; }
 .invwin h2 .weight { font-size:12px; color:var(--ink-dim); font-weight:600; }
 .doll-col .doll { flex:none; }
 
-/* ---------- smartphone (landscape): map, cookbook, workshop manual, breed choice, market ---------- */
-.window.phone-win { position:relative; padding:14px 18px 14px 34px; border-radius:40px; overflow:hidden; max-width:none; max-height:none;
-  width:min(96vw, 1180px, 186vh); aspect-ratio:2 / 1; height:auto; min-width:0;
+/* ---------- smartphone (portrait, Android-like): every app of the game lives here ---------- */
+.window.phone-win { position:relative; padding:11px; border-radius:46px; overflow:hidden; max-width:none; max-height:none; min-width:0;
+  height:min(94vh, 940px); width:auto; aspect-ratio:1 / 2.05;
   background:linear-gradient(160deg,#2b303a,#14171d); border:3px solid #444955; box-shadow:0 18px 60px rgba(0,0,0,.6), inset 0 0 0 2px #0b0d12; }
-.phone-win .ph-cam { position:absolute; left:12px; top:50%; width:12px; height:12px; margin-top:-6px; border-radius:50%; background:#07080b; box-shadow:inset 0 0 0 2px #262b35; }
-.phone-win .ph-screen { width:100%; height:100%; border-radius:24px; overflow:hidden; display:flex; flex-direction:column;
-  background:radial-gradient(ellipse at 20% 0%, #2d4a6a 0%, #182231 55%, #10151e 100%); box-shadow:inset 0 0 0 1px rgba(255,255,255,.06); }
-.phone-win .ph-status { flex:0 0 auto; display:flex; justify-content:space-between; align-items:center; padding:6px 16px 4px; font-size:12px; color:#d9e3ef; }
-.phone-win .ph-title { font:800 14px var(--font); letter-spacing:.3px; }
-.phone-win .ph-icons { opacity:.8; }
-.phone-win .ph-main { flex:1 1 auto; min-height:0; display:flex; }
-.phone-win .ph-dock { flex:0 0 74px; display:flex; flex-direction:column; gap:4px; padding:4px 6px 8px; overflow-y:auto; border-right:1px solid rgba(255,255,255,.08); }
-.phone-win .ph-dapp { display:flex; flex-direction:column; align-items:center; gap:1px; padding:5px 2px; border-radius:12px; background:transparent; border:1px solid transparent; }
-.phone-win .ph-dapp .i { font-size:22px; line-height:1.1; }
-.phone-win .ph-dapp .l { font-size:9.5px; color:#c9d4e2; line-height:1.15; text-align:center; }
-.phone-win .ph-dapp.on { background:rgba(79,160,255,.18); border-color:rgba(79,160,255,.5); }
-.phone-win .ph-app { flex:1 1 auto; min-width:0; min-height:0; overflow-y:auto; padding:8px 14px 12px; }
-.phone-win .ph-app::-webkit-scrollbar { width:14px; }
-.phone-win .ph-app::-webkit-scrollbar-thumb { background:rgba(255,255,255,.28); border-radius:7px; border:3px solid transparent; background-clip:padding-box; }
+.phone-win .ph-screen { position:relative; width:100%; height:100%; border-radius:36px; overflow:hidden; display:flex; flex-direction:column;
+  background:radial-gradient(ellipse at 30% 0%, #3d6a8a 0%, #1d3046 45%, #121a26 100%); box-shadow:inset 0 0 0 1px rgba(255,255,255,.06); }
+.phone-win .ph-cam { position:absolute; left:50%; top:9px; width:13px; height:13px; margin-left:-6px; border-radius:50%; background:#07080b; box-shadow:inset 0 0 0 2px #262b35; z-index:2; }
+.phone-win .ph-status { flex:0 0 30px; display:flex; justify-content:space-between; align-items:center; padding:4px 22px 0; font-size:11.5px; color:#e6edf5; }
+.phone-win .ph-icons { opacity:.85; letter-spacing:.5px; }
+.phone-win .ph-appbar { flex:0 0 auto; display:flex; align-items:center; gap:6px; padding:8px 10px; background:#2a3346; box-shadow:0 2px 6px rgba(0,0,0,.35); z-index:1; }
+.phone-win .ph-back { width:36px; height:36px; padding:0; border-radius:50%; font-size:20px; background:transparent; border:none; color:#fff; }
+.phone-win .ph-back:hover, .phone-win .ph-back.pad-focus { background:rgba(255,255,255,.16); }
+.phone-win .ph-atitle { font:800 16px var(--font); color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.phone-win .ph-app { flex:1 1 auto; min-width:0; min-height:0; overflow-y:auto; overflow-x:hidden; padding:10px 12px 12px; background:#151b26; }
+.phone-win .ph-app::-webkit-scrollbar { width:12px; }
+.phone-win .ph-app::-webkit-scrollbar-thumb { background:rgba(255,255,255,.28); border-radius:6px; border:3px solid transparent; background-clip:padding-box; }
 .phone-win .ph-app { scrollbar-width:auto; scrollbar-color:rgba(255,255,255,.3) transparent; }
-.phone-win .ph-home { display:grid; grid-template-columns:repeat(auto-fill, 110px); gap:18px; padding:18px; }
-.phone-win .ph-hicon { display:flex; flex-direction:column; align-items:center; gap:6px; padding:12px 4px; border-radius:22px; background:rgba(255,255,255,.07); }
-.phone-win .ph-hicon .i { font-size:40px; }
-.phone-win .ph-hicon .l { font-size:13px; }
-.phone-win .ph-app.ph-map { display:flex; gap:14px; overflow:hidden; align-items:flex-start; }
-.phone-win .ph-map canvas { display:block; border-radius:12px; flex:0 0 auto; }
-.phone-win .ph-mapside { flex:1 1 auto; min-width:180px; max-height:100%; overflow-y:auto; }
-.phone-win .ph-mapside .legend { flex-direction:column; gap:6px; margin-top:6px; }
-.phone-win .ph-maptip { font-size:11px; color:var(--ink-dim); }
-.phone-win h2 { font-size:18px; margin:2px 0 8px; }
+.phone-win .ph-nav { flex:0 0 44px; display:flex; justify-content:space-around; align-items:center; background:rgba(0,0,0,.55); }
+.phone-win .ph-navb { width:64px; height:34px; padding:0; border:none; background:transparent; color:#e6edf5; font-size:20px; border-radius:17px; }
+.phone-win .ph-navb:hover, .phone-win .ph-navb.pad-focus { background:rgba(255,255,255,.14); }
+/* home screen */
+.phone-win .ph-app.ph-homescr { background:transparent; display:flex; flex-direction:column; padding:14px 14px 8px; }
+.phone-win .ph-widget { background:rgba(255,255,255,.13); backdrop-filter:blur(4px); border-radius:22px; padding:12px 16px; margin-bottom:18px; }
+.phone-win .ph-widget .k { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:#cfe0f2; font-weight:800; }
+.phone-win .ph-widget .v { font-size:14px; color:#fff; margin-top:3px; line-height:1.35; }
+.phone-win .ph-home { display:grid; grid-template-columns:repeat(4, 1fr); gap:16px 6px; align-content:start; flex:1 1 auto; }
+.phone-win .ph-hicon { display:flex; flex-direction:column; align-items:center; gap:5px; padding:4px 0; border:none; background:transparent; border-radius:14px; min-width:0; }
+.phone-win .ph-hicon .i { width:52px; height:52px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:27px; box-shadow:0 3px 8px rgba(0,0,0,.35); }
+.phone-win .ph-hicon .l { font-size:11.5px; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.8); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.phone-win .ph-hicon:hover .i, .phone-win .ph-hicon.pad-focus .i { outline:3px solid rgba(255,255,255,.75); }
+.phone-win .ph-dock { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; padding:10px 4px 4px; margin-top:10px; border-radius:26px; background:rgba(255,255,255,.1); }
+.phone-win .ph-dock .ph-hicon .l { display:none; }
+/* recent apps */
+.phone-win .ph-app.ph-recent { background:rgba(0,0,0,.35); display:flex; flex-direction:column; gap:10px; }
+.phone-win .ph-rtitle { color:#cfe0f2; font-size:13px; font-weight:800; }
+.phone-win .ph-rcard { display:block; padding:0; border-radius:18px; overflow:hidden; text-align:left; background:#1d2534; height:90px; border:1px solid rgba(255,255,255,.1); }
+.phone-win .ph-rcard .hd { display:block; padding:8px 14px; font-weight:800; color:#fff; }
+/* map: square map, legend below */
+.phone-win .ph-app.ph-map { overflow-y:auto; }
+.phone-win .ph-map canvas { display:block; border-radius:12px; margin:0 auto; }
+.phone-win .ph-map .legend { flex-direction:column; gap:6px; margin-top:8px; }
+.phone-win .ph-map .legend canvas.me { display:inline-block; width:18px; height:18px; margin:0 7px 0 0; vertical-align:middle; border-radius:0; }
+.phone-win .ph-maptip { font-size:11px; color:var(--ink-dim); margin-top:6px; text-align:center; }
+.phone-win h2 { font-size:17px; margin:2px 0 8px; }
+/* messages */
+.phone-win .ph-msgs { display:flex; flex-direction:column; gap:6px; }
+.phone-win .ph-pin { background:#2a3346; border-radius:12px; padding:8px 10px; font-size:13px; margin-bottom:6px; }
+.phone-win .ph-from { font-size:11px; color:var(--accent); font-weight:800; margin-top:8px; }
+.phone-win .ph-bub { align-self:flex-start; max-width:86%; background:#2a3346; border-radius:16px 16px 16px 4px; padding:8px 11px; font-size:13.5px; line-height:1.4; }
+.phone-win .ph-bub.me { align-self:flex-end; background:#2f6b4f; border-radius:16px 16px 4px 16px; }
+/* help + settings (pause) */
+.phone-win .ph-help h3 { font-size:14px; margin:10px 0 4px; color:var(--accent); }
+.phone-win .ph-help .controls { font-size:12.5px; line-height:1.55; color:var(--ink); }
+.phone-win .ph-sys .btns { display:flex; flex-direction:column; gap:8px; }
+.phone-win .ph-sys .btns button { width:100%; text-align:left; padding:12px 14px; border-radius:14px; }
+.phone-win .ph-paused { text-align:center; font-weight:800; font-size:18px; margin:6px 0 14px; color:var(--accent); }
+.phone-win .ph-sys .version { margin-top:14px; font-size:11px; color:var(--ink-dim); font-family:monospace; text-align:center; }
+/* logbook in the phone: table, then the chart */
+.phone-win .ph-app.log { width:auto; max-width:none; }
+.phone-win .ph-app.log .wrap { flex-direction:column; }
+.phone-win .ph-app.log table { font-size:12px; }
+.phone-win .ph-app.log canvas { max-width:100%; height:auto; }
+.phone-win .ph-app.log input { width:72px; }
 /* recipe apps */
 .ph-rec .row { display:flex; align-items:center; gap:12px; padding:6px 0; border-bottom:1px solid var(--line); }
 .ph-rec .row .slot { flex:0 0 44px; width:44px; height:44px; }
@@ -242,4 +275,31 @@ body.dragging, body.dragging * { cursor:grabbing !important; }
 .stwin .modes { display:flex; gap:6px; margin:0 0 8px; flex-wrap:wrap; align-items:center; }
 .stwin .modes button { padding:5px 10px; font-size:12px; }
 .stwin .modes button.fsel { border-color:var(--accent); color:var(--accent); }
-.phone-win .ph-app.farm { width:auto; }
+.phone-win .ph-app.farm { width:auto; max-width:none; }
+.phone-win .ph-app.log .tbl { flex:0 0 auto; max-height:none; width:100%; }
+.phone-win .ph-app.log th, .phone-win .ph-app.log td { padding:3px 3px; }
+.phone-win .ph-app.log th { font-size:9.5px; letter-spacing:0; }
+.phone-win .ph-app.log h2 small { display:none; }
+/* breed choice in the portrait phone: tiles on top, details below */
+.phone-win .bsel { flex-direction:column; height:auto; }
+.phone-win .bsel .breeds { flex:0 0 auto; grid-auto-rows:auto; gap:6px; }
+.phone-win .bsel .bcard { padding:6px 7px; }
+.phone-win .bsel .bcard h3 { font-size:12px; padding-right:20px; }
+.phone-win .bsel .bcard .sw { width:18px; height:18px; right:5px; top:5px; }
+.phone-win .bsel .bcard .kv { font-size:10.5px; }
+.phone-win .bsel .bdet { overflow:visible; }
+.phone-win .bsel .breeds { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+.phone-win .bsel .bcard { overflow:hidden; }
+.phone-win .bsel .bcard .kv { font-size:10px; overflow-wrap:anywhere; }
+.phone-win .ph-app.log .tabs { flex-wrap:wrap; gap:4px; }
+.phone-win .ph-app.log .tabs button { padding:5px 8px; font-size:12px; }
+.phone-win .ph-app.log input { width:64px; font-size:12.5px; padding:4px 5px; }
+/* Rabbits app: tabs + expandable article cards */
+.phone-win .ph-tabs { display:flex; gap:6px; margin-bottom:8px; }
+.phone-win .ph-tabs button { flex:1; padding:7px 8px; font-size:12.5px; }
+.phone-win .ph-tabs button.fsel { border-color:var(--accent); color:var(--accent); }
+.phone-win .ph-art { background:#1f2838; border-radius:14px; margin-bottom:7px; overflow:hidden; }
+.phone-win .ph-art .hd { display:block; width:100%; text-align:left; padding:10px 12px; background:transparent; border:none; font-size:13.5px; color:#fff; }
+.phone-win .ph-art .bd { padding:0 12px 10px; font-size:13px; line-height:1.45; color:var(--ink); }
+.phone-win .ph-art div.hd { padding-bottom:4px; }
+.phone-win .ph-art .bd.small { font-size:11.5px; color:var(--ink-dim); }

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CameraRig } from '../core/camera';
 import { events } from '../core/events';
+import { L } from '../core/L';
 import { getLang, t } from '../core/i18n';
 import { Input } from '../core/input';
 import { newGameState, type GameState } from '../core/state';
@@ -30,6 +31,7 @@ import { Tutorial } from './tutorial';
 import { Environment } from './environment';
 import { Vitals } from './vitals';
 import { Achievements } from './achievements';
+import { RabbitInfo } from './rabbitInfo';
 import { Wildlife } from './wildlife';
 import { saveKey, type GameMode } from './modes';
 import { Arena } from './arena';
@@ -144,6 +146,13 @@ export class Game {
     this.hud.onResume = () => (this.paused = false);
     this.hud.onSave = () => !this.dialog.open && !this.combat.active && this.save();
     this.dialog = new Dialog(uiRoot);
+    // calls come in on the phone: they take over the screen and land in the Messages app
+    this.dialog.onLine = (l) => {
+      this.hud.messages.push({ who: l.who, name: l.name, text: l.text });
+      if (this.hud.messages.length > 120) this.hud.messages.shift();
+      if (l.who === 'supervisor' && this.hud.window === 'phone' && this.hud.customClosable && !this.paused) this.hud.closeWindow();
+    };
+    this.dialog.onCallEnd = () => events.emit('toast', { text: L('📵 Hovor ukončen', '📵 Call ended'), kind: 'info' });
     this.fadeEl = document.createElement('div');
     this.fadeEl.className = 'fade';
     uiRoot.appendChild(this.fadeEl);
@@ -153,6 +162,7 @@ export class Game {
     this.max = new Max(this);
     this.gear = new Gear(this);
     this.nature = new Nature(this);
+    new RabbitInfo(this);
     this.roof = new Roof(this);
     this.env = new Environment(this, this.hud.root);
     this.vitals = new Vitals(this, uiRoot);
@@ -546,6 +556,9 @@ export class Game {
     if (inp.wasPressed('Escape', true)) {
       if ((this.hud.window === 'custom' || this.hud.window === 'phone') && !this.hud.customClosable) {
         // modal that must be completed
+      } else if (this.hud.window === 'phone') {
+        // Android back: app → home screen → closed (closing the pause phone resumes the game)
+        this.hud.phoneBack();
       } else if (this.hud.window !== 'none') {
         this.hud.closeWindow();
         this.paused = false;
@@ -559,8 +572,8 @@ export class Game {
       this.hud.toggleWindow('inventory');
       if (this.hud.window === 'inventory') this.stats.invOpened = true;
     }
-    if (!this.arena && inp.wasPressed('KeyJ', true) && (this.hud.window === 'none' || this.hud.window === 'custom')) {
-      if (this.hud.window === 'custom') {
+    if (!this.arena && inp.wasPressed('KeyJ', true) && (this.hud.window === 'none' || this.hud.window === 'custom' || this.hud.window === 'phone')) {
+      if (this.hud.window === 'custom' || this.hud.window === 'phone') {
         if (this.hud.customClosable) this.hud.closeWindow();
       } else if (this.farm) this.farm.openPanel('book');
       else if (this.survival) {

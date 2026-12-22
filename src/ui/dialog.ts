@@ -1,5 +1,6 @@
 // Speech dialog with a procedurally drawn portrait. Click / Space / E / Enter advances.
 import { h } from './dom';
+import { L } from '../core/L';
 
 export type Speaker = 'supervisor' | 'player' | 'narrator';
 
@@ -98,6 +99,11 @@ export class Dialog {
   private typing = 0;
   private resolveFn: (() => void) | null = null;
   open = false;
+  /** every spoken line (the phone's Messages app keeps them) */
+  onLine: ((l: Line) => void) | null = null;
+  /** a phone call (a batch with the supervisor) has ended */
+  onCallEnd: (() => void) | null = null;
+  private inCall = false;
   skipLabel = '';
   onSkip: (() => void) | null = null;
   /** a clickable skip button is shown (the mouse must stay free) */
@@ -160,6 +166,10 @@ export class Dialog {
   private next(): void {
     const line = this.queue.shift();
     if (!line) {
+      if (this.inCall) {
+        this.inCall = false;
+        this.onCallEnd?.();
+      }
       this.open = false;
       this.el.style.display = 'none';
       const r = this.resolveFn;
@@ -168,6 +178,9 @@ export class Dialog {
       return;
     }
     this.open = true;
+    if (line.who === 'supervisor') this.inCall = true;
+    if (line.who !== 'narrator') this.onLine?.(line);
+    this.el.dataset.call = line.who === 'narrator' ? '' : this.inCall ? L('Hovor', 'Call') : '';
     this.el.style.display = 'flex';
     this.el.className = `panel dialog ${line.who === 'narrator' ? 'caption' : `phone ${line.who}`}`;
     this.canvas.style.display = line.who === 'narrator' ? 'none' : 'block';

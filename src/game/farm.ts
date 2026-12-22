@@ -216,8 +216,8 @@ export class Farm {
     // phone apps: the online market (buy breeding rabbits, sell products, ammo) and the farm book
     const money = (el: HTMLDivElement) => (h('div', 'money', `💰 ${czk(this.money)} · ${L('den', 'day')} ${this.day}`, el).style.marginBottom = '6px');
     g.hud.phoneApps.push(
-      { id: 'market', icon: '🛒', cls: 'farm', name: () => L('Trh', 'Market'), visible: () => this.started, render: (el) => (money(el), this.renderShop(el)) },
-      { id: 'farmbook', icon: '📖', cls: 'farm', name: () => L('Kniha chovu', 'Farm book'), visible: () => this.started, render: (el) => (money(el), this.renderBook(el)) },
+      { id: 'market', icon: '🛒', color: '#2f9a8a', cls: 'farm', name: () => L('Trh', 'Market'), visible: () => this.started, render: (el) => (money(el), this.renderShop(el)) },
+      { id: 'farmbook', icon: '📖', color: '#8a5a2b', cls: 'farm', name: () => L('Kniha chovu', 'Farm book'), visible: () => this.started, render: (el) => (money(el), this.renderBook(el)) },
     );
     // one spot per column of boxes (lower + upper)
     for (let c = 0; c < 3; c++) {
