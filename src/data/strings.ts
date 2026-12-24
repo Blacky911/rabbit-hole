@@ -1,3 +1,4 @@
+import { genStrings } from './armor';
 // All user-visible text, Czech + English. Add keys to `cs`; `en` must mirror them.
 
 const cs = {
@@ -656,4 +657,5 @@ const en: Record<StringKey, string> = {
   'hutch.missing': 'You are still missing materials.',
 };
 
-export const STRINGS: Record<'cs' | 'en', Record<StringKey, string>> = { cs, en };
+// round 18: names of the generated armour, refined materials and packs (data/armor.ts)
+export const STRINGS: Record<'cs' | 'en', Record<StringKey, string>> = { cs: { ...cs, ...genStrings('cs') }, en: { ...en, ...genStrings('en') } };

@@ -59,9 +59,11 @@ const WXS: { id: Wx; icon: string; cs: string; en: string; env: 'clear' | 'rain'
 ];
 /** wearable choices per slot (backpacks do nothing in a fight) */
 const GEAR_SLOTS: { slot: EquipSlot; cs: string; en: string; items: string[] }[] = [
-  { slot: 'head', cs: 'Hlava', en: 'Head', items: ['pot', 'cap', 'furhat', 'wreath'] },
-  { slot: 'body', cs: 'Tělo', en: 'Body', items: ['vest', 'hidecoat'] },
-  { slot: 'hands', cs: 'Ruce', en: 'Hands', items: ['gloves', 'furgloves'] },
+  { slot: 'head', cs: 'Hlava', en: 'Head', items: ['pot', 'cap', 'furhat', 'wreath', 'ar_bone_head_2', 'ar_boar_head_3'] },
+  { slot: 'body', cs: 'Tělo', en: 'Body', items: ['vest', 'hidecoat', 'scalevest', 'ar_bone_body_3', 'ar_boar_body_3'] },
+  { slot: 'hands', cs: 'Ruce', en: 'Hands', items: ['gloves', 'furgloves', 'ar_boar_hands_3'] },
+  // round 18: trousers / greaves
+  { slot: 'legs', cs: 'Nohy', en: 'Legs', items: ['ar_leather_legs_1', 'ar_fur_legs_2', 'ar_bone_legs_2', 'ar_boar_legs_3'] },
   { slot: 'charm', cs: 'Talisman', en: 'Charm', items: ['luckypaw', 'foxscarf'] },
   // a belt comes with its mounts full of ammo pouches (and a quiver when the bow is taken)
   { slot: 'belt', cs: 'Opasek', en: 'Belt', items: ['leatherbelt', 'bandolier'] },

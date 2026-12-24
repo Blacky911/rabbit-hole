@@ -1,6 +1,7 @@
 // Low-poly world models for items lying on the ground / held in hand.
 import * as THREE from 'three';
 import { ball, box, cone, cyl, group, mat } from './lowpoly';
+import { ARMOR_BY_ID, ARMOR_COLOR, type ArmorDef } from '../data/armor';
 
 const torus = (r: number, t: number, color: string, o: { x?: number; y?: number; z?: number; rx?: number; ry?: number } = {}) => {
   const m = new THREE.Mesh(new THREE.TorusGeometry(r, t, 6, 14), mat(color));
@@ -33,7 +34,48 @@ function dish(top: THREE.Object3D, sauce?: string): THREE.Group {
   return g;
 }
 
+/** round 18 armour: one shape per slot, coloured by kind, more trim with quality */
+function armorModel(a: ArmorDef): THREE.Group {
+  const [c0, c1] = ARMOR_COLOR[a.kind];
+  const trim = a.kind === 'boar' ? '#8a9096' : c1;
+  const g = new THREE.Group();
+  if (a.slot === 'head') {
+    const dome = ball(0.15, c0, 1, { y: 0.05 });
+    dome.scale.set(1, a.kind === 'leather' ? 0.7 : 0.85, 1);
+    g.add(dome, torus(0.15, 0.025 + a.tier * 0.006, trim, { y: 0.05, rx: Math.PI / 2 }));
+    if (a.kind === 'fur') g.add(box(0.04, 0.13, 0.11, c1, { x: -0.16 }), box(0.04, 0.13, 0.11, c1, { x: 0.16 }));
+    if (a.kind === 'bone' || a.kind === 'boar') for (let k = 0; k <= a.tier; k++) g.add(cone(0.02, 0.07, trim, 4, { y: 0.19, z: 0.08 - k * (0.16 / Math.max(1, a.tier)) }));
+    if (a.tier === 3 && (a.kind === 'bone' || a.kind === 'boar')) g.add(cone(0.02, 0.1, '#f2ecdc', 5, { x: 0.15, y: 0.1, rz: -0.6 }), cone(0.02, 0.1, '#f2ecdc', 5, { x: -0.15, y: 0.1, rz: 0.6 }));
+  } else if (a.slot === 'body') {
+    const len = a.kind === 'fur' || a.kind === 'boar' ? 0.75 : 0.55;
+    g.add(box(0.2, len, 0.09, c0, { x: -0.11, y: len / 2 }), box(0.2, len, 0.09, c0, { x: 0.11, y: len / 2 }), box(0.09, 0.15, 0.09, c0, { x: -0.17, y: len + 0.05 }), box(0.09, 0.15, 0.09, c0, { x: 0.17, y: len + 0.05 }));
+    for (let r = 0; r <= a.tier; r++) g.add(box(0.42, 0.025, 0.1, trim, { y: 0.1 + r * (len / (a.tier + 1.5)) }));
+    if (a.kind === 'fur') g.add(torus(0.1, 0.035 + a.tier * 0.008, c1, { y: len + 0.03, rx: Math.PI / 2 }));
+    if (a.tier === 3) g.add(ball(0.08, trim, 0, { x: -0.22, y: len + 0.1 }), ball(0.08, trim, 0, { x: 0.22, y: len + 0.1 }));
+  } else if (a.slot === 'hands') {
+    for (const sd of [-1, 1]) {
+      const palm = ball(0.07, c0, 1, { x: sd * 0.1, y: 0.05 });
+      palm.scale.set(0.8, 0.5, 1.2);
+      g.add(palm, cyl(0.06, 0.055, 0.05 + a.tier * 0.02, a.kind === 'fur' ? c1 : c0, 8, { x: sd * 0.1, y: 0.04, z: -0.1, rx: Math.PI / 2 }));
+      if (a.kind !== 'fur') g.add(box(0.08, 0.02, 0.05, trim, { x: sd * 0.1, y: 0.085, z: 0.03 }));
+    }
+  } else {
+    for (const sd of [-1, 1]) {
+      g.add(box(0.13, 0.7, 0.1, c0, { x: sd * 0.08, y: 0.35 }));
+      if (a.kind === 'bone' || a.kind === 'boar') g.add(box(0.11, 0.26, 0.03, trim, { x: sd * 0.08, y: 0.15, z: 0.06 }), ball(0.05, trim, 0, { x: sd * 0.08, y: 0.36, z: 0.05 }));
+      else if (a.tier >= 2) g.add(ball(0.045, c1, 0, { x: sd * 0.08, y: 0.36, z: 0.05 }));
+      if (a.kind === 'fur') g.add(torus(0.07, 0.02, c1, { x: sd * 0.08, y: 0.03, rx: Math.PI / 2 }));
+    }
+    g.add(box(0.29, 0.1, 0.11, c0, { y: 0.72 }));
+  }
+  // lying on the ground: hats stand, the rest lies flat
+  if (a.slot !== 'head' && a.slot !== 'hands') g.rotation.x = -Math.PI / 2;
+  return g;
+}
+
 export function itemModel(id: string): THREE.Object3D {
+  const ar = ARMOR_BY_ID[id];
+  if (ar && !ar.legacy) return armorModel(ar);
   // a broken trap: jaws shut, one bent out of line, the spring hanging loose
   if (id.startsWith('trapbroken')) return group(
     cyl(0.2, 0.2, 0.02, '#5a5f63', 10, { y: 0.01 }),
@@ -555,6 +597,38 @@ export function itemModel(id: string): THREE.Object3D {
         cone(0.014, 0.07, '#3a3430', 5, { x: 0.06, y: 0.025, z: 0.03, rx: Math.PI / 2 }),
         box(0.02, 0.005, 0.12, '#b8743a', { x: 0.1, y: 0.01, ry: 0.5 }),
       );
+    // ---- round 18: refined materials, packs, modules
+    case 'ironstrip':
+      return group(...[0, 1, 2].map((k) => box(0.36, 0.015, 0.05, '#8a9096', { y: 0.01 + k * 0.016, z: (k - 1) * 0.02, ry: (k - 1) * 0.15 })));
+    case 'tanned':
+      return group(box(0.46, 0.025, 0.32, '#9a6a3a', { y: 0.013 }), box(0.4, 0.027, 0.26, '#b07a45', { y: 0.015 }), cyl(0.04, 0.04, 0.3, '#8a5a2a', 8, { x: 0.25, y: 0.04, rx: Math.PI / 2 }));
+    case 'cord':
+      return group(torus(0.1, 0.018, '#c9a46b', { y: 0.02, rx: Math.PI / 2 }), torus(0.075, 0.016, '#d8c49a', { y: 0.05, rx: Math.PI / 2 }));
+    case 'boneplate':
+      return group(...[0, 1, 2].map((k) => box(0.12, 0.012, 0.16, k % 2 ? '#e0d6bc' : '#efe6d0', { x: (k - 1) * 0.13, y: 0.008 + k * 0.004, ry: (k - 1) * 0.2 })));
+    case 'padding':
+      return group(box(0.36, 0.06, 0.26, '#e8e4dc', { y: 0.03 }), ...[-0.1, 0, 0.1].map((x) => box(0.006, 0.062, 0.26, '#b9a27a', { x, y: 0.031 })));
+    case 'huntpack':
+    case 'badgerpack':
+    case 'stagpack': {
+      const c = id === 'huntpack' ? '#9a5a2a' : id === 'badgerpack' ? '#6a6660' : '#7a4a2e';
+      const g = group(box(0.34, 0.44, 0.18, c, { y: 0.22 }), box(0.35, 0.12, 0.19, '#4a3220', { y: 0.4 }), box(0.2, 0.14, 0.06, c, { y: 0.16, z: 0.12 }));
+      if (id !== 'huntpack') for (const sd of [-1, 1]) g.add(cyl(0.015, 0.015, 0.6, id === 'stagpack' ? '#d9c9a8' : '#7a5634', 6, { x: sd * 0.17, y: 0.3, z: -0.1 }));
+      if (id === 'stagpack') g.add(cyl(0.012, 0.012, 0.36, '#d9c9a8', 5, { y: 0.6, z: -0.1, rz: Math.PI / 2 }));
+      return g;
+    }
+    case 'duckpouch':
+      return group(box(0.14, 0.12, 0.06, '#8a8478', { y: 0.06 }), box(0.145, 0.04, 0.065, '#2f4fa0', { y: 0.11 }));
+    case 'badgerpouch':
+      return group(box(0.2, 0.17, 0.08, '#8a8680', { y: 0.085 }), box(0.205, 0.05, 0.085, '#1a1a1a', { y: 0.15 }), box(0.04, 0.17, 0.082, '#f2f0ea', { y: 0.085 }));
+    case 'boarpack':
+      return group(box(0.28, 0.22, 0.12, '#3d3229', { y: 0.11 }), box(0.285, 0.06, 0.125, '#8a9096', { y: 0.19 }), box(0.03, 0.03, 0.01, '#d9a62c', { y: 0.15, z: 0.065 }));
+    case 'bigammo':
+      return group(box(0.22, 0.14, 0.08, '#5a3d27', { y: 0.07 }), box(0.225, 0.04, 0.085, '#8a9096', { y: 0.13 }), ...[-0.06, 0, 0.06].map((x) => cyl(0.012, 0.012, 0.05, '#c23b2f', 6, { x, y: 0.17 })));
+    case 'stagbelt':
+      return group(torus(0.2, 0.02, '#7a4a2e', { y: 0.02, rx: Math.PI / 2 }), box(0.06, 0.04, 0.025, '#d9c9a8', { z: 0.2, y: 0.02 }));
+    case 'badgerlegbag':
+      return group(box(0.2, 0.26, 0.08, '#6a6660', { y: 0.13 }), box(0.205, 0.07, 0.085, '#1a1a1a', { y: 0.22 }), torus(0.13, 0.008, '#3a2414', { y: 0.1, rx: Math.PI / 2 }));
     case 'trap':
       return group(
         cyl(0.2, 0.2, 0.02, '#5a5f63', 10, { y: 0.01 }),

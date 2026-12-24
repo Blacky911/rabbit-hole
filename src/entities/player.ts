@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Input } from '../core/input';
 import type { Colliders } from '../world/colliders';
 import { mat } from '../world/lowpoly';
+import { ARMOR_BY_ID, ARMOR_COLOR, type ArmorDef } from '../data/armor';
 
 const SKIN = '#e2b393';
 const HAIR = '#1e120b';
@@ -824,11 +825,15 @@ export class Player {
       pocket: [0.06, 0.065, 0.04, '#a08a6a'],
       bigpouch: [0.085, 0.085, 0.05, '#8a6a46'],
       pouch: [0.06, 0.07, 0.05, '#7a5a3a'],
+      duckpouch: [0.055, 0.06, 0.035, '#8a8478'],
+      badgerpouch: [0.075, 0.075, 0.045, '#8a8680'],
+      boarpack: [0.1, 0.09, 0.06, '#3d3229'],
+      bigammo: [0.075, 0.075, 0.055, '#5a3d27'],
     };
     const [w, hh, d, c] = size[id] ?? [0.05, 0.05, 0.04, '#7a5a3a'];
     g.add(mesh(new THREE.BoxGeometry(w, hh, d), mat(c), 0, 0, d / 2));
     g.add(mesh(new THREE.BoxGeometry(w * 1.04, hh * 0.32, d * 1.06), mat('#5a3a1e'), 0, hh * 0.36, d / 2));
-    if (id === 'pouch') for (let k = 0; k < 3; k++) g.add(mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.02, 5), mat('#c23b2f'), (k - 1) * 0.015, hh * 0.55, d * 0.6));
+    if (id === 'pouch' || id === 'bigammo') for (let k = 0; k < 3; k++) g.add(mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.02, 5), mat('#c23b2f'), (k - 1) * 0.015, hh * 0.55, d * 0.6));
     return g;
   }
 
@@ -845,9 +850,11 @@ export class Player {
       o.castShadow = true;
       return o;
     };
+    let nObj = 0;
     const put = (slot: string, parent: THREE.Object3D, o: THREE.Object3D) => {
       parent.add(o);
-      this.gearObjs[slot + parent.id] = o;
+      // a unique key: several pieces can hang on one bone (trousers + knee pad…) and all must go on a change
+      this.gearObjs[`${slot}${parent.id}_${nObj++}`] = o;
     };
     const head = eq.head;
     if (head === 'pot') {
@@ -895,6 +902,38 @@ export class Player {
         g.add(flap);
       }
       g.position.set(0, 0.045, -0.005);
+      g.rotation.x = -0.1;
+      put('head', this.headGroup, g);
+    }
+    // round 18: the armour matrix – one look per kind, more coverage / trim with the quality
+    const AR = (id: string | null | undefined): ArmorDef | null => (id && ARMOR_BY_ID[id] && !ARMOR_BY_ID[id].legacy ? ARMOR_BY_ID[id] : null);
+    const iron = mat('#8a9096', 0.35);
+    const sc = (o: THREE.Mesh, x: number, y: number, z: number) => (o.scale.set(x, y, z), o);
+    const ah = AR(head);
+    if (ah) {
+      const [c0, c1] = ARMOR_COLOR[ah.kind];
+      const g = new THREE.Group();
+      const fur = ah.kind === 'fur';
+      const dome = mesh(new THREE.SphereGeometry(fur ? 0.124 : 0.116, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2 + (ah.kind === 'leather' ? 0 : 0.18)), mat(c0, fur ? 0.95 : ah.kind === 'boar' ? 0.6 : 0.75));
+      dome.scale.set(1, ah.kind === 'leather' ? 0.85 : 0.95, 1.08);
+      g.add(dome);
+      if (ah.kind === 'leather') {
+        g.add(mesh(new THREE.BoxGeometry(0.15, 0.012, 0.07), mat(c1), 0, 0.005, 0.135));
+        if (ah.tier >= 2) g.add(mesh(new THREE.TorusGeometry(0.114, 0.008, 5, 22).rotateX(Math.PI / 2), mat(c1), 0, 0.01, 0));
+        if (ah.tier >= 3) g.add(mesh(new THREE.BoxGeometry(0.02, 0.012, 0.2), iron, 0, 0.1, 0));
+      } else if (fur) {
+        g.add(mesh(new THREE.TorusGeometry(0.12, 0.026 + ah.tier * 0.004, 6, 22).rotateX(Math.PI / 2), mat(c1, 1)));
+        for (const sd of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.035, 0.1 + ah.tier * 0.015, 0.09), mat(c1, 1), sd * 0.12, -0.05, 0).rotateZ(sd * 0.12));
+      } else {
+        // bone / boar helmet: a band, a crest of ridges, cheek guards, tusks on the master boar helmet
+        g.add(mesh(new THREE.TorusGeometry(0.118, 0.012, 5, 22).rotateX(Math.PI / 2), ah.kind === 'boar' ? iron : mat(c1), 0, -0.01, 0));
+        const n = ah.tier + 1;
+        for (let k = 0; k < n; k++) g.add(mesh(new THREE.ConeGeometry(0.014, 0.05, 4), mat(ah.kind === 'boar' ? '#8a9096' : c0), 0, 0.105, 0.06 - (k / Math.max(1, n - 1)) * 0.12));
+        if (ah.tier >= 2) for (const sd of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.02, 0.07, 0.07), ah.kind === 'boar' ? iron : mat(c1), sd * 0.115, -0.05, 0.03));
+        if (ah.tier >= 2 && ah.kind === 'boar') g.add(mesh(new THREE.BoxGeometry(0.018, 0.07, 0.015), iron, 0, -0.02, 0.125));
+        if (ah.tier >= 3) for (const sd of [-1, 1]) g.add(mesh(new THREE.ConeGeometry(0.012, 0.07, 5), mat(ah.kind === 'boar' ? '#f2ecdc' : '#d9c9a8'), sd * 0.1, 0.07, -0.02).rotateZ(-sd * 0.6));
+      }
+      g.position.set(0, ah.kind === 'leather' ? 0.035 : 0.04, -0.005);
       g.rotation.x = -0.1;
       put('head', this.headGroup, g);
     }
@@ -972,14 +1011,102 @@ export class Player {
         g.add(mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.05, 10), mat('#8a5a25'), 0, 0.005, 0));
         put('hands', hnd, g);
       }
-    if (eq.back === 'sack' || eq.back === 'bag' || eq.back === 'framepack') {
+    const ab = AR(eq.body);
+    if (ab) {
+      const [c0, c1] = ARMOR_COLOR[ab.kind];
+      const long = ab.kind === 'fur' || ab.kind === 'boar';
+      const sh = new Shell(
+        long
+          ? [[-0.16, 0.16, 0.1, 0.1], [-0.06, 0.15, 0.095, 0.094], [0.0, 0.134, 0.09, 0.089], [0.07, 0.121, 0.086, 0.086, 0.002], [0.15, 0.132, 0.09, 0.091, 0.006], [0.22, 0.15, 0.096, 0.097, 0.01, 0.022], [0.275, 0.161, 0.098, 0.098, 0.01, 0.038], [0.33, 0.167, 0.095, 0.097, 0.006, 0.014], [0.375, 0.17, 0.086, 0.09]]
+          : [[0.0, 0.125, 0.084, 0.083], [0.07, 0.113, 0.08, 0.08, 0.002], [0.15, 0.125, 0.084, 0.085, 0.006], [0.22, 0.143, 0.09, 0.091, 0.01, 0.022], [0.275, 0.154, 0.092, 0.092, 0.01, 0.038], [0.33, 0.16, 0.089, 0.091, 0.006, 0.014], [0.37, 0.164, 0.08, 0.085]],
+        4,
+      );
+      outer = sh;
       const g = new THREE.Group();
-      if (eq.back === 'framepack') {
-        // wooden frame poles + a deerskin bag lashed on, taller than the other packs
-        for (const sd of [-1, 1]) g.add(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.52, 6), mat('#7a5634'), sd * 0.11, 0.24, -0.2));
-        g.add(mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.24, 6).rotateZ(Math.PI / 2), mat('#7a5634'), 0, 0.47, -0.2));
-        g.add(mesh(new THREE.BoxGeometry(0.22, 0.3, 0.13), mat('#8a6a46'), 0, 0.24, -0.165));
-        g.add(mesh(new THREE.BoxGeometry(0.225, 0.08, 0.135), mat('#6e4628'), 0, 0.36, -0.163));
+      g.add(mesh(sh.geometry(30), new THREE.MeshStandardMaterial({ color: c0, roughness: ab.kind === 'fur' ? 0.95 : ab.kind === 'boar' ? 0.6 : 0.75, side: THREE.DoubleSide })));
+      if (ab.kind === 'fur') {
+        g.add(mesh(new THREE.TorusGeometry(0.075, 0.022 + ab.tier * 0.006, 6, 20).rotateX(Math.PI / 2), mat(c1, 1), 0, 0.385, 0.005));
+        if (ab.tier >= 2) g.add(sc(mesh(new THREE.TorusGeometry(0.15, 0.014, 5, 24).rotateX(Math.PI / 2), mat(c1, 1), 0, -0.15, 0), 1, 1, 0.66));
+      } else if (ab.kind === 'leather') {
+        for (const y of [0.08, 0.16, 0.24]) g.add(mesh(new THREE.SphereGeometry(0.008, 6, 4), mat('#d9cfc0'), 0, y, 0.09 + (y > 0.2 ? 0.006 : 0)));
+        if (ab.tier >= 2) g.add(mesh(new THREE.BoxGeometry(0.2, 0.02, 0.012), mat(c1), 0, 0.03, 0.088));
+        if (ab.tier >= 3) for (const sd of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.012, 0.22, 0.008), iron, sd * 0.05, 0.16, 0.094));
+      } else {
+        // rows of plates on the front: bone plates / iron-banded boar hide
+        const rows = ab.tier + 1;
+        for (let r = 0; r < rows; r++) {
+          const y = 0.04 + r * (0.28 / rows);
+          if (ab.kind === 'boar') g.add(mesh(new THREE.BoxGeometry(0.2, 0.014, 0.01), iron, 0, y, 0.094 + y * 0.02));
+          else for (let k = 0; k < 4; k++) g.add(mesh(new THREE.BoxGeometry(0.036, 0.05, 0.008), mat(k % 2 ? c0 : '#e8e0c8', 0.5), (k - 1.5) * 0.042, y, 0.092 + y * 0.02));
+        }
+      }
+      // master pieces: shoulder guards
+      if (ab.tier >= 3) for (const sd of [-1, 1]) {
+        const p = mesh(new THREE.SphereGeometry(0.06, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), ab.kind === 'boar' ? iron : mat(ab.kind === 'fur' ? c1 : c0, 0.6), sd * 0.16, 0.36, 0);
+        p.scale.set(1, 0.6, 1);
+        g.add(p);
+      }
+      put('body', this.torso, g);
+    }
+    const aw = AR(eq.hands);
+    if (aw) {
+      const [c0, c1] = ARMOR_COLOR[aw.kind];
+      for (const hnd of this.hands) {
+        const g = new THREE.Group();
+        const palm = mesh(new THREE.SphereGeometry(1, 10, 8), mat(c0, aw.kind === 'fur' ? 0.95 : 0.7), 0, -0.05, 0.003);
+        palm.scale.set(0.024, 0.061, 0.042);
+        g.add(palm);
+        g.add(mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.04 + aw.tier * 0.015, 10), mat(aw.kind === 'fur' ? c1 : c0, 0.8), 0, 0.006, 0));
+        if (aw.kind === 'bone' || aw.kind === 'boar' || aw.tier >= 3) g.add(mesh(new THREE.BoxGeometry(0.05, 0.035, 0.012), aw.kind === 'boar' || aw.kind === 'leather' ? iron : mat(c1, 0.5), 0, -0.06, 0.03));
+        put('hands', hnd, g);
+      }
+    }
+    const al = AR(eq.legs);
+    if (al) {
+      const [c0, c1] = ARMOR_COLOR[al.kind];
+      const soft = al.kind === 'leather' || al.kind === 'fur';
+      if (soft) {
+        // the seat of the trousers over the jeans' hips
+        const seat = new Shell([[0.735, 0.04, 0.03, 0.04], [0.755, 0.088, 0.058, 0.068], [0.79, 0.15, 0.08, 0.092, 0, 0, 0.022], [0.84, 0.178, 0.09, 0.102, 0, 0, 0.04], [0.895, 0.173, 0.091, 0.098, 0, 0, 0.024], [0.95, 0.14, 0.085, 0.085], [0.975, 0.125, 0.08, 0.079]], 5);
+        put('legs', this.body, mesh(seat.geometry(32), new THREE.MeshStandardMaterial({ color: c0, roughness: al.kind === 'fur' ? 0.95 : 0.75 })));
+      }
+      for (const [leg, knee] of [[this.legL, this.kneeL], [this.legR, this.kneeR]] as const) {
+        if (soft) {
+          // trousers a little wider than the jeans, down into the boots
+          const m = new THREE.MeshStandardMaterial({ color: c0, roughness: al.kind === 'fur' ? 0.95 : 0.75 });
+          const th = new Shell([[-0.445, 0.054, 0.055, 0.053], [-0.36, 0.062, 0.064, 0.061], [-0.24, 0.073, 0.075, 0.073], [-0.11, 0.084, 0.084, 0.087], [0.0, 0.09, 0.087, 0.092], [0.04, 0.07, 0.07, 0.07]], 5);
+          put('legs', leg, mesh(th.geometry(18), m));
+          const sn = new Shell([[-0.25, 0.054, 0.054, 0.057], [-0.2, 0.05, 0.048, 0.057], [-0.1, 0.057, 0.052, 0.067], [0.0, 0.057, 0.056, 0.057], [0.03, 0.04, 0.04, 0.04]], 5);
+          put('legs', knee, mesh(sn.geometry(18), m));
+          if (al.kind === 'fur') put('legs', knee, mesh(new THREE.TorusGeometry(0.056, 0.012 + al.tier * 0.004, 5, 16).rotateX(Math.PI / 2), mat(c1, 1), 0, -0.235, 0.004));
+          if (al.tier >= 2) put('legs', knee, sc(mesh(new THREE.SphereGeometry(0.045, 10, 6), mat(al.kind === 'fur' ? c1 : '#5a3418', 0.8), 0, 0, 0.03), 1, 1, 0.6));
+          if (al.tier >= 3 && al.kind === 'leather') put('legs', knee, mesh(new THREE.BoxGeometry(0.05, 0.16, 0.012), iron, 0, -0.12, 0.062));
+        } else {
+          // greaves: a shin plate and a knee cap; better ones also guard the thigh
+          const pm = al.kind === 'boar' ? mat(c0, 0.6) : mat(c0, 0.5);
+          put('legs', knee, mesh(new THREE.BoxGeometry(0.075, 0.2, 0.018), pm, 0, -0.13, 0.06));
+          put('legs', knee, sc(mesh(new THREE.SphereGeometry(0.05, 10, 6), al.kind === 'boar' ? iron : mat(c1, 0.5), 0, 0, 0.03), 1, 1, 0.7));
+          if (al.kind === 'boar') for (const y of [-0.07, -0.17]) put('legs', knee, mesh(new THREE.BoxGeometry(0.08, 0.012, 0.022), iron, 0, y, 0.062));
+          if (al.tier >= 2) put('legs', leg, mesh(new THREE.BoxGeometry(0.1, 0.2, 0.02), pm, 0, -0.22, 0.078));
+          if (al.tier >= 3) put('legs', leg, mesh(new THREE.BoxGeometry(0.1, 0.014, 0.024), al.kind === 'boar' ? iron : mat(c1), 0, -0.16, 0.088));
+        }
+      }
+    }
+    if (['sack', 'bag', 'framepack', 'huntpack', 'badgerpack', 'stagpack'].includes(eq.back ?? '')) {
+      const g = new THREE.Group();
+      if (eq.back === 'framepack' || eq.back === 'badgerpack' || eq.back === 'stagpack') {
+        // frame poles (wood, or antler on the stag pack) + a bag lashed on, taller than the other packs
+        const pole = mat(eq.back === 'stagpack' ? '#d9c9a8' : '#7a5634');
+        const big = eq.back === 'framepack' ? 1 : eq.back === 'badgerpack' ? 1.1 : 1.18;
+        const [bc, lc] = eq.back === 'framepack' ? ['#8a6a46', '#6e4628'] : eq.back === 'badgerpack' ? ['#6a6660', '#1a1a1a'] : ['#7a4a2e', '#5a3520'];
+        for (const sd of [-1, 1]) g.add(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.52 * big, 6), pole, sd * 0.11 * big, 0.24 * big, -0.2));
+        g.add(mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.24 * big, 6).rotateZ(Math.PI / 2), pole, 0, 0.47 * big, -0.2));
+        g.add(mesh(new THREE.BoxGeometry(0.22 * big, 0.3 * big, 0.13 * big), mat(bc), 0, 0.24 * big, -0.165 - (big - 1) * 0.06));
+        g.add(mesh(new THREE.BoxGeometry(0.225 * big, 0.08, 0.135 * big), mat(lc), 0, 0.36 * big, -0.163 - (big - 1) * 0.06));
+      } else if (eq.back === 'huntpack') {
+        g.add(mesh(new THREE.BoxGeometry(0.27, 0.28, 0.13), mat('#9a5a2a'), 0, 0.22, -0.16));
+        g.add(mesh(new THREE.BoxGeometry(0.275, 0.1, 0.135), mat('#d9752a', 0.95), 0, 0.33, -0.158));
+        g.add(mesh(new THREE.BoxGeometry(0.16, 0.1, 0.04), mat('#9a5a2a'), 0, 0.15, -0.235));
       } else if (eq.back === 'sack') {
         g.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.26, 10), mat('#a68b5b'), 0, 0.2, -0.17));
         g.add(mesh(new THREE.ConeGeometry(0.1, 0.07, 10), mat('#a68b5b'), 0, 0.365, -0.17));
@@ -1030,7 +1157,7 @@ export class Player {
     if (eq.belt) {
       // the belt round the waist
       const g = new THREE.Group();
-      const ring = mesh(new THREE.TorusGeometry(0.122, eq.belt === 'ropebelt' ? 0.009 : 0.012, 5, 28), mat(eq.belt === 'ropebelt' ? '#c9a46b' : eq.belt === 'eelbelt' ? '#3f4a2e' : eq.belt === 'bandolier' ? '#5a3d27' : '#6e4628'), 0, -0.012, 0);
+      const ring = mesh(new THREE.TorusGeometry(0.122, eq.belt === 'ropebelt' ? 0.009 : 0.012, 5, 28), mat(eq.belt === 'ropebelt' ? '#c9a46b' : eq.belt === 'eelbelt' ? '#3f4a2e' : eq.belt === 'bandolier' ? '#5a3d27' : eq.belt === 'stagbelt' ? '#7a4a2e' : '#6e4628'), 0, -0.012, 0);
       ring.rotation.x = Math.PI / 2;
       ring.scale.set(1, 0.66, 1);
       g.add(ring);
@@ -1057,6 +1184,7 @@ export class Player {
         [0.13, 0.0, 0.02],
         [-0.085, -0.075, -1],
         [0.085, -0.075, -1],
+        [0, -0.1, -1],
       ];
       (eq.mt ?? '').split(',').forEach((m, k) => {
         if (!m || !spots[k]) return;
@@ -1086,6 +1214,7 @@ export class Player {
         [-0.15, 0.2, -0.17],
         [0.15, 0.2, -0.17],
         [0, 0.06, -0.24],
+        [0, 0.4, -0.27],
       ];
       eq.mb.split(',').forEach((m, k) => {
         if (!m || !spots[k]) return;
@@ -1102,9 +1231,9 @@ export class Player {
       put('backmods', this.torso, g);
     }
     // thigh bag on the right leg, strapped round the thigh
-    if (eq.leg === 'legbag' || eq.leg === 'deerlegbag') {
+    if (eq.leg === 'legbag' || eq.leg === 'deerlegbag' || eq.leg === 'badgerlegbag') {
       const g = new THREE.Group();
-      const c = eq.leg === 'legbag' ? '#7a5a3a' : '#8a6a46';
+      const c = eq.leg === 'legbag' ? '#7a5a3a' : eq.leg === 'badgerlegbag' ? '#6a6660' : '#8a6a46';
       g.add(mesh(new THREE.BoxGeometry(0.035, 0.14, 0.1), mat(c), -0.088, -0.17, 0.005));
       g.add(mesh(new THREE.BoxGeometry(0.038, 0.045, 0.104), mat('#5a3a1e'), -0.09, -0.115, 0.005));
       for (const y of [-0.13, -0.22]) {

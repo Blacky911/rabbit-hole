@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import { events } from '../core/events';
 import { L } from '../core/L';
 import { t } from '../core/i18n';
-import { FISH_PARTS, FOOD, HEALS, ITEMS, TRAP_BROKEN } from '../data/items';
+import { FISH_PARTS, FOOD, HEALS, ITEMS, itemWeight, TRAP_BROKEN } from '../data/items';
+import { ARMOR, ARMOR_BY_ID, ARMOR_SLOTS, armorDesc, type ArmorKind } from '../data/armor';
+import { STRINGS } from '../data/strings';
 import { Inventory } from '../core/state';
 import { h } from '../ui/dom';
 import { iconEl } from '../ui/icons';
@@ -16,8 +18,9 @@ import { FEEDS } from './raising';
 import { BLADES } from './wildlife';
 import { Smokehouse } from './smokehouse';
 
-export type EquipSlot = 'head' | 'body' | 'hands' | 'back' | 'charm' | 'belt' | 'leg';
-export const SLOTS: EquipSlot[] = ['head', 'body', 'hands', 'back', 'charm', 'belt', 'leg'];
+export type EquipSlot = 'head' | 'body' | 'hands' | 'legs' | 'back' | 'charm' | 'belt' | 'leg';
+/** legs = trousers / greaves (round 18); leg = the thigh bag */
+export const SLOTS: EquipSlot[] = ['head', 'body', 'hands', 'legs', 'back', 'charm', 'belt', 'leg'];
 /** carriers with mounts for modules (pouches) */
 export type Carrier = 'back' | 'belt';
 export const CARRIERS: Carrier[] = ['back', 'belt'];
@@ -65,20 +68,29 @@ export const GEAR: Record<string, GearDef> = {
   // backpacks: slots + mounts for modules
   sack: { slot: 'back', slots: 4, mounts: 1, weight: 0.4 },
   bag: { slot: 'back', slots: 6, mounts: 2, weight: 0.8 },
-  framepack: { slot: 'back', slots: 8, mounts: 3, weight: 2 },
+  huntpack: { slot: 'back', slots: 8, mounts: 2, weight: 1.0 },
+  framepack: { slot: 'back', slots: 10, mounts: 3, weight: 2 },
+  badgerpack: { slot: 'back', slots: 12, mounts: 3, weight: 1.8 },
+  stagpack: { slot: 'back', slots: 14, mounts: 4, weight: 2.6 },
   luckypaw: { slot: 'charm', crit: 0.15, weight: 0.05 },
   foxscarf: { slot: 'charm', crit: 0.05, warm: 2, weight: 0.2 },
   // belts: only mounts (the bandolier also carries some ammo itself)
   ropebelt: { slot: 'belt', mounts: 2, weight: 0.1 },
   leatherbelt: { slot: 'belt', mounts: 3, weight: 0.3 },
   bandolier: { slot: 'belt', mounts: 4, ammo: 1, weight: 0.6 },
+  stagbelt: { slot: 'belt', mounts: 5, weight: 0.4 },
   // thigh bags
   legbag: { slot: 'leg', slots: 2, weight: 0.4 },
   deerlegbag: { slot: 'leg', slots: 3, weight: 0.6 },
+  badgerlegbag: { slot: 'leg', slots: 4, weight: 0.7 },
   // modules for the mounts
   clothpocket: { slot: 'mod', slots: 1, weight: 0.1 },
   pocket: { slot: 'mod', slots: 2, weight: 0.2 },
   bigpouch: { slot: 'mod', slots: 4, weight: 0.5 },
+  duckpouch: { slot: 'mod', slots: 2, weight: 0.05 },
+  badgerpouch: { slot: 'mod', slots: 3, weight: 0.3 },
+  boarpack: { slot: 'mod', slots: 5, weight: 0.8 },
+  bigammo: { slot: 'mod', ammo: 2, weight: 0.5 },
   pouch: { slot: 'mod', ammo: 1, weight: 0.3 },
   quiver: { slot: 'mod', arrows: 20, quiver: 'arrow', weight: 0.4 },
   quiverhunt: { slot: 'mod', arrows: 20, quiver: 'arrowhunt', weight: 0.4 },
@@ -89,35 +101,39 @@ export const GEAR: Record<string, GearDef> = {
   eelbelt: { slot: 'belt', mounts: 3, weight: 0.15 },
   fishpocket: { slot: 'mod', slots: 2, weight: 0.15 },
 };
+// round 18: the armour matrix (older pieces in it keep their own stats)
+for (const a of ARMOR) if (!a.legacy) GEAR[a.id] = { slot: a.slot, armor: a.armor, warm: a.warm, melee: a.melee, weight: a.weight };
 
 /** how many times a day the junk heap behind the barn can be searched */
 const JUNK_SEARCHES = 3;
 
 /** speed lost per kg of worn gear (capped) */
 const SLOW_PER_KG = 0.015;
-const MAX_SLOW = 0.3;
+const MAX_SLOW = 0.35;
 
 const SLOT_NAME: Record<EquipSlot, [string, string]> = {
   head: ['Hlava', 'Head'],
   body: ['Tělo', 'Body'],
   hands: ['Ruce', 'Hands'],
+  legs: ['Nohy', 'Legs'],
   back: ['Záda', 'Back'],
   charm: ['Talisman', 'Charm'],
   belt: ['Opasek', 'Belt'],
-  leg: ['Noha', 'Leg'],
+  leg: ['Stehno', 'Thigh'],
 };
 
-const SLOT_GLYPH: Record<EquipSlot, string> = { head: '⛑️', body: '👕', hands: '🧤', back: '🎒', charm: '🍀', belt: '🎯', leg: '🦵' };
+const SLOT_GLYPH: Record<EquipSlot, string> = { head: '⛑️', body: '👕', hands: '🧤', legs: '👖', back: '🎒', charm: '🍀', belt: '🎯', leg: '🦵' };
 
 /** slot box positions inside the 330×380 doll panel (next to the matching body part) */
 const DOLL_POS: Record<EquipSlot, { x: number; y: number }> = {
-  head: { x: 8, y: 14 },
-  charm: { x: 250, y: 14 },
-  body: { x: 8, y: 130 },
-  back: { x: 250, y: 130 },
-  hands: { x: 8, y: 250 },
-  belt: { x: 250, y: 250 },
-  leg: { x: 8, y: 340 },
+  head: { x: 8, y: 10 },
+  charm: { x: 250, y: 10 },
+  body: { x: 8, y: 96 },
+  back: { x: 250, y: 96 },
+  hands: { x: 8, y: 182 },
+  belt: { x: 250, y: 182 },
+  legs: { x: 8, y: 268 },
+  leg: { x: 8, y: 354 },
 };
 
 /** simple drawn silhouette (Pajonado: long hair, T-shirt, jeans, boots) + leader lines to the slots */
@@ -142,7 +158,7 @@ const DOLL_SVG = `<svg viewBox="0 0 330 380" width="330" height="380" aria-hidde
 type DragFrom = { inv: number } | { eq: EquipSlot } | { mnt: [Carrier, number] };
 
 export type Station = 'bench' | 'kitchen' | 'smoke';
-type RecipeGroup = 'farm' | 'gear' | 'carry' | 'heal' | 'tools' | 'food' | 'mat' | 'build' | 'smoke';
+type RecipeGroup = 'farm' | 'gear' | 'carry' | 'heal' | 'tools' | 'food' | 'mat' | 'build' | 'smoke' | `ar_${ArmorKind}`;
 
 export interface Recipe {
   id: string;
@@ -165,7 +181,11 @@ export interface Recipe {
 }
 
 const GROUP_NAME: Record<RecipeGroup, [string, string]> = {
-  gear: ['👕 Oblečení a zbroj', '👕 Clothes & armour'],
+  ar_leather: ['🛡️ Kožená zbroj', '🛡️ Leather armour'],
+  ar_fur: ['🧥 Kožešinová', '🧥 Fur'],
+  ar_bone: ['🦴 Kostěná', '🦴 Bone'],
+  ar_boar: ['🐗 Kančí plátová', '🐗 Boar plate'],
+  gear: ['✨ Doplňky', '✨ Accessories'],
   carry: ['🎒 Rozšíření inventáře', '🎒 Carrying'],
   tools: ['🏹 Lov a zbraně', '🏹 Hunting & weapons'],
   heal: ['🩹 Léčení', '🩹 Healing'],
@@ -183,6 +203,7 @@ export const NEED_ANY: Record<string, { ids: string[]; cs: string; en: string }>
   tip: { ids: ['scrap', 'fishbone', 'bones'], cs: 'hroty (šrot nebo kosti)', en: 'arrowheads (scrap or bones)' },
   anyfish: { ids: ['fillet', 'fish', 'tench', 'amur', 'pike', 'eel', 'catfish'], cs: 'ryba nebo filé', en: 'fish or a fillet' },
   game: { ids: ['haremeat', 'pheasantmeat', 'duckmeat', 'venison', 'boarmeat', 'meat'], cs: 'maso (zvěřina nebo králík)', en: 'meat (game or rabbit)' },
+  anybone: { ids: ['bones', 'fishbone'], cs: 'kosti (zvěř nebo ryby)', en: 'bones (game or fish)' },
 };
 
 /** Everything is available as soon as the research starts – only the materials decide. Better things need
@@ -190,6 +211,12 @@ export const NEED_ANY: Record<string, { ids: string[]; cs: string; en: string }>
 export const RECIPES: Recipe[] = [
   // ---- materials
   { id: 'plank', station: 'bench', group: 'mat', gives: 'plank', cs: 'Prkno', en: 'Plank', descCs: 'Uřízneš a ohobluješ ze tří polínek od špalku.', descEn: 'Sawn and planed from three pieces of firewood.', need: { firewood: 3 } },
+  // round 18: refining – raw materials into the parts better gear is made of
+  { id: 'ironstrip', station: 'bench', group: 'mat', gives: 'ironstrip', cs: 'Kovový pásek', en: 'Iron strip', descCs: 'Vyklepeš ze šrotu nad ohněm. Přezky, výztuhy, pláty.', descEn: 'Beaten out of scrap over a fire. Buckles, stiffeners, plates.', need: { scrap: 3, firewood: 1 } },
+  { id: 'tanned', station: 'bench', group: 'mat', gives: 'tanned', cs: 'Vydělaná kůže', en: 'Tanned leather', descCs: 'Dvě kůže napuštěné sádlem (z divočáka nebo jezevce).', descEn: 'Two skins worked with lard (from a boar or a badger).', need: { leather: 2, lard: 1 } },
+  { id: 'cord', station: 'bench', group: 'mat', gives: 'cord', count: 2, cs: 'Pevná šňůra (2×)', en: 'Strong cord (2×)', descCs: 'Provaz zkroucený se šlachami.', descEn: 'Rope twisted with sinew.', need: { sinew: 1, rope: 1 } },
+  { id: 'boneplate', station: 'bench', group: 'mat', gives: 'boneplate', cs: 'Kostěná destička', en: 'Bone plate', descCs: 'Vybrousíš ze tří kostí (zvěř nebo ryby).', descEn: 'Ground from three bones (game or fish).', need: { anybone: 3 } },
+  { id: 'padding', station: 'bench', group: 'mat', gives: 'padding', cs: 'Prošívaná vycpávka', en: 'Quilted padding', descCs: 'Dva hadry vycpané kachním peřím.', descEn: 'Two rags stuffed with duck down.', need: { cloth: 2, down: 2 } },
   // ---- buildings
   { id: 'smokehouse', station: 'bench', group: 'build', once: true, icon: 'smokehouse', cs: 'Udírna', en: 'Smokehouse', descCs: 'Postavíš ji u hromady dřeva. Polínka od špalku v ní udí ryby a maso – uzené jídlo dobře léčí.', descEn: 'Built by the woodpile. Firewood from the chopping block smokes fish and meat – smoked food heals well.', need: { plank: 4, scrap: 2, firewood: 2 }, effect: (g) => { g.gear.flags.smokehouse = true; g.gear.smokehouse.build(); } },
   // ---- for the rabbits
@@ -209,7 +236,10 @@ export const RECIPES: Recipe[] = [
   // ---- carrying (packs, belts, modules)
   { id: 'sack', station: 'bench', group: 'carry', gives: 'sack', once: true, cs: 'Pytlový batoh', en: 'Burlap backpack', descCs: 'Na záda: +4 místa, 1 úchyt pro modul. 0,4 kg.', descEn: 'Back: +4 slots, 1 mount for a module. 0.4 kg.', need: { cloth: 2, rope: 1 } },
   { id: 'bag', station: 'bench', group: 'carry', gives: 'bag', once: true, cs: 'Kožený vak', en: 'Leather bag', descCs: 'Na záda: +6 míst, 2 úchyty pro moduly. 0,8 kg.', descEn: 'Back: +6 slots, 2 mounts for modules. 0.8 kg.', need: { leather: 2, cloth: 1 } },
-  { id: 'framepack', station: 'bench', group: 'carry', gives: 'framepack', once: true, cs: 'Srnčí krosna', en: 'Deerskin frame pack', descCs: 'Na záda: +8 míst, 3 úchyty. Dřevěná kostra, srnčí kůže, zaječí polstrování – těžká (2 kg).', descEn: 'Back: +8 slots, 3 mounts. Wooden frame, deerskin, hare-fur padding – heavy (2 kg).', need: { deerhide: 1, harefur: 1, plank: 2, sinew: 2 } },
+  { id: 'huntpack', station: 'bench', group: 'carry', gives: 'huntpack', once: true, cs: 'Lovecký batoh', en: 'Hunting pack', descCs: 'Na záda: +8 míst, 2 úchyty. Liška, zajíc a vydělaná kůže. 1 kg.', descEn: 'Back: +8 slots, 2 mounts. Fox, hare and tanned leather. 1 kg.', need: { foxfur: 1, harefur: 1, tanned: 1, rope: 1 } },
+  { id: 'framepack', station: 'bench', group: 'carry', gives: 'framepack', once: true, cs: 'Srnčí krosna', en: 'Deerskin frame pack', descCs: 'Na záda: +10 míst, 3 úchyty. Dřevěná kostra, srnčí kůže, zaječí polstrování – těžká (2 kg).', descEn: 'Back: +10 slots, 3 mounts. Wooden frame, deerskin, hare-fur padding – heavy (2 kg).', need: { deerhide: 1, harefur: 1, plank: 2, sinew: 2 } },
+  { id: 'badgerpack', station: 'bench', group: 'carry', gives: 'badgerpack', once: true, cs: 'Jezevčí expediční batoh', en: 'Badger expedition pack', descCs: 'Na záda: +12 míst, 3 úchyty. Jezevec, srna, liška a kovový pásek. 1,8 kg.', descEn: 'Back: +12 slots, 3 mounts. Badger, deer, fox and an iron strip. 1.8 kg.', need: { badgerfur: 1, deerhide: 1, foxfur: 1, ironstrip: 1, cord: 1 } },
+  { id: 'stagpack', station: 'bench', group: 'carry', gives: 'stagpack', once: true, cs: 'Jelení krosna', en: 'Stag frame pack', descCs: 'Na záda: +14 míst, 4 úchyty. Jelen, divočák, srna, paroží a kovové pásky. 2,6 kg.', descEn: 'Back: +14 slots, 4 mounts. Stag, boar, deer, antler and iron strips. 2.6 kg.', need: { staghide: 1, boarhide: 1, deerhide: 1, antler: 1, ironstrip: 2 } },
   { id: 'ropebelt', station: 'bench', group: 'carry', gives: 'ropebelt', once: true, cs: 'Provazový opasek', en: 'Rope belt', descCs: 'Opasek se 2 úchyty pro moduly (kapsy, sumky, toulce). 0,1 kg.', descEn: 'Belt with 2 mounts for modules (pockets, pouches, quivers). 0.1 kg.', need: { rope: 2 } },
   { id: 'leatherbelt', station: 'bench', group: 'carry', gives: 'leatherbelt', once: true, cs: 'Kožený opasek', en: 'Leather belt', descCs: 'Opasek se 3 úchyty, přezka ze šrotu. 0,3 kg.', descEn: 'Belt with 3 mounts, a scrap buckle. 0.3 kg.', need: { leather: 1, scrap: 1 } },
   { id: 'bandolier', station: 'bench', group: 'carry', gives: 'bandolier', once: true, cs: 'Lovecký pás s nábojovnicí', en: 'Hunting bandolier', descCs: 'Opasek se 4 úchyty a nábojovnicí přes hruď: sám nese +1 zásobník / 4 broky. Srnka a liška. 0,6 kg.', descEn: 'Belt with 4 mounts and a cartridge loop: carries +1 magazine / 4 shells itself. Deer and fox. 0.6 kg.', need: { deerhide: 1, claw: 2, sinew: 1, scrap: 1 } },
@@ -218,7 +248,13 @@ export const RECIPES: Recipe[] = [
   { id: 'clothpocket', station: 'bench', group: 'carry', gives: 'clothpocket', cs: 'Hadrová kapsička', en: 'Rag pocket', descCs: 'Modul: +1 místo. 0,1 kg.', descEn: 'Module: +1 slot. 0.1 kg.', need: { cloth: 2 } },
   { id: 'pocket', station: 'bench', group: 'carry', gives: 'pocket', cs: 'Kožená kapsa', en: 'Leather pocket', descCs: 'Modul: +2 místa. 0,2 kg.', descEn: 'Module: +2 slots. 0.2 kg.', need: { leather: 1, rope: 1 } },
   { id: 'bigpouch', station: 'bench', group: 'carry', gives: 'bigpouch', cs: 'Velká srnčí brašna', en: 'Big deerskin pouch', descCs: 'Modul: +4 místa. Srnka, liška a zajíc. 0,5 kg.', descEn: 'Module: +4 slots. Deer, fox and hare. 0.5 kg.', need: { deerhide: 1, foxfur: 1, harefur: 1, sinew: 1 } },
-  { id: 'pouch', station: 'bench', group: 'carry', gives: 'pouch', cs: 'Sumka na náboje', en: 'Ammo pouch', descCs: 'Modul: +1 zásobník (17× 9 mm, 30× 7,62) a +4 broky. Bez sumek uneseš jen 1 zásobník / 4 broky. 0,3 kg.', descEn: 'Module: +1 magazine (17× 9 mm, 30× 7.62) and +4 shells. Without pouches only 1 magazine / 4 shells. 0.3 kg.', need: { leather: 1, rope: 1 } },
+  { id: 'duckpouch', station: 'bench', group: 'carry', gives: 'duckpouch', cs: 'Kachní brašnička', en: 'Duck pouch', descCs: 'Modul: +2 místa, skoro nic neváží (0,05 kg).', descEn: 'Module: +2 slots, weighs next to nothing (0.05 kg).', need: { down: 1, leather: 1, rope: 1 } },
+  { id: 'badgerpouch', station: 'bench', group: 'carry', gives: 'badgerpouch', cs: 'Jezevčí brašna', en: 'Badger pouch', descCs: 'Modul: +3 místa. Jezevec a pevná šňůra. 0,3 kg.', descEn: 'Module: +3 slots. Badger and strong cord. 0.3 kg.', need: { badgerfur: 1, cord: 1 } },
+  { id: 'boarpack', station: 'bench', group: 'carry', gives: 'boarpack', cs: 'Kančí torna', en: 'Boar-hide pannier', descCs: 'Modul: +5 míst. Divočák, srna a kovový pásek. 0,8 kg.', descEn: 'Module: +5 slots. Boar, deer and an iron strip. 0.8 kg.', need: { boarhide: 1, deerhide: 1, ironstrip: 1, cord: 1 } },
+  { id: 'bigammo', station: 'bench', group: 'carry', gives: 'bigammo', cs: 'Velká sumka', en: 'Big ammo pouch', descCs: 'Modul: +2 zásobníky a +8 broků. 0,5 kg.', descEn: 'Module: +2 magazines and +8 shells. 0.5 kg.', need: { tanned: 1, ironstrip: 1, cord: 1 } },
+  { id: 'stagbelt', station: 'bench', group: 'carry', gives: 'stagbelt', once: true, cs: 'Jelení opasek', en: 'Stag-hide belt', descCs: 'Opasek s 5 úchyty, přezka z paroží. 0,4 kg.', descEn: 'Belt with 5 mounts, an antler buckle. 0.4 kg.', need: { staghide: 1, antler: 1, ironstrip: 1 } },
+  { id: 'badgerlegbag', station: 'bench', group: 'carry', gives: 'badgerlegbag', once: true, cs: 'Jezevčí stehenní brašna', en: 'Badger thigh bag', descCs: 'Na stehno: +4 místa. 0,7 kg.', descEn: 'On the thigh: +4 slots. 0.7 kg.', need: { badgerfur: 1, tanned: 1, cord: 1 } },
+  { id: 'pouch', station: 'bench', group: 'carry', gives: 'pouch', cs: 'Sumka na náboje', en: 'Ammo pouch', descCs: 'Modul: +1 zásobník (17 do pistole, 30 do pušky) a +4 broky. Bez sumek uneseš jen 1 zásobník / 4 broky. 0,3 kg.', descEn: 'Module: +1 magazine (17 pistol, 30 rifle rounds) and +4 shells. Without pouches only 1 magazine / 4 shells. 0.3 kg.', need: { leather: 1, rope: 1 } },
   // ---- hunting & weapons (each kind of arrow has its own quiver)
   { id: 'arrows', station: 'bench', group: 'tools', gives: 'arrow', count: 6, cs: 'Základní šípy (6×)', en: 'Basic arrows (6×)', descCs: 'Průměrné na zvěř i mutanty. Bez toulce jich uneseš 5. Luk je opřený v kůlně u jižní stěny.', descEn: 'So-so on game and mutants. Without a quiver you carry 5. The bow leans on the shed’s south wall.', need: { shaft: 1, tip: 1 } },
   { id: 'arrows3', station: 'bench', group: 'tools', gives: 'arrowhunt', count: 8, cs: 'Lovecké šípy (8×)', en: 'Hunting arrows (8×)', descCs: 'Bažantí letky, úzké hroty: na zvěř o 40 % silnější a kořist nepoškodí. Na mutanty poloviční.', descEn: 'Pheasant fletching, narrow heads: 40% stronger on game and the loot stays whole. Half damage on mutants.', need: { feather: 2, firewood: 1, scrap: 1 } },
@@ -256,6 +292,18 @@ export const RECIPES: Recipe[] = [
   { id: 'pie', station: 'kitchen', group: 'food', gives: 'pie', cs: 'Rybízový koláč s medem', en: 'Currant & honey pie', descCs: 'Doplní 40 životů.', descEn: 'Restores 40 HP.', need: { berries: 3, honey: 1 } },
 ];
 
+// round 18: the armour matrix – one card per kind, crude → fine → master (older pieces keep names and descriptions)
+{
+  const old = new Map(RECIPES.filter((r) => ARMOR_BY_ID[r.id]).map((r) => [r.id, r]));
+  for (let i = RECIPES.length - 1; i >= 0; i--) if (ARMOR_BY_ID[RECIPES[i].id]) RECIPES.splice(i, 1);
+  const order = [...ARMOR].sort((a, b) => a.tier - b.tier || ARMOR_SLOTS.indexOf(a.slot) - ARMOR_SLOTS.indexOf(b.slot));
+  for (const a of order) {
+    const o = old.get(a.id);
+    const nm = (l: 'cs' | 'en') => (a.legacy ? (STRINGS[l] as Record<string, string>)[`item.${a.id}`] : l === 'cs' ? a.cs : a.en);
+    RECIPES.push({ id: a.id, station: 'bench', group: `ar_${a.kind}`, gives: a.id, once: true, cs: o?.cs ?? nm('cs'), en: o?.en ?? nm('en'), descCs: o?.descCs ?? armorDesc(a, 'cs'), descEn: o?.descEn ?? armorDesc(a, 'en'), need: o?.need ?? a.need });
+  }
+}
+
 const PHASE_ORDER = ['collect', 'build', 'choose', 'raise', 'slaughter', 'evening', 'boss', 'results'];
 
 const BENCH = { x: LAYOUT.shed.x - 0.5, z: LAYOUT.shed.z };
@@ -271,7 +319,7 @@ interface Drop {
 }
 
 export class Gear {
-  equip: Record<EquipSlot, string | null> = { head: null, body: null, hands: null, back: null, charm: null, belt: null, leg: null };
+  equip: Record<EquipSlot, string | null> = { head: null, body: null, hands: null, legs: null, back: null, charm: null, belt: null, leg: null };
   /** modules hung on the mounts of the worn backpack / belt */
   mods: Record<Carrier, (string | null)[]> = { back: [], belt: [] };
   flags: Record<string, boolean> = {};
@@ -565,9 +613,14 @@ export class Gear {
     return this.worn().reduce((n, w) => n + (GEAR[w]?.weight ?? 0), 0);
   }
 
-  /** walking speed multiplier from the gear weight */
+  /** kg of everything in the backpack (round 18: every item weighs something; weapons are not counted) */
+  load(): number {
+    return this.g.state.inventory.slots.reduce((n, s) => (s ? n + s.count * itemWeight(s.id, GEAR[s.id]?.weight) : n), 0);
+  }
+
+  /** walking speed multiplier from the worn gear and the load */
   speedMul(): number {
-    return 1 - Math.min(MAX_SLOW, this.weight() * SLOW_PER_KG);
+    return 1 - Math.min(MAX_SLOW, (this.weight() + this.load()) * SLOW_PER_KG);
   }
 
   // ------------------------------------------------------------------ stats
@@ -901,9 +954,11 @@ export class Gear {
     const h2 = h('h2', '', undefined, el);
     h('span', '', t('hud.inventory'), h2);
     const kg = this.weight();
+    const load = this.load();
     const slow = Math.round((1 - this.speedMul()) * 100);
-    const wt = h('small', 'weight', `⚖ ${L('výbava', 'gear')} ${kg.toFixed(1).replace('.', L(',', '.'))} kg${slow ? ` · ${L('rychlost', 'speed')} −${slow} %` : ''} · [I] ${t('hud.close')}`, h2);
-    wt.title = L('Každý kus výbavy něco váží a zpomaluje chůzi i běh.', 'Every piece of gear weighs something and slows walking and running.');
+    const f = (n: number) => n.toFixed(1).replace('.', L(',', '.'));
+    const wt = h('small', 'weight', `⚖ ${L('výbava', 'gear')} ${f(kg)} kg + ${L('náklad', 'load')} ${f(load)} kg${slow ? ` · ${L('rychlost', 'speed')} −${slow} %` : ''} · [I] ${t('hud.close')}`, h2);
+    wt.title = L('Každá věc něco váží – oblečená výbava i všechno v batohu. Zpomaluje chůzi i běh (1,5 % za kg, nejvýš 35 %). Zbraně se nepočítají.', 'Everything weighs something – worn gear and all you carry. It slows walking and running (1.5% per kg, at most 35%). Weapons do not count.');
     const wrap = h('div', 'inv-wrap', undefined, el);
     // ---- paper doll: silhouette with equipment slots beside the body parts
     const dollCol = h('div', 'doll-col', undefined, wrap);
@@ -1633,8 +1688,8 @@ export class Gear {
       'small',
       station === 'bench'
         ? L(
-            'Šrot, hadry a provazy najdeš na hromadě haraburdí za stodolou (a každý den jinde po zahradě), prkna nařežeš z polínek. Kůže, kosti, drápy, tesáky a šlachy dává zvěř (zpracuj ji nožem), šupiny a rybí kůži ryby. Nepotřebné vybavení jde v inventáři rozebrat.',
-            'Scrap, rags and rope are on the junk heap behind the barn (and somewhere new around the garden each day); saw planks from firewood. Game gives skins, bones, claws, fangs and sinew (process it with a knife), fish give scales and fish skin. Gear you no longer need can be taken apart in the inventory.',
+            'Šrot, hadry a provazy najdeš na hromadě haraburdí za stodolou (a každý den jinde po zahradě), prkna nařežeš z polínek. Kůže, kosti, drápy, tesáky, šlachy, sádlo, kly a paroží dává zvěř (zpracuj ji nožem), šupiny a rybí kůži ryby. Na kartě Materiál z nich uděláš kovové pásky, vydělanou kůži, pevnou šňůru, kostěné destičky a vycpávku – na lepší výbavu. Nepotřebné vybavení jde v inventáři rozebrat.',
+            'Scrap, rags and rope are on the junk heap behind the barn (and somewhere new around the garden each day); saw planks from firewood. Game gives skins, bones, claws, fangs, sinew, lard, tusks and antlers (process it with a knife), fish give scales and fish skin. The Materials card turns them into iron strips, tanned leather, strong cord, bone plates and padding – for better gear. Gear you no longer need can be taken apart in the inventory.',
           )
         : station === 'smoke'
           ? L('Udí se na polínkách od špalku (naštípat jde kdykoli). Ryby z jezírka, maso ze zvěře a z porážky.', 'Smoked over firewood from the chopping block (split as much as you like). Fish from the pond, meat from game and the slaughter.')
@@ -1668,7 +1723,9 @@ export class Gear {
     this.syncFinds();
     if (d.ragsOnLine !== undefined) this.ragsOnLine = d.ragsOnLine;
     this.syncLine();
-    this.equip = { ...this.equip, ...d.equip };
+    // older saves have no legs slot (round 18)
+    const none: Record<EquipSlot, string | null> = { head: null, body: null, hands: null, legs: null, back: null, charm: null, belt: null, leg: null };
+    this.equip = { ...none, ...d.equip };
     this.mods = { back: [...(d.mods?.back ?? [])], belt: [...(d.mods?.belt ?? [])] };
     this.flags = d.flags;
     if (this.flags.smokehouse) this.smokehouse.build();

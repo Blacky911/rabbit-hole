@@ -1,4 +1,5 @@
 import type { StringKey } from './strings';
+import { ARMOR, ARMOR_COLOR, CARRY_NEW, REFINED } from './armor';
 
 export type ItemCategory = 'material' | 'weapon' | 'feed' | 'tool' | 'consumable' | 'upgrade';
 
@@ -169,6 +170,41 @@ export const ITEMS: Record<string, ItemDef> = {
   smokedham: def('smokedham', 'consumable', 5, '#6a2a1a', '♨'),
   duckroast: def('duckroast', 'consumable', 5, '#c97a3a', '♨'),
 };
+
+// round 18: refined materials, new packs / modules, the armour matrix (older pieces keep their own entries)
+for (const it of [...REFINED, ...CARRY_NEW]) ITEMS[it.id] = def(it.id, it.cat, it.stack, it.color, it.glyph);
+const SLOT_GLYPH: Record<string, string> = { head: '⌒', body: '▣', hands: '✊', legs: '∏' };
+for (const a of ARMOR) if (!a.legacy) ITEMS[a.id] = def(a.id, 'upgrade', 1, ARMOR_COLOR[a.kind][0], SLOT_GLYPH[a.slot]);
+
+/** Weight of one piece in kg (round 18: everything carried slows her down like worn gear). Worn-type items use
+ *  their GEAR weight when carried; anything not listed falls back on its category. Weapons are not counted. */
+export const ITEM_WEIGHT: Record<string, number> = {
+  // building and junk
+  plank: 1.2, mesh: 0.8, nails: 0.1, hammer: 0.8, sheet: 1.5, straw: 0.3, hinge: 0.2, tabletop: 4, tableleg: 0.8,
+  scrap: 0.4, cloth: 0.1, rope: 0.2, firewood: 0.6, compost: 1, muck: 1, ironstrip: 0.3, cord: 0.1, padding: 0.2,
+  // feed and water
+  pellets: 0.1, hay: 0.2, carrot: 0.1, dandelion: 0.02, kale: 0.2, turbo: 0.1, water: 1,
+  // ammo (per round / arrow)
+  ammo9: 0.012, ammo762: 0.016, shells: 0.04, magnum: 0.045, arrow: 0.03, arrowhunt: 0.03, arrowwar: 0.04,
+  // garden
+  herbs: 0.02, berries: 0.02, honey: 0.4, worm: 0.01, apple: 0.15, tomato: 0.12,
+  // animals: meat, skins and parts
+  skin: 0.3, meat: 0.5, paw: 0.03, bones: 0.3, haremeat: 0.6, harefur: 0.3, foxfur: 0.5, pheasantmeat: 0.5, feather: 0.01,
+  venison: 1, deerhide: 1.2, claw: 0.02, fang: 0.02, sinew: 0.05, boarmeat: 1.5, boarhide: 2, tusk: 0.1, lard: 0.4,
+  duckmeat: 0.6, down: 0.01, badgerfur: 0.8, staghide: 2.2, antler: 0.8, tanned: 0.6, boneplate: 0.2,
+  // fish
+  fish: 1.2, eel: 0.8, catfish: 2.5, amur: 1.5, pike: 1.4, tench: 0.7, fillet: 0.3, fishscale: 0.005, fishskin: 0.2, fishbone: 0.05,
+  // tools
+  smoker: 0.6, rod: 0.5, trap: 1.2, pot: 1.2,
+};
+const CAT_WEIGHT: Record<ItemCategory, number> = { material: 0.3, feed: 0.2, consumable: 0.4, tool: 1, upgrade: 0.5, weapon: 0 };
+/** weight of one piece (broken traps weigh like traps, dishes 0.4 kg) */
+export function itemWeight(id: string, gearKg?: number): number {
+  if (ITEM_WEIGHT[id] !== undefined) return ITEM_WEIGHT[id];
+  if (id.startsWith('trapbroken')) return 1;
+  if (gearKg !== undefined) return gearKg;
+  return CAT_WEIGHT[ITEMS[id]?.category ?? 'material'];
+}
 
 /** A trap breaks 1 time in 3 when it springs: which parts are missing (random) – mended at the workbench. */
 export const TRAP_BROKEN: Record<string, { need: Record<string, number>; cs: string; en: string }> = {
