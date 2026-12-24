@@ -179,3 +179,4 @@ Zkouškové zrušeno (21. 12.).
 - [x] 20 Nová zvěř: divočák (za šera, 130 HP), kachny (hejno na jezírku, sestřelená doplave ke břehu), jezevec (nora u plotu, schovává se), jelen (vzácný); žádné zvíře neútočí na hráčku. Nové suroviny + kančí pečeně, pečená kachna, 3 odznaky.
 - [x] Doplňky: velikost stacku v políčku („3/5“ + proužek, tooltip), přesun části stacku (dialog Vše / N ks při tažení, tlačítka Vše / 1 ks při výběru).
 - [x] v0.18.1: vyšší šance na divočáka (váha 6 → 10) a jelena (4 → 7) – za šera ~7 % a ~6 % příchodů (divočák ~1× za 2–3 dny, jelen ~1× za 3–4 dny).
+- [x] v0.18.2: delší šero pro divočáka (do 9:30 / od 16:30) a jelena (do 9:00 / od 17:00) – o půl hodiny ráno i večer.

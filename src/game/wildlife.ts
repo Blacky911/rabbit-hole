@@ -48,10 +48,10 @@ const KINDS: Record<GameKind, KindDef> = {
   fox: { cs: 'Liška', en: 'Fox', hp: 30, walk: 2.2, run: 7.5, flee: 10, r: 0.35, drops: { foxfur: 1, claw: 2, fang: 1 }, extra: { fang: 0.5, claw: 0.5 }, cry: 'fox_yelp', weight: 10 },
   pheasant: { cs: 'Bažant', en: 'Pheasant', hp: 10, walk: 1.0, run: 9, flee: 7, r: 0.3, drops: { pheasantmeat: 1, feather: 3 }, extra: { feather: 0.5 }, cry: 'pheasant', weight: 32 },
   deer: { cs: 'Srna', en: 'Roe deer', hp: 55, walk: 1.4, run: 9.5, flee: 15, r: 0.55, drops: { venison: 2, deerhide: 1, sinew: 2, bones: 1 }, extra: { bones: 0.5 }, cry: 'deer_bark', weight: 18, hours: dusk(10, 16.5) },
-  boar: { cs: 'Divočák', en: 'Wild boar', hp: 130, walk: 1.3, run: 7.5, flee: 11, r: 0.6, drops: { boarmeat: 3, boarhide: 1, tusk: 2, lard: 1, bones: 1 }, extra: { lard: 0.5 }, cry: 'boar_grunt', weight: 10, hours: dusk(9, 17), trap: false },
+  boar: { cs: 'Divočák', en: 'Wild boar', hp: 130, walk: 1.3, run: 7.5, flee: 11, r: 0.6, drops: { boarmeat: 3, boarhide: 1, tusk: 2, lard: 1, bones: 1 }, extra: { lard: 0.5 }, cry: 'boar_grunt', weight: 10, hours: dusk(9.5, 16.5), trap: false },
   duck: { cs: 'Kachna divoká', en: 'Mallard', hp: 9, walk: 0.6, run: 9, flee: 12, r: 0.25, drops: { duckmeat: 1, down: 2, feather: 1 }, extra: { down: 0.5 }, cry: 'duck_quack', weight: 16, trap: false },
   badger: { cs: 'Jezevec', en: 'Badger', hp: 45, walk: 1.0, run: 4.5, flee: 9, r: 0.35, drops: { badgerfur: 1, lard: 1, claw: 2 }, extra: { claw: 0.5, lard: 0.4 }, cry: 'badger_hiss', weight: 10, hours: dusk(9.5, 16.5) },
-  stag: { cs: 'Jelen', en: 'Red stag', hp: 110, walk: 1.3, run: 11, flee: 22, r: 0.7, drops: { venison: 3, staghide: 1, antler: 1, sinew: 2, bones: 2 }, extra: { antler: 0.5 }, cry: 'stag_roar', weight: 7, hours: dusk(8.5, 17.5), trap: false },
+  stag: { cs: 'Jelen', en: 'Red stag', hp: 110, walk: 1.3, run: 11, flee: 22, r: 0.7, drops: { venison: 3, staghide: 1, antler: 1, sinew: 2, bones: 2 }, extra: { antler: 0.5 }, cry: 'stag_roar', weight: 7, hours: dusk(9, 17), trap: false },
 };
 
 /** kinds that come in a flock (mallards) */
