@@ -105,6 +105,16 @@ export const GEAR: Record<string, GearDef> = {
 // round 18: the armour matrix (older pieces in it keep their own stats)
 for (const a of ARMOR) if (!a.legacy) GEAR[a.id] = { slot: a.slot, armor: a.armor, warm: a.warm, melee: a.melee, weight: a.weight };
 
+/** clothes and armour wear out (round 19 #5): pieces for head / body / hands / legs that protect or warm */
+export function durable(id: string): boolean {
+  const d = GEAR[id];
+  return !!d && (d.slot === 'head' || d.slot === 'body' || d.slot === 'hands' || d.slot === 'legs') && (d.armor !== undefined || d.warm !== undefined);
+}
+/** bonus multiplier of a piece in a given condition: new 1.0 → worn out 0.5 */
+export const durMul = (dur = 1) => 0.5 + 0.5 * Math.max(0, Math.min(1, dur));
+/** damage a piece absorbs over its life per quality tier (it is worn out after about this much taken) */
+const DUR_HP = 250;
+
 /** how many times a day the junk heap behind the barn can be searched */
 const JUNK_SEARCHES = 3;
 
@@ -315,6 +325,7 @@ interface Drop {
   obj: THREE.Object3D;
   id: string;
   count: number;
+  dur?: number;
   x: number;
   z: number;
 }
@@ -342,7 +353,8 @@ export class Gear {
 
   constructor(private g: Game) {
     this.smokehouse = new Smokehouse(g);
-    g.state.inventory.cap = (id) => this.ammoCap(id);
+    // rounds in the guns count too: she carries at most one magazine's worth without a pouch (gun + pocket)
+    g.state.inventory.cap = (id) => this.ammoCap(id) - (g.combat?.loadedAmmo(id) ?? 0);
     g.state.inventory.group = null; // every kind of arrow has its own limit (own quiver)
     g.interactables.push({
       x: BENCH.x,
@@ -576,11 +588,11 @@ export class Gear {
   }
 
   // ------------------------------------------------------------------ ammo carrying
-  /** how many of an ammo item she can carry (one spare magazine / 4 shells / 10 arrows, ×2 pouch, ×3 bandolier) */
+  /** how many rounds of an ammo item she can carry in total, loaded ones included (one magazine / 2 shells, +1× per pouch) */
   ammoCap(id: string): number {
     // each kind of arrow needs its own quiver: 5 loose + 20 per quiver of that kind
     if (ARROWS.includes(id)) return ARROWS_FREE + this.worn().reduce((n, w) => n + (GEAR[w].quiver === id ? GEAR[w].arrows ?? 0 : 0), 0);
-    const base: Record<string, number> = { ammo9: 17, ammo762: 30, shells: 4 };
+    const base: Record<string, number> = { ammo9: 17, ammo762: 30, shells: 2 };
     if (!(id in base)) return Infinity;
     return base[id] * (1 + this.worn().reduce((n, w) => n + (GEAR[w].ammo ?? 0), 0));
   }
@@ -590,7 +602,7 @@ export class Gear {
     const what = id === 'shells' ? L('broků', 'shells') : arrows ? `${L('šípů', 'arrows')} (${t(ITEMS[id].name)})` : L('nábojů', 'rounds');
     return arrows
       ? L(`Víc ${what} neuneseš (max ${this.ammoCap(id)}) – každý ${t(ITEMS[QUIVER_OF[id]].name).toLowerCase()} přidá 20 (na opasek, batoh nebo záda).`, `You cannot carry more ${what} (max ${this.ammoCap(id)}) – each ${t(ITEMS[QUIVER_OF[id]].name).toLowerCase()} adds 20 (on a belt, a pack or your back).`)
-      : L(`Víc ${what} neuneseš (max ${this.ammoCap(id)}) – nabij zbraň nebo pověs na opasek či batoh sumku na náboje.`, `You cannot carry more ${what} (max ${this.ammoCap(id)}) – load the gun or hang an ammo pouch on a belt or pack.`);
+      : L(`Víc ${what} neuneseš (max ${this.ammoCap(id)} i s nabitými ve zbrani) – pověs na opasek či batoh sumku na náboje.`, `You cannot carry more ${what} (max ${this.ammoCap(id)} including the loaded ones) – hang an ammo pouch on a belt or pack.`);
   }
 
   /** everything worn: equipped items + modules on the mounts */
@@ -627,21 +639,58 @@ export class Gear {
   }
 
   // ------------------------------------------------------------------ stats
-  apply(): void {
+  /** condition of the worn pieces by slot (missing = new) */
+  dur: Partial<Record<EquipSlot, number>> = {};
+
+  /** bonus multiplier of the piece worn in a slot (1.0 new … 0.5 worn out) */
+  durQ(sl: EquipSlot): number {
+    const id = this.equip[sl];
+    return id && durable(id) ? durMul(this.dur[sl]) : 1;
+  }
+
+  /** combat bonuses of the worn gear (scaled by the condition of each piece) */
+  private applyStats(): void {
     const c = this.g.combat;
     c.armor = 1;
     c.crit = 0.05;
     c.meleeMul = 1;
+    const add = (id: string, q: number) => {
+      const d = GEAR[id];
+      if (d.armor) c.armor *= 1 - (1 - d.armor) * q;
+      if (d.melee) c.meleeMul *= 1 + (d.melee - 1) * q;
+      if (d.crit) c.crit += d.crit * q;
+    };
+    for (const sl of SLOTS) if (this.equip[sl]) add(this.equip[sl]!, this.durQ(sl));
+    for (const cr of CARRIERS) for (const m of this.mods[cr]) if (m) add(m, 1);
+  }
+
+  /** the worn clothes and armour take a part of a hit: they wear out (round 19 #5) */
+  wearDown(dmg: number): void {
+    if (dmg <= 0) return;
+    let any = false;
+    for (const sl of SLOTS) {
+      const id = this.equip[sl];
+      if (!id || !durable(id)) continue;
+      const before = this.dur[sl] ?? 1;
+      if (before <= 0) continue;
+      const after = Math.max(0, before - dmg / (DUR_HP * (ARMOR_BY_ID[id]?.tier ?? 1)));
+      this.dur[sl] = after;
+      any = true;
+      if (before > 0.25 && after <= 0.25) events.emit('toast', { text: L(`${t(ITEMS[id].name)} je hodně poškozené – chrání už jen napůl.`, `${t(ITEMS[id].name)} is badly worn – it barely protects any more.`), kind: 'bad' });
+    }
+    if (any) {
+      this.applyStats();
+      this.g.combat.refreshHud();
+    }
+  }
+
+  apply(): void {
+    const c = this.g.combat;
     for (const c0 of CARRIERS) {
       const n = this.equip[c0] ? GEAR[this.equip[c0]!].mounts ?? 0 : 0;
       this.mods[c0] = Array.from({ length: n }, (_, k) => this.mods[c0][k] ?? null);
     }
-    for (const id of this.worn()) {
-      const d = GEAR[id];
-      if (d.armor) c.armor *= d.armor;
-      if (d.melee) c.meleeMul *= d.melee;
-      if (d.crit) c.crit += d.crit;
-    }
+    this.applyStats();
     FEEDS.hay.equiv = this.flags.hayrack ? 0.72 : 0.55;
     this.g.player.setGear({ ...this.equip, mb: this.mods.back.join(','), mt: this.mods.belt.join(',') });
     const inv = this.g.state.inventory;
@@ -663,6 +712,10 @@ export class Gear {
   private change(equip: Record<EquipSlot, string | null>, mods: Record<Carrier, (string | null)[]>, take: number, give: string[], failMsg: string): boolean {
     const inv = this.g.state.inventory;
     const snapshot = inv.slots.map((x) => (x ? { ...x } : null));
+    // the condition travels with the piece: inventory slot ↔ worn slot
+    const takenId = take >= 0 ? inv.slots[take]?.id : undefined;
+    const takenDur = take >= 0 ? inv.slots[take]?.dur : undefined;
+    const freed = SLOTS.filter((sl) => this.equip[sl] && this.equip[sl] !== equip[sl]);
     if (take >= 0) {
       const s = inv.slots[take]!;
       s.count -= 1;
@@ -677,8 +730,19 @@ export class Gear {
     for (const id of give) {
       const k = take >= 0 && !inv.slots[take] ? take : inv.slots.indexOf(null);
       if (k < 0) return fail();
-      inv.slots[k] = { id, count: 1 };
+      const fi = freed.findIndex((sl) => this.equip[sl] === id);
+      const dur = fi >= 0 ? this.dur[freed.splice(fi, 1)[0]] : undefined;
+      inv.slots[k] = dur !== undefined && dur < 1 ? { id, count: 1, dur } : { id, count: 1 };
     }
+    const nd: Partial<Record<EquipSlot, number>> = {};
+    for (const sl of SLOTS) {
+      const id = equip[sl];
+      if (!id) continue;
+      if (id === this.equip[sl]) {
+        if (this.dur[sl] !== undefined) nd[sl] = this.dur[sl];
+      } else if (id === takenId && takenDur !== undefined) nd[sl] = takenDur;
+    }
+    this.dur = nd;
     this.equip = equip;
     this.mods = mods;
     this.sel = -1;
@@ -869,14 +933,29 @@ export class Gear {
   }
 
   /** count "n/max" and a thin fill bar in a slot: how many fit on one slot (round 18) */
-  stackBadge(sl: HTMLElement, id: string, count: number, backpack: boolean): void {
+  stackBadge(sl: HTMLElement, id: string, count: number, backpack: boolean, dur?: number): void {
+    this.durBar(sl, id, dur);
     const max = this.stackMax(id, backpack);
     if (max <= 1 && count <= 1) return;
     const n = h('div', 'n mx', undefined, sl);
     n.innerHTML = `${count}<i>/${max}</i>`;
+  }
+
+  /** condition bar of a piece of clothing / armour (round 19 #5): green → yellow → red */
+  durBar(sl: HTMLElement, id: string, dur?: number): void {
+    if (!durable(id)) return;
+    const v = Math.max(0, Math.min(1, dur ?? 1));
     const bar = h('div', 'stk', undefined, sl);
-    const b = h('b', count >= max ? 'full' : '', undefined, bar);
-    b.style.width = `${Math.min(100, (count / max) * 100)}%`;
+    const b = h('b', '', undefined, bar);
+    b.style.width = `${Math.max(3, v * 100)}%`;
+    b.style.background = `hsl(${Math.round(v * 110)}, 70%, 50%)`;
+  }
+
+  /** "Condition 73 % · bonuses ×0.87" for clothes and armour */
+  durTip(id: string, dur?: number): string {
+    if (!durable(id)) return '';
+    const v = Math.max(0, Math.min(1, dur ?? 1));
+    return `${L('Stav', 'Condition')} ${Math.round(v * 100)} % · ${L('bonusy', 'bonuses')} ×${durMul(v).toFixed(2).replace('.', L(',', '.'))}`;
   }
 
   /** "per slot: max N" (+ the carry limit for ammo) for tooltips and descriptions */
@@ -964,13 +1043,9 @@ export class Gear {
     }
     if ('inv' in from) {
       const A = inv.slots[from.inv];
-      const B = tg.inv !== undefined ? inv.slots[tg.inv] : null;
-      // a stack onto a free slot / the same thing (or out of the window): ask how many
-      const ask = !!A && A.count > 1 && (tg.out || (tg.inv !== undefined && tg.inv !== from.inv && (!B || B.id === A.id)));
-      if (tg.inv !== undefined) {
-        if (ask) askQty(t(ITEMS[id].name), A!.count, (n) => this.moveSlot(from.inv, tg.inv!, n));
-        else this.moveSlot(from.inv, tg.inv);
-      }
+      // inside the backpack the whole stack moves (round 19 #9); out of the window: ask how many
+      const ask = !!A && A.count > 1 && !!tg.out;
+      if (tg.inv !== undefined) this.moveSlot(from.inv, tg.inv);
       else if (tg.mnt) {
         if (GEAR[id]?.slot === 'mod') this.attachMod(from.inv, tg.mnt[0], tg.mnt[1]);
         else nope();
@@ -1028,8 +1103,8 @@ export class Gear {
     // 3D figure wearing her gear (drag = turn the camera); the drawn silhouette only without WebGL
     if (!dollView.mount(doll, { ...this.equip, mb: this.mods.back.join(','), mt: this.mods.belt.join(',') })) doll.innerHTML = DOLL_SVG;
     else h('div', 'doll-hint', L('⟲ táhni = otočit', '⟲ drag = turn'), doll);
-    // the bin: drop an item here to destroy it for good
-    const bin = h('div', 'slot interactive bin', '🗑️', doll);
+    // the bin: drop an item here to destroy it for good (right column, under the backpack grid – round 19 #3)
+    const bin = h('div', 'slot interactive bin', '🗑️');
     bin.dataset.bin = '1';
     bin.title = L('Koš – přetáhni sem věc a bude navždy pryč (ovladač: vyber věc A, pak A na koš)', 'Bin – drag an item here to destroy it for good (gamepad: pick an item with A, then A on the bin)');
     bin.onclick = () => {
@@ -1045,10 +1120,12 @@ export class Gear {
       box.style.top = `${pos.y}px`;
       const slot = h('div', `slot interactive${id ? '' : ' empty'}`, undefined, box);
       slot.dataset.eq = s;
-      if (id) iconEl(id, slot);
-      else h('div', 'ph', SLOT_GLYPH[s], slot);
+      if (id) {
+        iconEl(id, slot);
+        this.durBar(slot, id, this.dur[s]);
+      } else h('div', 'ph', SLOT_GLYPH[s], slot);
       h('div', 'lbl', L(...SLOT_NAME[s]), box);
-      slot.title = id ? `${t(ITEMS[id].name)} – ${L('klik = sundat, nebo přetáhni', 'click = take off, or drag')}` : L(...SLOT_NAME[s]);
+      slot.title = id ? `${t(ITEMS[id].name)} – ${L('klik = sundat, nebo přetáhni', 'click = take off, or drag')}${durable(id) ? `\n${this.durTip(id, this.dur[s])}` : ''}` : L(...SLOT_NAME[s]);
       if (id) slot.addEventListener('pointerdown', (e) => this.startDrag(e, { eq: s }, id));
       // a click only takes the piece off – equipping is the button or drag & drop
       slot.onclick = () => {
@@ -1060,6 +1137,7 @@ export class Gear {
         desc.innerHTML = '';
         h('b', '', t(ITEMS[id].name), desc);
         desc.append(' — ' + t(ITEMS[id].desc));
+        if (durable(id)) h('div', 'small stk-tip', this.durTip(id, this.dur[s]), desc).style.cssText = 'font-size:11px;color:var(--ink-dim);margin-top:2px';
       });
     }
     // ---- mounts of the worn pack and belt: modules (pockets, pouches, quiver)
@@ -1097,6 +1175,9 @@ export class Gear {
     // ---- grid
     const right = h('div', 'inv-right', undefined, wrap);
     const grid = h('div', 'inv-grid', undefined, right);
+    const binRow = h('div', 'bin-row', undefined, right);
+    binRow.append(bin);
+    h('span', 'small', L('Koš – přetáhni sem věc a bude navždy pryč.', 'Bin – drag a thing here to destroy it for good.'), binRow);
     const desc = h('div', 'inv-desc', '', right);
     const acts = h('div', 'acts', undefined, right);
     acts.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:8px';
@@ -1114,14 +1195,14 @@ export class Gear {
       if (!s) return;
       const d = ITEMS[s.id];
       iconEl(s.id, slot);
-      this.stackBadge(slot, s.id, s.count, true);
-      slot.title = `${t(d.name)}\n${this.stackTip(s.id)}`;
+      this.stackBadge(slot, s.id, s.count, true, s.dur);
+      slot.title = `${t(d.name)}\n${this.durTip(s.id, s.dur) || this.stackTip(s.id)}`;
       slot.addEventListener('pointerdown', (e) => this.startDrag(e, { inv: i }, s.id));
       slot.addEventListener('mouseenter', () => {
         desc.innerHTML = '';
         h('b', '', t(d.name), desc);
         desc.append(' — ' + t(d.desc));
-        h('div', 'small stk-tip', this.stackTip(s.id), desc).style.cssText = 'font-size:11px;color:var(--ink-dim);margin-top:2px';
+        h('div', 'small stk-tip', this.durTip(s.id, s.dur) || this.stackTip(s.id), desc).style.cssText = 'font-size:11px;color:var(--ink-dim);margin-top:2px';
       });
     });
     const s = this.sel >= 0 ? inv.slots[this.sel] : null;
@@ -1130,10 +1211,10 @@ export class Gear {
       desc.innerHTML = '';
       h('b', '', t(d.name), desc);
       desc.append(' — ' + t(d.desc));
-      h('div', 'small stk-tip', this.stackTip(s.id), desc).style.cssText = 'font-size:11px;color:var(--ink-dim);margin-top:2px';
+      h('div', 'small stk-tip', this.durTip(s.id, s.dur) || this.stackTip(s.id), desc).style.cssText = 'font-size:11px;color:var(--ink-dim);margin-top:2px';
       // pick-and-put (gamepad A, then A on another slot): the whole stack or one piece
       if (s.count > 1)
-        for (const [q, txt] of [[Infinity, L('Přesunout vše', 'Move all')], [1, L('Přesunout 1 ks', 'Move 1 pc')]] as const) {
+        for (const [q, txt] of [[1, L('Přesunout 1', 'Move 1')], [Infinity, L('Přesunout vše', 'Move all')]] as const) {
           const b = h('button', this.selQty === q ? 'fsel' : '', `${txt}${this.selQty === q ? ' ✓' : ''}`, acts);
           b.title = L('Pak vyber políčko (ovladač A), kam věc přesunout.', 'Then pick the slot (gamepad A) to move it to.');
           b.onclick = () => {
@@ -1330,6 +1411,7 @@ export class Gear {
     const s = inv.slots[i];
     if (!s) return;
     const id = s.id;
+    const dur = s.dur;
     const k = Math.min(n, s.count);
     s.count -= k;
     if (s.count <= 0) {
@@ -1337,7 +1419,7 @@ export class Gear {
       this.sel = -1;
     }
     events.emit('inventoryChanged');
-    this.dropItem(id, k);
+    this.dropItem(id, k, false, dur);
     this.g.sfx('ui_close');
   }
 
@@ -1350,21 +1432,21 @@ export class Gear {
   }
 
   /** Put items on the ground in front of the player as a pickup (`scatter` = random spot around her). */
-  dropItem(id: string, count: number, scatter = false): void {
+  dropItem(id: string, count: number, scatter = false, dur?: number): void {
     const p = this.g.player;
     const a = scatter ? p.yaw + (this.rand() - 0.5) * 2.4 : p.yaw;
     const r = scatter ? 0.8 + this.rand() * 0.6 : 0.9;
-    this.dropAt(id, count, p.pos.x + Math.sin(a) * r, p.pos.z + Math.cos(a) * r);
+    this.dropAt(id, count, p.pos.x + Math.sin(a) * r, p.pos.z + Math.cos(a) * r, undefined, dur);
   }
 
   /** A pickup lying at a given spot (on the ground, or on a surface at height `y`). */
-  dropAt(id: string, count: number, x: number, z: number, y?: number): void {
+  dropAt(id: string, count: number, x: number, z: number, y?: number, dur?: number): void {
     const obj = itemModel(id);
     obj.rotation.y = this.rand() * Math.PI * 2;
     // on the ground / building floor under it (or the given surface), never sunk into it
     this.g.garden.placeOn(obj, x, z, y);
     this.g.scene.add(obj);
-    const d: Drop = { obj, id, count, x, z };
+    const d: Drop = { obj, id, count, x, z, dur: dur !== undefined && dur < 1 ? dur : undefined };
     this.drops.push(d);
     this.g.interactables.push({
       x,
@@ -1373,7 +1455,16 @@ export class Gear {
       label: () => `${L('Sebrat', 'Take')}: ${t(ITEMS[id].name)} ×${d.count}`,
       enabled: () => d.count > 0,
       act: () => {
-        const added = this.g.state.inventory.add(id, d.count);
+        const inv = this.g.state.inventory;
+        let added = 0;
+        // a worn piece of clothing keeps its condition
+        if (d.dur !== undefined) {
+          const j = inv.slots.indexOf(null);
+          if (j >= 0) {
+            inv.slots[j] = { id, count: 1, dur: d.dur };
+            added = 1;
+          }
+        } else added = inv.add(id, d.count);
         d.count -= added;
         if (d.count <= 0) this.g.scene.remove(obj);
         if (added) {
@@ -1488,7 +1579,15 @@ export class Gear {
         events.emit('toast', { text: L('Kladivo budeš ještě potřebovat.', 'You will still need the hammer.'), kind: 'bad' });
         return;
       }
-      const k = to.add(s.id, Math.min(n, s.count));
+      let k = 0;
+      if (s.dur !== undefined) {
+        // a worn piece moves as it is (keeps its condition)
+        const j = to.slots.indexOf(null);
+        if (j >= 0) {
+          to.slots[j] = { ...s };
+          k = s.count;
+        }
+      } else k = to.add(s.id, Math.min(n, s.count));
       if (k <= 0) events.emit('toast', { text: L('Už se tam nic nevejde.', 'No more room there.'), kind: 'bad' });
       s.count -= k;
       if (s.count <= 0) from.slots[i] = null;
@@ -1557,24 +1656,11 @@ export class Gear {
         }, 0);
       }
       h('h2', '', o.title, el);
-      const modes = h('div', 'modes', undefined, el);
-      for (const [m, txt] of [
-        ['move', L('Klik = přesunout na druhou stranu', 'Click = move to the other side')],
-        ['arrange', L('Klik = vybrat a položit (přeskládat)', 'Click = pick up & put down (rearrange)')],
-      ] as const) {
-        const b = h('button', this.storeMode === m ? 'fsel' : '', txt, modes);
-        b.onclick = () => {
-          this.storeMode = m;
-          picked = null;
-          this.g.hud.refresh();
-        };
-      }
-      h('span', 'small', L('Myší jde věc kdykoli přetáhnout na jakékoli políčko.', 'With the mouse you can always drag a thing onto any slot.'), modes).style.cssText = 'font-size:11px;color:var(--ink-dim)';
+      h('div', 'small', L('Klik na věc = Přesunout 1 / Přesunout vše na druhou stranu. Myší jde věc přetáhnout na jakékoli políčko.', 'Click a thing = Move 1 / Move all to the other side. With the mouse you can drag a thing onto any slot.'), el).style.cssText = 'font-size:11px;color:var(--ink-dim);margin:-4px 0 8px'
       const row = h('div', '', undefined, el);
       row.style.cssText = 'display:flex;gap:22px;align-items:flex-start';
       const col = (title: string, side: 'inv' | 'st') => {
         const src = sides[side];
-        const dst = side === 'inv' ? st : inv;
         const c = h('div', '', undefined, row);
         h('div', '', title, c).style.cssText = 'font-weight:800;margin-bottom:6px;color:var(--accent)';
         const grid = h('div', 'inv-grid', undefined, c);
@@ -1583,32 +1669,30 @@ export class Gear {
           const sl = h('div', `slot interactive${picked && picked.side === side && picked.i === i ? ' picked' : ''}`, undefined, grid);
           sl.style.cssText = 'width:56px;height:56px';
           sl.dataset.st = `${side}:${i}`;
-          sl.onclick = () => {
+          sl.onclick = (e) => {
             if (this.storeDragged) return;
-            if (this.storeMode === 'arrange') {
-              if (picked) {
-                const p0 = picked;
-                picked = null;
-                if (p0.side === side && p0.i === i) this.g.hud.refresh();
-                else place(sides[p0.side], p0.i, src, i);
-              } else if (s) {
-                picked = { side, i };
-                this.g.hud.refresh();
-              }
-            } else if (s) move(src, dst, i);
+            // a click picks the stack → buttons Move 1 / Move all (round 19 #9); the gamepad (no drag) can
+            // still put a picked stack on another slot with A
+            if (picked && e.detail === 0 && !(picked.side === side && picked.i === i) && (!s || s.id !== sides[picked.side].slots[picked.i]?.id || picked.side !== side)) {
+              const p0 = picked;
+              picked = null;
+              return place(sides[p0.side], p0.i, src, i);
+            }
+            picked = s && !(picked && picked.side === side && picked.i === i) ? { side, i } : null;
+            this.g.hud.refresh();
           };
           if (!s) return;
           iconEl(s.id, sl);
-          this.stackBadge(sl, s.id, s.count, side === 'inv');
-          sl.title = `${t(ITEMS[s.id].name)}\n${this.stackTip(s.id)}`;
+          this.stackBadge(sl, s.id, s.count, side === 'inv', s.dur);
+          sl.title = `${t(ITEMS[s.id].name)}\n${this.durTip(s.id, s.dur) || this.stackTip(s.id)}`;
           sl.addEventListener('pointerdown', (e) => this.storeDrag(e, s.id, (x, y) => {
             const tg = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-st]');
             if (!tg) return;
             const [ts, tj] = tg.dataset.st!.split(':');
             const ta = sides[ts as 'inv' | 'st'];
             const B = ta.slots[+tj];
-            // a stack onto a free slot / the same thing: how many?
-            if (s.count > 1 && !(ta === src && +tj === i) && (!B || B.id === s.id) && !(o.takeOnly && ta === st && src !== st))
+            // a stack to the other side (free slot / the same thing): how many? Inside one side it all moves.
+            if (s.count > 1 && ta !== src && (!B || B.id === s.id) && !(o.takeOnly && ta === st && src !== st))
               askQty(t(ITEMS[s.id].name), s.count, (n) => place(src, i, ta, +tj, n));
             else place(src, i, ta, +tj);
           }));
@@ -1626,16 +1710,15 @@ export class Gear {
         h('span', 'small', `${L('Vybráno', 'Picked')}: ${t(ITEMS[ps.id].name)} ×${ps.count} · ${this.stackTip(ps.id)}`, bar).style.cssText = 'font-size:12px;color:var(--ink-dim)';
         const to = p0.side === 'inv' ? st : inv;
         const arrow = p0.side === 'inv' ? '→' : '←';
+        h('button', '', `${L('Přesunout 1', 'Move 1')} ${arrow}`, bar).onclick = () => {
+          move(sides[p0.side], to, p0.i, 1);
+          if (!sides[p0.side].slots[p0.i]) picked = null;
+          this.g.hud.refresh();
+        };
         h('button', 'primary', `${L('Přesunout vše', 'Move all')} ${arrow}`, bar).onclick = () => {
           picked = null;
           move(sides[p0.side], to, p0.i);
         };
-        if (ps.count > 1)
-          h('button', '', `${L('Přesunout 1 ks', 'Move 1 pc')} ${arrow}`, bar).onclick = () => {
-            move(sides[p0.side], to, p0.i, 1);
-            if (!sides[p0.side].slots[p0.i]) picked = null;
-            this.g.hud.refresh();
-          };
       }
       const acts = h('div', 'acts', undefined, el);
       acts.style.marginTop = '10px';
@@ -1647,8 +1730,6 @@ export class Gear {
     this.g.hud.stopsTime = true;
   }
 
-  /** storage windows: 'move' = a click sends the stack across, 'arrange' = pick up and put down anywhere */
-  private storeMode: 'move' | 'arrange' = 'move';
   /** a drag just ended – swallow the click that follows */
   private storeDragged = false;
   private storeDrag(e: PointerEvent, id: string, done: (x: number, y: number) => void): void {
@@ -1814,10 +1895,10 @@ export class Gear {
   }
 
   serialize(): object {
-    return { equip: this.equip, mods: this.mods, flags: this.flags, crafted: this.crafted, found: this.found, ragsOnLine: this.ragsOnLine, storage: this.storage.slots, shelf: this.shelf.slots, fridge: this.fridge.slots, piles: this.piles.map((p) => ({ id: p.id, n: p.n, x: p.x, z: p.z, loot: p.loot.slots })), junk: this.junkLeft };
+    return { equip: this.equip, dur: this.dur, mods: this.mods, flags: this.flags, crafted: this.crafted, found: this.found, ragsOnLine: this.ragsOnLine, storage: this.storage.slots, shelf: this.shelf.slots, fridge: this.fridge.slots, piles: this.piles.map((p) => ({ id: p.id, n: p.n, x: p.x, z: p.z, loot: p.loot.slots })), junk: this.junkLeft };
   }
 
-  restore(d: { equip: Gear['equip']; mods?: Gear['mods']; flags: Record<string, boolean>; crafted: Record<string, boolean>; found?: Record<string, boolean>; ragsOnLine?: number; storage?: Gear['storage']['slots']; shelf?: Gear['storage']['slots']; fridge?: Gear['storage']['slots']; piles?: { id: string; n: number; x: number; z: number; loot: Gear['storage']['slots'] }[]; junk?: number } | undefined): void {
+  restore(d: { equip: Gear['equip']; dur?: Gear['dur']; mods?: Gear['mods']; flags: Record<string, boolean>; crafted: Record<string, boolean>; found?: Record<string, boolean>; ragsOnLine?: number; storage?: Gear['storage']['slots']; shelf?: Gear['storage']['slots']; fridge?: Gear['storage']['slots']; piles?: { id: string; n: number; x: number; z: number; loot: Gear['storage']['slots'] }[]; junk?: number } | undefined): void {
     if (!d) return;
     if (d.storage) this.storage.slots = d.storage;
     if (d.shelf) this.shelf.slots = d.shelf;
@@ -1838,6 +1919,7 @@ export class Gear {
     // older saves have no legs slot (round 18)
     const none: Record<EquipSlot, string | null> = { head: null, body: null, hands: null, legs: null, back: null, charm: null, belt: null, leg: null };
     this.equip = { ...none, ...d.equip };
+    this.dur = { ...(d.dur ?? {}) };
     this.mods = { back: [...(d.mods?.back ?? [])], belt: [...(d.mods?.belt ?? [])] };
     this.flags = d.flags;
     if (this.flags.smokehouse) this.smokehouse.build();

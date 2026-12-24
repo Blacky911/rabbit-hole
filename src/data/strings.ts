@@ -13,7 +13,7 @@ const cs = {
   'menu.controls': 'Ovládání',
   'menu.nameMissing': 'Zadej prosím jméno.',
   'menu.controlsText':
-    '⌨ WASD – pohyb (A/D úkrok, S couvání) · Shift – běh (jen vpřed) · Myš – kamera a míření (klikni do hry) · Levé tlačítko – útok (luk: drž = natáhnout, Q = povolit tětivu) · Pravé tlačítko – mířidla zap./vyp. (přesnější střelba, přiblížení) · B – dalekohled · Kolečko / 1–0 – zbraně · R – přebít (luk: druh šípů) · E – interakce · Mezerník – skok (v boji úskok) · Ctrl / C – přikrčit se / vstát · H – léčení · I – inventář · M – mapa v telefonu · P – telefon (všechny aplikace) · J – deník v telefonu · Šipky – kamera bez myši · Esc – zpět / Nastavení (pauza)',
+    '⌨ WASD – pohyb (A/D úkrok, S couvání) · Shift – běh (jen vpřed) · Myš – kamera a míření (klikni do hry) · Levé tlačítko – útok (luk: drž = natáhnout, Q = povolit tětivu) · Pravé tlačítko – mířidla zap./vyp. (přesnější střelba, přiblížení) · B – dalekohled · Kolečko / 1–0 – zbraně · R – přebít (luk: druh šípů) · E – interakce · Mezerník – skok (v boji úskok) · Ctrl / C – přikrčit se / vstát · H – léčení · I – inventář · M – mapa v telefonu · P – telefon (všechny aplikace) · J – deník v telefonu · Šipky – kamera bez myši · Esc – zpět / Nastavení (pauza) · F – celá obrazovka (ven: F nebo podržet Esc)',
   'menu.padText':
     '🎮 Ovladač: levá páčka – pohyb (naplno = běh) · pravá páčka – kamera a míření · RT – útok (luk: drž; B = povolit tětivu) · LT (drž) – mířidla · A – interakce · B – skok / úskok · pravá páčka (stisk) – přikrčit se · ◀ (kříž) – dalekohled · X – přebít / druh šípů · Y – léčení · LB/RB – zbraně · ↑ inventář · ↓ deník · View – telefon s mapou · Menu – Nastavení (pauza) · B – zpět v telefonu',
 
@@ -315,12 +315,14 @@ const cs = {
   'tut.1': 'Dobrý den, {name}! Tady Ušák, váš vedoucí práce. Tak co, jste už na té zahradě?',
   'tut.2': 'Pro bakalářku o jatečné výtěžnosti potřebujeme vlastní data. Postavíte králíkárnu, vykrmíte králíky a budete je poctivě vážit. Žádné vymýšlení čísel!',
   'tut.3': 'Nejdřív se trochu projděte. Pohyb je na W, A, S, D – A a D jsou úkroky, S couvání. Se Shiftem běháte vpřed. Kamerou se rozhlížíte myší (klikněte do hry), nebo šipkami.',
+  'tut.3b': 'Dobře. Ještě dvě věci: mezerníkem vyskočíte – třeba pro jablko na stromě. Klávesou C nebo Ctrl se přikrčíte (zase C, Ctrl nebo mezerník = vstát). Přikrčená chodíte pomalu, ale potichu – zvěř si vás všimne mnohem později. Zkuste obojí.',
   'tut.4': 'Výborně. Vpravo nahoře máte mapku – růžové kosočtverce ukazují materiál na králíkárnu. Teď zavěsím, ať máte telefon volný: otevřete si v něm mapu (klávesa M, celý telefon P). Najdete tam i kuchařku, návody do dílny a deník. Pak se zase ozvu.',
   'tut.5': 'Tak, mapu znáte. Teď dojděte k nejbližšímu materiálu a seberte ho klávesou E.',
   'tut.6': 'Sebrané věci najdete v inventáři – klávesa I nebo Tab.',
   'tut.7': 'Perfektní. Nasbírejte všechno ze seznamu vlevo nahoře a pak jděte na staveniště. Já se ozvu.',
   'tut.8': 'A ještě něco, {name}… v domě je v ložnici trezor po dědovi. Prý v něm je brokovnice. Kód ale bohužel nevím. Snad ho nebudete potřebovat. Na shledanou!',
   'tut.h.move': 'Projdi se kousek (W A S D)',
+  'tut.h.jump': 'Vyskoč (Mezerník) a přikrč se (C nebo Ctrl) · ovladač: B a stisk pravé páčky',
   'tut.h.map': 'Otevři mapu v telefonu (M)',
   'tut.h.pick': 'Seber materiál – dojdi k němu a stiskni E',
   'tut.h.inv': 'Otevři inventář (I nebo Tab)',
@@ -342,7 +344,7 @@ const en: Record<StringKey, string> = {
   'menu.controls': 'Controls',
   'menu.nameMissing': 'Please enter a name.',
   'menu.controlsText':
-    '⌨ WASD – move (A/D strafe, S back-pedal) · Shift – run (forward only) · Mouse – camera & aim (click into the game) · Left click – attack (bow: hold = draw, Q = ease off) · Right click – sights on/off (more accurate shots, zoom) · B – binoculars · Wheel / 1–0 – weapons · R – reload (bow: arrow kind) · E – interact · Space – jump (dodge in a fight) · Ctrl / C – crouch / stand up · H – heal · I – inventory · M – map on the phone · P – phone (all apps) · J – logbook on the phone · Arrows – camera without mouse · Esc – back / Settings (pause)',
+    '⌨ WASD – move (A/D strafe, S back-pedal) · Shift – run (forward only) · Mouse – camera & aim (click into the game) · Left click – attack (bow: hold = draw, Q = ease off) · Right click – sights on/off (more accurate shots, zoom) · B – binoculars · Wheel / 1–0 – weapons · R – reload (bow: arrow kind) · E – interact · Space – jump (dodge in a fight) · Ctrl / C – crouch / stand up · H – heal · I – inventory · M – map on the phone · P – phone (all apps) · J – logbook on the phone · Arrows – camera without mouse · Esc – back / Settings (pause) · F – full screen (leave: F or hold Esc)',
   'menu.padText':
     '🎮 Controller: left stick – move (full tilt = run) · right stick – camera & aim · RT – attack (bow: hold; B = ease off) · LT (hold) – aim down the sights · A – interact · B – jump / dodge · right stick click – crouch · ◀ (d-pad) – binoculars · X – reload / arrow kind · Y – heal · LB/RB – weapons · ↑ inventory · ↓ logbook · View – phone with the map · Menu – Settings (pause) · B – back on the phone',
 
@@ -644,12 +646,14 @@ const en: Record<StringKey, string> = {
   'tut.1': 'Hello, {name}! This is Ušák, your thesis supervisor. So, are you at the garden yet?',
   'tut.2': 'For a thesis on slaughter yield we need our own data. You will build a hutch, fatten the rabbits and weigh them honestly. No making numbers up!',
   'tut.3': 'First, take a little walk. Move with W, A, S, D – A and D strafe, S back-pedals. Hold Shift to run forward. Look around with the mouse (click into the game) or the arrow keys.',
+  'tut.3b': 'Good. Two more things: Space makes you jump – handy for an apple on a tree. C or Ctrl makes you crouch (C, Ctrl or Space again = stand up). Crouched you move slowly but quietly – animals notice you much later. Try both.',
   'tut.4': 'Excellent. The minimap is in the top right – pink diamonds show hutch materials. I will hang up now so your phone is free: open the map on it (key M, the whole phone P). It also has a cookbook, workshop manuals and the logbook. I will call again then.',
   'tut.5': 'Right, you know the map. Now walk to the nearest material and pick it up with E.',
   'tut.6': 'Everything you pick up goes into your inventory – press I or Tab.',
   'tut.7': 'Perfect. Collect everything on the list in the top left, then go to the building site. I will be in touch.',
   'tut.8': 'Oh, and {name}… there is an old safe in the bedroom of the house, from my late grandfather. Supposedly there is a shotgun in it. I do not know the code, unfortunately. Hopefully you will not need it. Goodbye!',
   'tut.h.move': 'Take a walk (W A S D)',
+  'tut.h.jump': 'Jump (Space) and crouch (C or Ctrl) · gamepad: B and click the right stick',
   'tut.h.map': 'Open the map on your phone (M)',
   'tut.h.pick': 'Pick up a material – walk to it and press E',
   'tut.h.inv': 'Open the inventory (I or Tab)',

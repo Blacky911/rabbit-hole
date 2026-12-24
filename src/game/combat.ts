@@ -274,8 +274,17 @@ export class Combat {
       });
     }
     for (const a of AMMO_SPOTS) {
-      const o = itemModel(a.item);
-      o.rotation.y = (a.x * 7.3 + a.z) % Math.PI;
+      let o: THREE.Object3D;
+      if (a.item === 'arrow') {
+        // the quiver with arrows, lying along the workbench (round 19 #10)
+        const q = itemModel('quiver');
+        q.rotation.x = Math.PI / 2;
+        q.position.set(0, 0.075, -0.25);
+        o = new THREE.Group().add(q);
+      } else {
+        o = itemModel(a.item);
+        o.rotation.y = (a.x * 7.3 + a.z) % Math.PI;
+      }
       o.traverse((c) => (c.castShadow = true));
       this.g.garden.placeOn(o, a.x, a.z, a.y);
       this.g.scene.add(o);
@@ -476,9 +485,18 @@ export class Combat {
   give(id: WeaponId): void {
     if (!this.owned.includes(id)) this.owned.push(id);
     this.owned.sort((a, b) => WEAPON_ORDER.indexOf(a) - WEAPON_ORDER.indexOf(b));
-    if (LOADED[id] !== undefined) this.mag[id] = LOADED[id]!;
+    // the rounds in a found gun count against the carry limit: with a full pocket only the gun is taken (round 19 #2)
+    let note = '';
+    const ammo = WEAPONS[id].ammoItem;
+    if (LOADED[id] !== undefined && ammo) {
+      const inv = this.g.state.inventory;
+      const room = Math.max(0, this.g.gear.ammoCap(ammo) - inv.count(ammo) - this.loadedAmmo(ammo));
+      const n = Math.min(LOADED[id]!, room);
+      this.mag[id] = (this.mag[id] ?? 0) + n;
+      if (n < LOADED[id]!) note = ` · ${n > 0 ? L(`v ní ${n} nábojů, víc neuneseš`, `${n} rounds in it, you cannot carry more`) : L('náboje neuneseš (máš jich dost)', 'no room for its rounds (you carry enough)')}`;
+    }
     this.g.sfx('pickup');
-    events.emit('toast', { text: `${L('Zbraň', 'Weapon')}: ${weaponName(id)}`, kind: 'good' });
+    events.emit('toast', { text: `${L('Zbraň', 'Weapon')}: ${weaponName(id)}${note}`, kind: 'good' });
     this.equip(id);
   }
 
@@ -569,6 +587,14 @@ export class Combat {
     return this.magnumIn > 0 ? 'magnum' : this.mag.shotgun > 0 ? 'shells' : this.shellType;
   }
 
+  /** rounds of an ammo item loaded in the owned guns (they count against the carry limit; arrows do not) */
+  loadedAmmo(item: string): number {
+    if (item === 'ammo9') return this.owned.includes('pistol') ? this.mag.pistol ?? 0 : 0;
+    if (item === 'ammo762') return this.owned.includes('vz58') ? this.mag.vz58 ?? 0 : 0;
+    if (item === 'shells') return this.owned.includes('shotgun') ? Math.max(0, (this.mag.shotgun ?? 0) - this.magnumIn) : 0;
+    return 0;
+  }
+
   /** R with the shotgun and both kinds at hand: unload the tube and load the other kind */
   private cycleShells(): boolean {
     const inv = this.g.state.inventory;
@@ -576,10 +602,13 @@ export class Combat {
     if (have.length < 2) return false;
     const next = this.shellType === 'magnum' ? 'shells' : 'magnum';
     if (this.mag.shotgun > 0) {
-      if (this.magnumIn) this.g.gear.giveOrDrop('magnum', this.magnumIn);
-      if (this.mag.shotgun - this.magnumIn) this.g.gear.giveOrDrop('shells', this.mag.shotgun - this.magnumIn);
+      // empty the tube first: loaded shells count against the carry limit
+      const mg = this.magnumIn;
+      const sh = this.mag.shotgun - this.magnumIn;
       this.mag.shotgun = 0;
       this.magnumIn = 0;
+      if (mg) this.g.gear.giveOrDrop('magnum', mg);
+      if (sh) this.g.gear.giveOrDrop('shells', sh);
     }
     this.shellType = next;
     this.reloadT = 0;
@@ -841,6 +870,8 @@ export class Combat {
   hurt(amount: number, from: THREE.Vector3, knock: number): void {
     if (!this.active || this.iframes > 0 || this.dashT > 0 || this.g.player.dead) return;
     const dmg = Math.round(amount * this.armor);
+    // clothes and armour soak up the rest – and wear out doing it (round 19 #5)
+    this.g.gear.wearDown(amount);
     const before = this.hp;
     this.hp = Math.max(0, this.hp - dmg);
     if (dmg > 0) this.tookHit = true;

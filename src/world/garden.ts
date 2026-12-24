@@ -464,8 +464,10 @@ export class Garden {
     const sill = (wx: number, wz: number, alongX: boolean) =>
       g.add(box(alongX ? 1.6 : 0.5, 0.06, alongX ? 0.5 : 1.6, '#ffffff', { x: wx, y: 1.08, z: wz, shadow: false }));
     for (const wx of [-5, 5]) {
-      g.add(box(1.4, 1.0, 0.34, '#9fd0e6', { x: wx, y: 1.6, z: -hd, shadow: false }));
-      sill(wx, -hd + 0.1, true);
+      // the bedroom's north window sits centred over the bed (round 19 #11)
+      const nx = wx > 0 ? HOUSE_SPOTS.bed.x - x : wx;
+      g.add(box(1.4, 1.0, 0.34, '#9fd0e6', { x: nx, y: 1.6, z: -hd, shadow: false }));
+      sill(nx, -hd + 0.1, true);
       const sw = box(1.4, 1.0, 0.34, '#9fd0e6', { x: wx, y: 1.6, z: hd, shadow: false });
       g.add(sw);
       this.houseHide.push(sw);

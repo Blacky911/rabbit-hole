@@ -212,12 +212,12 @@ export const WEAPON_SPOTS: { id: WeaponId; x: number; z: number; rot: number; y?
 ];
 
 // Limited ammo: pistol 2 × 17 (one loaded in the gun, one spare), SA vz. 58 2 × 30 (the same), shotgun 7+1
-// (4 loaded + 4 loose shells). Without an ammo pouch she carries only one spare magazine / 4 shells / 10 arrows.
+// (4 loaded + 4 loose shells). Rounds in the guns count: without an ammo pouch one magazine / 2 shells in total.
 export const AMMO_SPOTS: { item: 'ammo9' | 'shells' | 'ammo762' | 'arrow'; count: number; x: number; z: number; y?: number }[] = [
   { item: 'shells', count: 4, x: HOUSE.x - 2.9, z: HOUSE.z + 3.6, y: 0.52 },
   { item: 'ammo9', count: 17, x: HOUSE_SPOTS.dresser.x + 0.3, z: HOUSE_SPOTS.dresser.z, y: 0.86 }, // spare magazine on top of the bedroom dresser
-  { item: 'arrow', count: 10, x: SHED.x - 0.3, z: SHED.z + SHED.d / 2 - 0.3 },
+  { item: 'arrow', count: 10, x: SHED.x - SHED.w / 2 + 0.6, z: SHED.z - 0.25, y: 0.9 }, // a quiver of arrows on the workbench next to the gloves
   { item: 'ammo762', count: 30, x: BARN.x - 3.8, z: BARN.z + 2.8 },
 ];
 /** in the gun when it is found */
-export const LOADED: Partial<Record<WeaponId, number>> = { pistol: 17, shotgun: 4, vz58: 30, bow: 1 };
+export const LOADED: Partial<Record<WeaponId, number>> = { pistol: 17, shotgun: 4, vz58: 30 }; // the bow comes without an arrow

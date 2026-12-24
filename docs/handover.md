@@ -1,4 +1,4 @@
-# Handover – Rabbit Hole (stav k 24. 12. 2026, v0.18.2 – nová zvěř, zbroj 4×3×4, rafinace, udírna, váhy věcí, 3D inventář, dělení stacků)
+# Handover – Rabbit Hole (stav k 25. 12. 2026, v0.19.0 – opotřebení zbroje, munice vč. nabitých, fullscreen, přesouvání stacků)
 
 Dárková webová hra pro studentku zootechniky (bakalářka o jatečné výtěžnosti králíků). Three.js + TypeScript + Vite,
 vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnice i gamepad (hraje se i na ASUS ROG Ally).
@@ -34,6 +34,7 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
   `r8scene`, `r9`, `r9reload`, `r10env`, `r10hunt`, `r10mutants`, `r10specials`, `brood` pro všech 9 plemen, `node tools/padtest.mjs <url> <out>`,
   `node tools/padarena.mjs <url> <out>` (aréna jen gamepadem), `MODE=survival survival` (Přežití: pravidla, krmení, opravy, 3 noci, útěk, zabití, reload, konec hry, smrt hladem), `node tools/padsurv.mjs <url> <out>` (Přežití gamepadem), `SIDE=<0-3> MODE=survival survdbg` (ladění cesty mutanta od plotu), `MODE=survival squash` (lopata), `MODE=survival crouch` (přikrčení, plachost zvěře, obcházení budov), `MODE=survival gear2` (moduly, váha, migrace, luk a šípy), `MODE=survival gearlook` (výbava na postavě), `FROM=x,z TO=x,z KIND=deer MODE=survival wilddbg` (trasa zvířete), `MODE=free farm` (farma: start, krmení, noci, vrh, křížení, odstav, prodej, rozbor, reload), `node tools/padfarm.mjs <url> <out>` (farma gamepadem), `MODE=arena arena` a `MODE=arena ARENA_ALL=1 arena` (aréna; `MODE=<režim>` v `shot.mjs` klikne na kartu režimu, `ARENA_ALL` zaškrtne testery).
 - `r16` (telefon, výběr plemene, inventář, úložiště, ryby, luk, zvěř – 30 kontrol OK/FAIL), `r16look` (podlaha domu, prut s navijákem).
+- v0.19.0: `r19` (13 bodů 4. kola: mapa, munice, koš, stav zbroje, tutoriál skok/přikrčení, nápověda nad zbraněmi, fullscreen, přesouvání, toulec, okno ložnice, box, váha).
 - v0.18.0: `r18wild` (nová zvěř), `r18content` (udírna, štípání, haraburdí, pasti), `r18gear` (rafinace, zbroj, batohy, váhy), `r18ui` (hlad, čas, koš, krev, mířidla, 3D inventář, podlahy, broky), `r18ui2` (zima, čas v inventáři, stacky, dělení stacků).
 - Paralelní práce (v0.18.0 osvědčené): fork v `isolation: worktree` na UI, hlavní vlákno na obsahu; fork servíruje build přes `python3 -m http.server 4174`, na konci merge do pracovní větve a plná regrese.
 - Pozn.: `vite preview` na 4173 může držet jiné vlákno (zámek) – pak build servírovat `python3 -m http.server 4174` ve složce `dist`.
@@ -43,6 +44,12 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
   zvěř zmrazit (`W.frozen`), před střelbou vyprázdnit šípy (sdílený limit), mířit přes override `gm.aimTarget` na střed zvířete.
 
 ## Architektura (src/)
+- v0.19.0: opotřebení – `Slot.dur` (0–1, chybí = nový) v `core/state.ts`, `gear.dur[slot]` pro oblečené kusy, `durable(id)` / `durMul()` v `gear.ts`
+  (head/body/hands/legs s `armor`/`warm`), `gear.wearDown(dmg)` z `combat.hurt`, `applyStats()` škáluje armor/melee/crit, `vitals.insulation` teplo.
+  Stav cestuje v `gear.change()` (inventář ↔ postava), `drop/dropAt` (zem), `openStore.move` (úložiště); `durBar/durTip` kreslí proužek.
+  Munice: `inventory.cap = ammoCap − combat.loadedAmmo(id)` (náboje ve zbrani se počítají), `give()` nabije jen co se vejde, `LOADED` bez luku.
+  Fullscreen `core/fullscreen.ts` (F, Keyboard Lock na Esc). Tutoriál: krok `tut.3b` (skok + přikrčení, `player.jumps`, `stats.crouched`).
+  Úložiště: bez `storeMode`; klik = výběr → pickbar (Přesunout 1 / vše), gamepad A na jiné políčko = položit; `askQty` začíná na 1.
 - v0.18.0: `data/armor.ts` = matice zbroje (`ARMOR`, `ARMOR_BY_ID`, legacy kusy cap/vest/gloves/furhat/hidecoat/furgloves/scalevest), rafinované materiály (`REFINED`), nové batohy/moduly (`CARRY_NEW`), `genStrings()` slučované do `STRINGS` (názvy se negenerují do `strings.ts`). Slot `legs` (Nohy) vs. `leg` (Stehno = stehenní brašna). Recepty zbroje se generují za `RECIPES` (karty `ar_<druh>`), na postavě generické modely v `player.setGear` (`AR()`), ikony `armorModel` v `itemModels.ts`.
   Váhy: `ITEM_WEIGHT` / `itemWeight()` v `data/items.ts`, `gear.load()` + `gear.weight()` → `speedMul()` (max 35 %). Nová zvěř v `wildlife.ts` (`KINDS.hours`, `trap:false`, `FLOCK`, stavy land/swim/home/den/emerge, nora `sett`, `carcassNear`, `Interactable.prio`). Udírna `game/smokehouse.ts` (`gear.smokehouse`, stanice `smoke`). Pasti se kazí (`TRAP_BROKEN`, recepty `fix_*` s `onlyWith`).
   `Game.timeStopped()` = pauza, telefon, inventář, `openStore`. Výzkum: `vitals.noHunger` + `noCold`. `Garden.surfaceY/placeOn` = výška podlah. `ui/dollView.ts` = 3D postava v inventáři, `ui/qtyDialog.ts` = dialog počtu kusů.
@@ -159,6 +166,7 @@ výzkumné jsou vypnuté, když `research.raising` chybí) a jak udělat vlastn�
 Uživatel má pár drobných připomínek, které pošle později (zatím nezadané) – až přijdou, zpracovat jako běžný číslovaný seznam.
 
 ## Historie posledních verzí
+- v0.19.0 (25. 12.): 4. kolo z Výzkumu (13 bodů) – viz `docs/roadmap.md`.
 - v0.18.0 (24. 12.): 3. kolo z Výzkumu (19 bodů + doplňky) – viz `docs/roadmap.md`.
 - v0.18.1–0.18.2 (24. 12.): balanc zvěře – divočák váha 10, šero do 9:30 / od 16:30; jelen váha 7, šero do 9:00 / od 17:00 (za šera ~5–7 % příchodů každý).
 - v0.17.0 (23. 12.): 23 připomínek z Výzkumu – Android telefon (zpět, zprávy, nastavení = pauza, deník, Králíci, odznaky), loot okna, jen nůž,

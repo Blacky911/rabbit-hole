@@ -977,9 +977,6 @@ export class Research {
     if (!R.finished) {
       if (inv.count('pellets') + inv.count('hay') < 3) m.push({ x: SACK.x, z: SACK.z, k: 'pellets' });
       if (inv.count('water') === 0 && R.rabbits.some((r) => !r.watered)) m.push({ x: TAP.x, z: TAP.z, k: 'water' });
-      for (const d of this.dandelions) if (d.avail) m.push({ x: d.x, z: d.z, k: 'dandelion' });
-      for (const c of this.carrots) if (c.avail) m.push({ x: c.x, z: c.z, k: 'carrot' });
-      for (const c of this.kales) if (c.avail) m.push({ x: c.x, z: c.z, k: 'kale' });
       if (!needWork) m.push({ x: SOFA.x, z: SOFA.z, k: 'sleep', big: true });
     }
     if (this.turboObj && this.turboLeft > 0) m.push({ x: TURBO.x, z: TURBO.z, k: 'turbo' });

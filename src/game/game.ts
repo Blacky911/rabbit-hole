@@ -94,7 +94,7 @@ export class Game {
   private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   clouds: THREE.Object3D[] = [];
   private tutorial: Tutorial | null = null;
-  private stats = { moved: 0, mapOpened: false, picked: false, invOpened: false };
+  private stats = { moved: 0, mapOpened: false, picked: false, invOpened: false, crouched: false };
   private lastPos = new THREE.Vector3();
   paused = false;
   /** tester build: a single feeding period (story) / every mutant unlocked (arena) */
@@ -311,6 +311,8 @@ export class Game {
         mapOpened: () => this.stats.mapOpened,
         picked: () => this.stats.picked,
         invOpened: () => this.stats.invOpened,
+        jumped: () => this.player.jumps > 0,
+        crouched: () => (this.stats.crouched ||= this.player.crouched),
       },
       () => this.refreshObjective(),
     );

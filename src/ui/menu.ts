@@ -1,3 +1,4 @@
+import { fullscreenSupported, isFullscreen, toggleFullscreen } from '../core/fullscreen';
 import { getLang, setLang, t, type Lang } from '../core/i18n';
 import { events } from '../core/events';
 import { h, TORNADO_SVG } from './dom';
@@ -50,6 +51,14 @@ export function showMainMenu(root: HTMLElement, hasSave: (mode: GameMode) => boo
     const controls = h('div', 'controls', '', card);
     const padc = h('div', 'controls', '', card);
     h('div', 'menu-version', __APP_VERSION__, wrap);
+    // fullscreen (round 19 #8) – also F anywhere
+    if (fullscreenSupported()) {
+      const fs = h('button', 'fs-btn', '', wrap);
+      const draw = () => (fs.textContent = isFullscreen() ? L('⛶ Ukončit celou obrazovku (F)', '⛶ Exit full screen (F)') : L('⛶ Celá obrazovka (F)', '⛶ Full screen (F)'));
+      draw();
+      fs.onclick = () => void toggleFullscreen();
+      document.addEventListener('fullscreenchange', draw);
+    }
 
     const render = () => {
       title.textContent = t('menu.title');

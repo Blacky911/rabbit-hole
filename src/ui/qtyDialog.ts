@@ -62,7 +62,7 @@ export function askQty(name: string, max: number, done: (n: number) => void): vo
   h('div', 'small', L('Ovladač: ◀ ▶ počet, A = přesunout, Y = vše, B = zrušit', 'Gamepad: ◀ ▶ amount, A = move, Y = all, B = cancel'), el).style.cssText = 'font-size:11px;color:var(--ink-dim);margin-top:6px';
   const o: Open = {
     el,
-    n: Math.max(1, Math.floor(max / 2)),
+    n: 1, // default: one piece (round 19 #9)
     max,
     done,
     sync: () => {

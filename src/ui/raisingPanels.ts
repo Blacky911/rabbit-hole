@@ -23,7 +23,18 @@ const css = `
 .names input { font:600 14px var(--font); padding:7px 9px; border-radius:7px; border:1px solid var(--line); background:rgba(0,0,0,0.35); color:var(--ink); width:150px; }
 .foot { display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:12px; }
 .small { font-size:12px; color:var(--ink-dim); }
-.boxp { width:min(560px, 94vw); }
+.boxp { width:min(620px, 94vw); box-sizing:border-box; }
+.boxp .feedrow { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); }
+.boxp .feedbtn { min-width:0; height:48px; padding:5px 8px; text-align:left; }
+.boxp .feedbtn .ic { flex:0 0 auto; }
+.boxp .feedbtn .t { min-width:0; display:flex; flex-direction:column; line-height:1.15; }
+.boxp .feedbtn .t b, .boxp .feedbtn .t small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.boxp .feedbtn .t small { font-weight:600; font-size:11.5px; opacity:.8; }
+.boxp .feedrow .warn { grid-column:1 / -1; }
+.boxp .acts { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); }
+.boxp .acts button { min-width:0; height:48px; padding:4px 6px; font-size:13px; line-height:1.15; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.boxp .acts button b, .boxp .acts button small { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.boxp .acts button small { font-weight:600; font-size:11.5px; opacity:.8; }
 .boxp .stat { display:grid; grid-template-columns: 1fr auto; gap:4px 16px; font-size:14px; margin-bottom:12px; }
 .boxp .stat b { text-align:right; }
 .feedrow { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 12px; }
@@ -33,8 +44,8 @@ const css = `
 .ok { color:var(--good); font-weight:700; } .warn { color:#ffb86b; font-weight:700; } .bad { color:var(--bad); font-weight:700; }
 .bar { height:10px; border-radius:5px; background:rgba(255,255,255,0.1); overflow:hidden; margin:4px 0 2px; }
 .bar i { display:block; height:100%; background:var(--good); }
-.scale { text-align:center; min-width:320px; }
-.scale .lcd { font:700 54px monospace; background:#9fd18b; color:#132013; border-radius:10px; padding:16px 24px; margin:10px 0; letter-spacing:2px; box-shadow: inset 0 3px 8px rgba(0,0,0,0.35); }
+.scale { text-align:center; width:400px; max-width:94vw; box-sizing:border-box; }
+.scale .lcd { box-sizing:border-box; width:100%; white-space:nowrap; overflow:hidden; font:700 54px monospace; background:#9fd18b; color:#132013; border-radius:10px; padding:16px 24px; margin:10px 0; letter-spacing:2px; box-shadow: inset 0 3px 8px rgba(0,0,0,0.35); }
 .log { width:min(980px, 96vw); }
 .log .tabs { display:flex; gap:6px; margin-bottom:10px; }
 .log table { width:100%; border-collapse:collapse; font-size:14px; }
@@ -234,7 +245,10 @@ export function renderBoxPanel(el: HTMLDivElement, i: number, raising: Raising, 
       if (n === 0) continue;
       const b = h('button', 'feedbtn', undefined, fr);
       iconEl(id, b, 'span');
-      b.append(`${feedName(id)} +${FEEDS[id].grams} g (${n}×)`);
+      const tx = h('span', 't', undefined, b);
+      h('b', '', feedName(id), tx);
+      h('small', '', `+${FEEDS[id].grams} g · ${n}×`, tx);
+      b.title = `${feedName(id)} +${FEEDS[id].grams} g (${n}×)`;
       b.onclick = () => a.feed(id, 1);
     }
     if (!fr.children.length) h('span', 'warn', L('Nemáš žádné krmivo – sežeň ho (stodola, záhony, louka).', 'You have no feed – go get some (barn, beds, lawn).'), fr);
@@ -242,12 +256,18 @@ export function renderBoxPanel(el: HTMLDivElement, i: number, raising: Raising, 
   const acts = h('div', 'acts', undefined, el);
   if (!raising.finished) {
     // the final day is weighing only – no water / bedding buttons
-    const bw = h('button', r.watered ? '' : 'primary', r.watered ? `✓ ${L('Napojeno', 'Watered')}` : `${L('Napojit', 'Give water')} (${inv.count('water')}× ${L('kbelík', 'bucket')})`, acts);
+    // two fixed lines per button (label / what it uses) – the window never changes its layout (round 19 #12)
+    const two = (b: HTMLButtonElement, top: string, sub?: string) => {
+      h('b', '', top, b);
+      if (sub) h('small', '', sub, b);
+      return b;
+    };
+    const bw = two(h('button', r.watered ? '' : 'primary', undefined, acts) as HTMLButtonElement, r.watered ? `✓ ${L('Napojeno', 'Watered')}` : L('Napojit', 'Give water'), r.watered ? undefined : `${inv.count('water')}× ${L('kbelík', 'bucket')}`);
     bw.disabled = r.watered;
     bw.onclick = a.water;
     // a fresh box can be mucked out too (once per period) – the old bedding is still good for the compost
     const clean = r.dirty === 0 && !!r.cleanedNow;
-    const bc = h('button', '', clean ? `✓ ${L('Čisto', 'Clean')}` : `${L('Vyčistit a podestlat', 'Clean & bed')} (${inv.count('straw')}× ${L('sláma', 'straw')})`, acts);
+    const bc = two(h('button', '', undefined, acts) as HTMLButtonElement, clean ? `✓ ${L('Čisto', 'Clean')}` : L('Vyčistit box', 'Clean & bed'), clean ? undefined : `${inv.count('straw')}× ${L('sláma', 'straw')}`);
     bc.disabled = clean;
     bc.onclick = a.clean;
   }

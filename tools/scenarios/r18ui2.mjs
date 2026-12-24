@@ -59,8 +59,8 @@ export default async function (page, out) {
   await sleep(500);
   const c = await g(() => [...document.querySelectorAll('.inv-grid .slot')].filter((s) => s.querySelector('.n')).map((s) => ({ n: s.querySelector('.n').textContent, bar: !!s.querySelector('.stk b'), tip: s.title })));
   const txt = c.map((x) => x.n).join(' ');
-  ok('C inventory slots show n/max', /7\/20/.test(txt) && /5\/5/.test(txt) && /3\/20/.test(txt) && c.every((x) => x.bar), txt);
-  ok('C shells in the backpack show the carry limit (4/4)', /4\/4/.test(txt), txt);
+  ok('C inventory slots show n/max (round 19: no fill bar)', /7\/20/.test(txt) && /5\/5/.test(txt) && /3\/20/.test(txt) && c.every((x) => !x.bar), txt);
+  ok('C shells in the backpack show the carry limit (round 19: 2/2)', /2\/2/.test(txt), txt);
   ok('C tooltip: per slot max', c.some((x) => /Na políčko: max 20/.test(x.tip)), c[0]?.tip ?? '');
   const single = await g(() => [...document.querySelectorAll('.inv-grid .slot')].find((s) => s.title.startsWith('Kožená vesta'))?.querySelector('.n'));
   ok('C single items (vest) without a counter', !single);
@@ -69,22 +69,20 @@ export default async function (page, out) {
   await g(() => window.__game.gear.openStorage('dresser'));
   await sleep(400);
   const cs = await g(() => [...document.querySelectorAll('.stwin .slot .n')].map((n) => n.textContent).join(' '));
-  ok('C storage window shows n/max too', /7\/20/.test(cs) && /4\/24/.test(cs) === false && /4\/4/.test(cs), cs);
+  ok('C storage window shows n/max too', /7\/20/.test(cs) && /2\/2/.test(cs), cs);
   await shot('c02-storage-stacks', 200);
 
   // ---- D1: pick bar in the storage window (pick-and-put mode): Move 1 pc / Move all
-  await g(() => [...document.querySelectorAll('.stwin .modes button')][1].click());
-  await sleep(200);
   await g(() => { const i = window.__game.state.inventory.slots.findIndex((s) => s?.id === 'plank'); document.querySelector(`.stwin [data-st="inv:${i}"]`).click(); });
   await sleep(200);
   const bar = await g(() => [...document.querySelectorAll('.stwin .pickbar button')].map((b) => b.textContent));
-  ok('D pick bar offers Move all / Move 1 pc', bar.length === 2 && /vše/.test(bar[0]) && /1 ks/.test(bar[1]), JSON.stringify(bar));
+  ok('D pick bar offers Move 1 / Move all', bar.length === 2 && /Přesunout 1/.test(bar[0]) && /vše/.test(bar[1]), JSON.stringify(bar));
   await shot('d01-pickbar', 200);
-  await g(() => [...document.querySelectorAll('.stwin .pickbar button')][1].click());
+  await g(() => [...document.querySelectorAll('.stwin .pickbar button')][0].click());
   await sleep(200);
   const d1 = await g(() => { const gm = window.__game; return { inv: gm.state.inventory.count('plank'), st: gm.gear.storage.count('plank') }; });
   ok('D Move 1 pc → 6 in the backpack, 1 in the dresser', d1.inv === 6 && d1.st === 1, JSON.stringify(d1));
-  await g(() => [...document.querySelectorAll('.stwin .pickbar button')][0]?.click());
+  await g(() => [...document.querySelectorAll('.stwin .pickbar button')][1]?.click());
   await sleep(200);
   const d2 = await g(() => { const gm = window.__game; return { inv: gm.state.inventory.count('plank'), st: gm.gear.storage.count('plank') }; });
   ok('D Move all → the rest goes across', d2.inv === 0 && d2.st === 7, JSON.stringify(d2));
@@ -148,14 +146,15 @@ export default async function (page, out) {
   await sleep(400);
   await dragFromTo('.inv-grid [data-inv="0"]', '.inv-grid [data-inv="3"]');
   const inDlg = await g(() => !!document.querySelector('.qty-dlg'));
-  await g(() => { const r = document.querySelector('.qty-dlg input[type=range]'); r.value = '4'; r.dispatchEvent(new Event('input')); [...document.querySelectorAll('.qty-dlg .qbtns button')][1].click(); });
   await sleep(300);
   const d7 = await g(() => window.__game.state.inventory.slots.slice(0, 4).map((s) => s?.count ?? 0).join(','));
-  ok('D inventory drag → dialog → split 5 + 4', inDlg && d7 === '5,0,0,4', d7);
+  ok('D inventory drag (round 19): whole stack, no dialog', !inDlg && d7 === '0,0,0,9', d7);
+  await g(() => { const inv = window.__game.state.inventory; inv.slots[0] = { id: 'scrap', count: 5 }; inv.slots[3] = { id: 'scrap', count: 4 }; window.__game.hud.refresh(); });
+  await sleep(200);
   await g(() => { document.querySelector('.inv-grid [data-inv="0"]').click(); });
   await sleep(200);
   const selBtns = await g(() => [...document.querySelectorAll('.invwin .acts button')].map((b) => b.textContent).filter((t) => /Přesunout/.test(t)));
-  await g(() => [...document.querySelectorAll('.invwin .acts button')].find((b) => /Přesunout 1 ks/.test(b.textContent)).click());
+  await g(() => [...document.querySelectorAll('.invwin .acts button')].find((b) => /Přesunout 1/.test(b.textContent)).click());
   await sleep(200);
   // gamepad-style click (detail 0) on another slot puts one piece there
   await g(() => document.querySelector('.inv-grid [data-inv="6"]').dispatchEvent(new MouseEvent('click', { detail: 0, bubbles: true })));

@@ -5,6 +5,8 @@ import type { Lang } from './i18n';
 export interface Slot {
   id: string;
   count: number;
+  /** condition of a piece of clothing / armour (1 = new, 0 = worn out; missing = new) */
+  dur?: number;
 }
 
 export class Inventory {

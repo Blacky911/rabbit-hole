@@ -16,8 +16,10 @@ export default async function (page, out) {
   // ---- 1 + 2: tutorial map step → the phone opens on the map
   await page.waitForFunction(() => window.__game.dialog.open, null, { timeout: 20000 });
   for (let i = 0; i < 30 && (await g(() => window.__game.dialog.open)); i++) await space(1);
-  await g(() => { const gm = window.__game; gm.stats.moved = 10; });
-  await page.waitForFunction(() => window.__game.tutorial.step === 1 && window.__game.dialog.open, null, { timeout: 20000 });
+  await g(() => { const gm = window.__game; gm.stats.moved = 10; gm.player.jumps = 1; gm.stats.crouched = true; });
+  // round 19: the jump / crouch call in between
+  for (let i = 0; i < 80 && (await g(() => window.__game.tutorial.step < 2)); i++) { await g(() => window.__game.dialog.open && window.__game.dialog.advance()); await page.waitForTimeout(150); }
+  await page.waitForFunction(() => window.__game.tutorial.step === 2 && window.__game.dialog.open, null, { timeout: 20000 });
   await page.waitForTimeout(3500);
   const tut = await g(() => document.querySelector('.dialog .txt')?.textContent ?? '');
   ok('1 tutorial text: pink diamonds', /růžové kosočtverce|pink diamonds/.test(tut), tut.slice(0, 120));
@@ -182,13 +184,10 @@ export default async function (page, out) {
   await page.waitForTimeout(200);
   const st2 = await g(() => ({ slot5: window.__game.gear.storage.slots[5]?.id }));
   ok('12 drag into a chosen dresser slot', st2.slot5 === 'fillet', JSON.stringify(st2));
-  await page.click('.stwin .modes button:nth-child(2)');
-  await page.waitForTimeout(200);
-  await page.click('[data-st="st:5"]');
+  // round 19: no rearrange mode – dragging inside the dresser moves the whole stack
+  await dragTo(await center(`[data-st="st:5"]`), await center(`[data-st="st:11"]`));
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${out}/a13-storage-picked.png` });
-  await page.click('[data-st="st:11"]');
-  await page.waitForTimeout(200);
   const st3 = await g(() => ({ s5: window.__game.gear.storage.slots[5]?.id ?? null, s11: window.__game.gear.storage.slots[11]?.id }));
   ok('12 rearrange mode moves inside the dresser', st3.s5 === null && st3.s11 === 'fillet', JSON.stringify(st3));
   await page.screenshot({ path: `${out}/a14-storage.png` });

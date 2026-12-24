@@ -1,3 +1,4 @@
+import { fullscreenSupported, isFullscreen, toggleFullscreen } from '../core/fullscreen';
 // In-game HUD: objective, minimap, interaction prompt, toasts, inventory window, full map, pause.
 import { L } from '../core/L';
 import { events } from '../core/events';
@@ -68,6 +69,9 @@ export class Hud {
     this.toasts = h('div', 'toasts', undefined, this.root);
     this.hintbar = h('div', 'panel hintbar', '', this.root);
     this.hintbar.style.display = 'none';
+    document.addEventListener('fullscreenchange', () => {
+      if (this.window === 'phone' || this.window === 'pause') this.refresh();
+    });
     this.windowWrap = h('div', 'window-wrap', undefined, this.root);
     this.windowWrap.style.display = 'none';
     this.windowWrap.addEventListener('mousedown', (e) => {
@@ -549,6 +553,12 @@ export class Hud {
     if (this.achRender) h('button', '', L('🏆 Úspěchy', '🏆 Achievements'), btns).onclick = () => this.phoneGo('ach');
     tog('music', L('🎵 Hudba: zapnutá', '🎵 Music: on'), L('🎵 Hudba: vypnutá', '🎵 Music: off'));
     tog('sfx', L('🔊 Zvuky: zapnuté', '🔊 Sounds: on'), L('🔇 Zvuky: vypnuté', '🔇 Sounds: off'));
+    // fullscreen (round 19 #8): in Chrome / Edge Esc stays the game's (hold Esc = leave full screen), F toggles
+    if (fullscreenSupported()) {
+      const fs = h('button', '', isFullscreen() ? L('⛶ Celá obrazovka: zapnutá', '⛶ Full screen: on') : L('⛶ Celá obrazovka: vypnutá', '⛶ Full screen: off'), btns);
+      fs.title = L('Klávesa F kdykoli. Ven: F, nebo podrž Esc.', 'Key F any time. To leave: F, or hold Esc.');
+      fs.onclick = () => void toggleFullscreen();
+    }
     h('button', '', L('❓ Ovládání', '❓ Controls'), btns).onclick = () => this.phoneGo('help');
     if (this.onMenu) h('button', '', L('🏠 Hlavní menu', '🏠 Main menu'), btns).onclick = () => this.onMenu?.();
     h('div', 'version', __APP_VERSION__, el);

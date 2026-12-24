@@ -10,6 +10,8 @@ export interface TutorialCtx {
   mapOpened: () => boolean;
   picked: () => boolean;
   invOpened: () => boolean;
+  jumped: () => boolean;
+  crouched: () => boolean;
 }
 
 interface Step {
@@ -20,6 +22,7 @@ interface Step {
 
 const STEPS: Step[] = [
   { lines: ['tut.1', 'tut.2', 'tut.3'], hint: 'tut.h.move', done: (c) => c.movedDistance() > 6 },
+  { lines: ['tut.3b'], hint: 'tut.h.jump', done: (c) => c.jumped() && c.crouched() },
   { lines: ['tut.4'], hint: 'tut.h.map', done: (c) => c.mapOpened() },
   { lines: ['tut.5'], hint: 'tut.h.pick', done: (c) => c.picked() },
   { lines: ['tut.6'], hint: 'tut.h.inv', done: (c) => c.invOpened() },

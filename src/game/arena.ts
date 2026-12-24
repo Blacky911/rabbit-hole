@@ -407,6 +407,7 @@ export class Arena {
       this.applyScene();
       // loadout: gear first (belt pouches raise the ammo limit), then a full ammo supply and the dishes
       for (const s of GEAR_SLOTS) g.gear.equip[s.slot] = P.gear[s.slot] ?? null;
+      g.gear.dur = {}; // brand new gear for every fight
       const belt = g.gear.equip.belt;
       const n = belt ? GEAR[belt].mounts ?? 0 : 0;
       g.gear.mods = { back: [], belt: Array.from({ length: n }, (_, k) => (P.weapons.includes('bow') && k === n - 1 ? 'quiver' : 'pouch')) };

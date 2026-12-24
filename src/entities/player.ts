@@ -358,6 +358,8 @@ export class Player {
   drawingBow = false;
   /** crouching (Ctrl / C / right stick click toggles it): slow and quiet, game animals notice her late */
   crouched = false;
+  /** jumps so far (the tutorial asks for one) */
+  jumps = 0;
   private crouchBlend = 0;
   /** scripted full-body action (petting Max, throwing a toy); blended over the normal animation */
   act: PlayerAct = 'none';
@@ -1313,7 +1315,10 @@ export class Player {
       }
       // Space while crouched = stand up (no jump)
       if (this.crouched && input.wasPressed('Space')) this.crouched = false;
-      else if (grounded && this.canJump && !this.drawingBow && !this.frozen && !this.dead && input.wasPressed('Space')) this.vy = 4.3;
+      else if (grounded && this.canJump && !this.drawingBow && !this.frozen && !this.dead && input.wasPressed('Space')) {
+        this.vy = 4.3;
+        this.jumps++;
+      }
       if (this.vy !== 0 || this.pos.y > floor) {
         this.vy -= 12.5 * dt;
         this.pos.y = Math.max(floor, this.pos.y + this.vy * dt);

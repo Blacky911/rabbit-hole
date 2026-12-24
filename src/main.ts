@@ -5,9 +5,11 @@ import { showMainMenu } from './ui/menu';
 import { audio } from './core/audio';
 import { pad } from './core/gamepad';
 import { PadNav } from './ui/padnav';
+import { initFullscreen } from './core/fullscreen';
 
 async function boot(): Promise<void> {
   setLang(getLang());
+  initFullscreen();
   audio.music('menu');
   const gameEl = document.getElementById('game')!;
   const uiEl = document.getElementById('ui')!;

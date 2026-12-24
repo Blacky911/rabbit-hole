@@ -44,7 +44,7 @@ export default async function (page, out) {
   // ---- 10 3D figure + 5 the bin
   await g(() => { const gm = window.__game; const inv = gm.state.inventory; inv.add('scrap', 3); inv.add('vest', 1); inv.add('pot', 1); gm.gear.wear('vest'); gm.gear.wear('pot'); gm.hud.refresh(); });
   await page.waitForTimeout(600);
-  const c = await g(() => { const cv = document.querySelector('.doll canvas.doll3d'); return cv && { w: cv.width, h: cv.height, bin: !!document.querySelector('.doll [data-bin]'), svg: !!document.querySelector('.doll svg') }; });
+  const c = await g(() => { const cv = document.querySelector('.doll canvas.doll3d'); return cv && { w: cv.width, h: cv.height, bin: !!document.querySelector('.invwin [data-bin]'), svg: !!document.querySelector('.doll svg') }; });
   ok('10 inventory shows a 3D figure (canvas, no drawn silhouette)', c && c.w > 0 && !c.svg, JSON.stringify(c));
   await shot('i01-inventory-3d', 300);
   // drag on the figure → camera turns
@@ -61,7 +61,7 @@ export default async function (page, out) {
   ok('5 the bin is in the inventory', c && c.bin);
   const si = await g(() => window.__game.state.inventory.slots.findIndex((s) => s?.id === 'scrap'));
   const sb = await page.locator(`.inv-grid [data-inv="${si}"]`).boundingBox();
-  const bb = await page.locator('.doll [data-bin]').boundingBox();
+  const bb = await page.locator('.invwin [data-bin]').boundingBox();
   await page.mouse.move(sb.x + 30, sb.y + 30);
   await page.mouse.down();
   await page.mouse.move(bb.x + 34, bb.y + 34, { steps: 10 });
@@ -74,7 +74,7 @@ export default async function (page, out) {
   await g(() => { window.__game.state.inventory.add('rope', 2); window.__game.hud.refresh(); });
   const ri = await g(() => window.__game.state.inventory.slots.findIndex((s) => s?.id === 'rope'));
   await page.locator(`.inv-grid [data-inv="${ri}"]`).click();
-  await page.locator('.doll [data-bin]').click();
+  await page.locator('.invwin [data-bin]').click();
   await page.waitForTimeout(200);
   ok('5 select + bin (gamepad way) destroys', (await g(() => window.__game.state.inventory.count('rope'))) === 0);
   // worn piece dragged straight to the bin
@@ -142,7 +142,7 @@ export default async function (page, out) {
   await page.keyboard.press('KeyR');
   await page.waitForFunction(() => window.__game.combat.magnumIn > 0 && window.__game.combat['reloadT'] <= 0, null, { timeout: 40000 }).catch(() => {});
   const s16b = await g(() => { const c = window.__game.combat; const inv = window.__game.state.inventory; return { mag: c.mag.shotgun, mi: c.magnumIn, kind: c.loadedShell(), shells: inv.count('shells'), magnum: inv.count('magnum'), tag: document.querySelector('.wslot.on .a')?.textContent, cls: document.querySelector('.wslot.on .a')?.className }; });
-  ok('16 R switches to Magnum (shells go back to the pocket)', s16b.kind === 'magnum' && s16b.mi === s16b.mag && s16b.shells === 4 && /M/.test(s16b.tag) && /magnum/.test(s16b.cls), JSON.stringify(s16b));
+  ok('16 R switches to Magnum (shells go back to the pocket – round 19: 2 without a pouch)', s16b.kind === 'magnum' && s16b.mi === s16b.mag && s16b.shells === 2 && /M/.test(s16b.tag) && /magnum/.test(s16b.cls), JSON.stringify(s16b));
   await shot('s16-magnum-hud', 200);
   const dmg = await g(() => { const c = window.__game.combat; const save = c.serialize(); return { shell: save.shell, mi: save.magnumIn }; });
   ok('16 shell kind saved', dmg.shell === 'magnum' && dmg.mi > 0, JSON.stringify(dmg));

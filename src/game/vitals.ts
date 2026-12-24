@@ -88,7 +88,7 @@ export class Vitals {
     let n = 0;
     for (const s of SLOTS) {
       const id = this.g.gear.equip[s];
-      if (id) n += GEAR[id].warm ?? 0;
+      if (id) n += (GEAR[id].warm ?? 0) * this.g.gear.durQ(s);
     }
     return n;
   }

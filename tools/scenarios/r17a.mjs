@@ -10,8 +10,10 @@ export default async function (page, out) {
   // tutorial: the map step comes after the professor hangs up
   await page.waitForFunction(() => window.__game.dialog.open, null, { timeout: 20000 });
   for (let i = 0; i < 30 && (await g(() => window.__game.dialog.open)); i++) await space(1);
-  await g(() => { window.__game.stats.moved = 10; });
-  await page.waitForFunction(() => window.__game.tutorial.step === 1 && window.__game.dialog.open, null, { timeout: 20000 });
+  await g(() => { window.__game.stats.moved = 10; window.__game.player.jumps = 1; window.__game.stats.crouched = true; });
+  // round 19: the jump / crouch call in between
+  for (let i = 0; i < 80 && (await g(() => window.__game.tutorial.step < 2)); i++) { await g(() => window.__game.dialog.open && window.__game.dialog.advance()); await page.waitForTimeout(150); }
+  await page.waitForFunction(() => window.__game.tutorial.step === 2 && window.__game.dialog.open, null, { timeout: 20000 });
   await page.waitForTimeout(500);
   await g(() => window.__game.dialog.advance());
   const tut = await g(() => document.querySelector('.dialog .txt')?.textContent ?? '');
@@ -38,7 +40,7 @@ export default async function (page, out) {
   await page.waitForTimeout(400);
   ok('13 Esc from a directly opened app = back to the game', (await st()).w === 'none', JSON.stringify(await st()));
   await page.waitForTimeout(1500);
-  ok('13 next call comes after the phone is closed', await g(() => window.__game.dialog.open && window.__game.tutorial.step === 2));
+  ok('13 next call comes after the phone is closed', await g(() => window.__game.dialog.open && window.__game.tutorial.step === 3));
   for (let i = 0; i < 30 && (await g(() => window.__game.dialog.open)); i++) await space(1);
   await page.waitForTimeout(300);
   await page.keyboard.press('KeyP');

@@ -180,3 +180,18 @@ Zkouškové zrušeno (21. 12.).
 - [x] Doplňky: velikost stacku v políčku („3/5“ + proužek, tooltip), přesun části stacku (dialog Vše / N ks při tažení, tlačítka Vše / 1 ks při výběru).
 - [x] v0.18.1: vyšší šance na divočáka (váha 6 → 10) a jelena (4 → 7) – za šera ~7 % a ~6 % příchodů (divočák ~1× za 2–3 dny, jelen ~1× za 3–4 dny).
 - [x] v0.18.2: delší šero pro divočáka (do 9:30 / od 16:30) a jelena (do 9:00 / od 17:00) – o půl hodiny ráno i večer.
+
+### v0.19.0 – 4. kolo připomínek z Výzkumu (25. 12.)
+- [x] 1 Na mapě (minimapa i telefon) už nejsou pampelišky, mrkev ani kapusta.
+- [x] 2 Munice: do limitu se počítají i náboje ve zbraních – bez sumky jen 1 zásobník celkem (pistole 17, SA vz. 58 30), brokovnice 2 broky; každá sumka +1×. Nalezená zbraň přinese jen tolik nábojů, kolik se ještě vejde (plná kapsa = jen zbraň). Šípy beze změny (toulce).
+- [x] 3 Koš v inventáři vpravo pod mřížkou batohu (mimo postavu a sloty).
+- [x] 4 Počty ve stacku („7/20“) zůstávají, barevný proužek pryč.
+- [x] 5 Oblečení a zbroj se opotřebovávají: každý zásah ubírá stav (kvalita 1/2/3 vydrží ~250/500/750 poškození), bonusy (ochrana, teplo, síla úderu) klesají z 1,0 na 0,5; stav ukazuje proužek zelená → červená v políčku i na postavě, tooltip „Stav x % · bonusy ×y“; stav se drží u kusu (svlečení, úložiště, zem) a ukládá se. Opravy zatím nejsou.
+- [x] 6 Tutoriál: nový krok po chůzi – skok (Mezerník / B) a přikrčení (C / Ctrl / pravá páčka).
+- [x] 7 Nápověda tutoriálu je nad lištou zbraní (nepřekrývá dlaždice).
+- [x] 8 Celá obrazovka: klávesa F kdykoli, tlačítko v hlavním menu a v Nastavení (pauza). Esc v Chrome/Edge zůstává hře (Keyboard Lock) – celá obrazovka se opouští podržením Esc nebo F; jiné prohlížeče: Esc opustí celou obrazovku a hra se pauzne.
+- [x] 9 Přesouvání: v rámci jednoho inventáře / úložiště přetažení přesune vše bez dialogu; mezi batohem a úložištěm dialog „Kolik?“ s výchozí hodnotou 1; klik na věc v úložišti = tlačítka „Přesunout 1“ / „Přesunout vše“; režimy „Klik = …“ zrušené.
+- [x] 10 Toulec se šípy leží na ponku vedle rukavic; luk se sbírá bez šípu.
+- [x] 11 Okno v ložnici je vycentrované nad postelí.
+- [x] 12 Okno boxu králíka: pevná šířka, tlačítka v pevné mřížce (krmivo 3 sloupce, akce 4), dva řádky (název / spotřeba) – nic se nezalamuje.
+- [x] 13 Digitální váha: pevná šířka okna (400 px) bez ohledu na počet číslic.
