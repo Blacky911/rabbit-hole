@@ -156,3 +156,25 @@ Zkouškové zrušeno (21. 12.).
 - [x] 20 Váha: tlačítko „📖 Zapsat do deníku“; deník je aplikace v telefonu (J).
 - [x] 21 Odznaky zvlášť pro každé jméno hráče (dosavadní společné dostane první hráč po aktualizaci) – v0.16.1.
 - [x] 22 Legenda mapy kreslí stejnou šipku hráče jako mapa.
+
+### v0.18.0 – 3. kolo připomínek z Výzkumu (24. 12.) – dva paralelní proudy (obsah + UI)
+- [x] 1 Hlad ve Výzkumu vypnutý (syrové jídlo léčí); doplněk: i zima a mokré oblečení ve Výzkumu vypnuté (ostatní režimy beze změny).
+- [x] 2 Herní čas stojí při otevřeném telefonu (jakákoli aplikace) i v inventáři, úložištích a loot oknech; dílna / kuchyň / udírna čas nezastavují.
+- [x] 3 Udírna (dílna → 🏗️ Stavby, stojí u hromady dřeva, kouří se z ní): uzený úhoř, uzená ryba, uzené maso, uzená kančí kýta; štípání dřeva neomezeně.
+- [x] 4 Hromada haraburdí ani haraburdí po zahradě nedávají prkna (prkna jen z polínek).
+- [x] 5 Koš 🗑️ v inventáři: přetažení = trvale zničit bez ptaní (ovladač: vybrat A → A na koš).
+- [x] 6 Krev zmizí po 4 herních hodinách a vždy přes noc.
+- [x] 7 Past se při sklapnutí s pravděpodobností 1/3 poškodí (náhodně chybí díly) → „Poškozená past (…)“, oprava v dílně jen s chybějícími díly.
+- [x] 8 Nevylootovaná zvěř přes noc zmizí (i poslední noc příběhu).
+- [x] 9 SA vz. 58: mechanická mířidla (hledí + muška) místo puškohledu.
+- [x] 10 Inventář s 3D postavou v aktuální výbavě (otáčení tažením / pravou páčkou, kolečko = přiblížení).
+- [x] 12 Každá věc něco váží (náklad + výbava, 1,5 %/kg, max −35 %; zbraně se nepočítají).
+- [x] 13 Vaření guláše vyřazeno z úkolů.
+- [x] 14 Věci v budovách na skutečné výšce podlahy (`Garden.surfaceY/placeOn`), tenčí podlahy kůlny a stodoly.
+- [x] 15 Pistole bez názvu Glock / typu („Pistole“, „Náboje do pistole“).
+- [x] 16 Brokovnice: druh broků (obyčejné / Magnum 1,7×) se přepíná R / X a je vidět v HUD.
+- [x] 17 Rafinace (karta Materiál): kovový pásek, vydělaná kůže, pevná šňůra, kostěná destička, prošívaná vycpávka.
+- [x] 18 Batohy 4/6/8/10/12/14 míst (pytel, vak, lovecký, srnčí krosna, jezevčí expediční, jelení krosna), moduly kachní +2, jezevčí +3, kančí torna +5, velká sumka, jelení opasek (5 úchytů), jezevčí stehenní brašna +4.
+- [x] 19 Zbroj 4 druhy (kožená, kožešinová, kostěná, kančí plátová) × 3 kvality × 4 sloty (nový slot Nohy); starší kusy zařazené do matice; generické modely na postavě i ikony.
+- [x] 20 Nová zvěř: divočák (za šera, 130 HP), kachny (hejno na jezírku, sestřelená doplave ke břehu), jezevec (nora u plotu, schovává se), jelen (vzácný); žádné zvíře neútočí na hráčku. Nové suroviny + kančí pečeně, pečená kachna, 3 odznaky.
+- [x] Doplňky: velikost stacku v políčku („3/5“ + proužek, tooltip), přesun části stacku (dialog Vše / N ks při tažení, tlačítka Vše / 1 ks při výběru).

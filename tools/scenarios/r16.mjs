@@ -163,7 +163,7 @@ export default async function (page, out) {
   ok('11 empty fish piles are gone', (await g(() => window.__game.gear.piles.length)) === 0);
   await page.screenshot({ path: `${out}/a12-inv-fishparts.png` });
   await g(() => window.__game.hud.closeWindow());
-  await g(() => { const gm = window.__game; gm.state.inventory.add('fishscale', 12); gm.state.inventory.add('cloth', 2); gm.state.inventory.add('sinew', 1); gm.gear.openCraft('bench'); [...document.querySelectorAll('.rtabs button')].find((b) => /Oblečení/.test(b.textContent)).click(); [...document.querySelectorAll('.row')].find((r) => /Šupinová vesta/.test(r.textContent)).querySelector('button').click(); gm.hud.closeWindow(); const j = gm.state.inventory.slots.findIndex((s) => s && s.id === 'scalevest'); gm.gear.equipFromSlot(j); });
+  await g(() => { const gm = window.__game; gm.state.inventory.add('fishscale', 12); gm.state.inventory.add('cloth', 2); gm.state.inventory.add('sinew', 1); gm.gear.openCraft('bench'); [...document.querySelectorAll('.rtabs button')].find((b) => /Kostěná/.test(b.textContent)).click(); [...document.querySelectorAll('.row')].find((r) => /Šupinová vesta/.test(r.textContent)).querySelector('button').click(); gm.hud.closeWindow(); const j = gm.state.inventory.slots.findIndex((s) => s && s.id === 'scalevest'); gm.gear.equipFromSlot(j); });
   const eq = await g(() => window.__game.gear.equip);
   ok('11 scale vest worn', eq.body === 'scalevest', JSON.stringify(eq));
 
@@ -235,8 +235,8 @@ export default async function (page, out) {
   ok('6 carcasses lie on the ground (top above ground, bottom near 0)', lie.every(([, lo, hi]) => hi > 0.15 && lo > -0.12), JSON.stringify(lie));
   await page.screenshot({ path: `${out}/a15-carcasses.png` });
   // ---- 18: game animal weights
-  const w = await g(() => { const W = window.__game.wildlife; const c = { hare: 0, fox: 0, pheasant: 0, deer: 0 }; window.__game.env.min = 7 * 60; for (let i = 0; i < 4000; i++) c[W.pickKind()]++; return c; });
-  ok('18 fox ~12–17 % with the deer around (round 17: a bit more foxes)', w.fox / 4000 > 0.1 && w.fox / 4000 < 0.17 && w.hare > w.pheasant, JSON.stringify(w));
+  const w = await g(() => { const W = window.__game.wildlife; const c = {}; window.__game.env.min = 7 * 60; for (let i = 0; i < 4000; i++) { const k = W.pickKind(); c[k] = (c[k] ?? 0) + 1; } return c; });
+  ok('18 fox ~7–14 % at dawn (round 18: 8 kinds of game)', w.fox / 4000 > 0.07 && w.fox / 4000 < 0.14 && w.hare > w.pheasant && w.stag < w.boar, JSON.stringify(w));
 
   // ---- 8: living-room floor, 17: reel on the side
   await g(() => { const gm = window.__game; gm.player.pos.set(-2, 0, -19); gm.rig.yaw = Math.PI; });

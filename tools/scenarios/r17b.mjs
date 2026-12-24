@@ -13,12 +13,12 @@ export default async function (page, out) {
   await g(() => window.__game.gear.openCraft('bench'));
   await page.waitForTimeout(300);
   const tabs = await g(() => [...document.querySelectorAll('.rtabs button')].map((b) => b.textContent));
-  ok('18 workbench tabs', tabs.length >= 5 && tabs.some((x) => /Oblečení/.test(x)) && tabs.some((x) => /Rozšíření/.test(x)), JSON.stringify(tabs));
+  ok('18 workbench tabs', tabs.length >= 5 && tabs.some((x) => /Kožená/.test(x)) && tabs.some((x) => /Rozšíření/.test(x)), JSON.stringify(tabs));
   await page.screenshot({ path: `${out}/b01-craft-gear.png` });
   const counts = await g(() => { const R = window.__game.gear.constructor; return null; });
   void counts;
   const n = await g(() => { const gm = window.__game; let all = 0; for (const b of document.querySelectorAll('.rtabs button')) { b.click(); all += document.querySelectorAll('.craft-list .row').length; } return all; });
-  ok('11 fewer bench recipes (≤ 40)', n <= 40, String(n));
+  ok('11 bench recipes (round 18: 48 armour pieces → ≤ 100)', n <= 100, String(n));
   await page.locator('.rtabs button', { hasText: 'Rozšíření' }).click();
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${out}/b02-craft-carry.png` });
@@ -79,7 +79,7 @@ export default async function (page, out) {
   ok('8 trap set', tr === 1);
   await g(() => { const gm = window.__game; gm.player.pos.set(-5, 0, 10); });
   const res = await g(async () => { const gm = window.__game; const T = gm.traps.list[0]; let caught = 0; let fled = 0;
-    for (let k = 0; k < 12; k++) { T.armed = true; T.lured = false; const a = gm.wildlife.spawn('hare', new gm.player.pos.constructor(T.x + 6, 0, T.z + 2)); a.state = 'wander'; a.life = 30; a.target.set(T.x + 8, 0, T.z);
+    for (let k = 0; k < 12; k++) { T.armed = true; T.lured = false; T.broken = undefined; /* round 18: traps can break */ const a = gm.wildlife.spawn('hare', new gm.player.pos.constructor(T.x + 6, 0, T.z + 2)); a.state = 'wander'; a.life = 30; a.target.set(T.x + 8, 0, T.z);
       for (let t = 0; t < 400 && a.state !== 'dead' && a.state !== 'flee'; t++) gm.wildlife['step'](a, 0.05, gm.player.pos, false);
       if (a.state === 'dead') caught++; else if (a.state === 'flee') fled++; gm.wildlife['remove'](a); }
     return { caught, fled, armed: T.armed }; });
@@ -88,10 +88,8 @@ export default async function (page, out) {
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${out}/b06-trap.png` });
 
-  // 10: bin + ground cleared after the night
-  const bin = await g(async () => { const gm = window.__game; gm.state.inventory.add('apple', 3); const i = gm.state.inventory.slots.findIndex((s) => s && s.id === 'apple'); gm.hud.openWindow('inventory'); document.querySelector(`[data-inv="${i}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); await new Promise((r) => setTimeout(r, 200)); const b1 = () => [...document.querySelectorAll('.acts button')].find((b) => /koše|zničit/.test(b.textContent)); b1().click(); await new Promise((r) => setTimeout(r, 200)); const ask = b1().textContent; b1().click(); await new Promise((r) => setTimeout(r, 200)); return { ask, left: gm.state.inventory.count('apple') }; });
-  ok('10 bin asks once, then destroys', /zničit/.test(bin.ask) && bin.left === 0, JSON.stringify(bin));
-  const night = await g(() => { const gm = window.__game; gm.hud.closeWindow(); gm.gear.dropItem('apple', 2); gm.state.inventory.add('fish', 1); return gm.gear['drops'].filter((d) => d.count > 0).length; });
+  // 10: ground cleared after the night (the bin is tested in r18ui)
+  const night = await g(() => { const gm = window.__game; gm.hud.closeWindow(); gm.state.inventory.add('apple', 3); gm.gear.dropItem('apple', 2); gm.state.inventory.add('fish', 1); return gm.gear['drops'].filter((d) => d.count > 0).length; });
   await g(() => { window.__game.gear.refillLine(); });
   const after = await g(() => window.__game.gear['drops'].filter((d) => d.count > 0).length);
   ok('10 things left on the ground are gone after the night', night >= 1 && after === 0, `${night} → ${after}`);
