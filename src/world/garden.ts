@@ -185,6 +185,34 @@ export class Garden {
     return 2.9 + 2.4 * (1 - Math.abs(z - hz) / half) + 0.09;
   }
 
+  /** meshes things are put down on: the lawn and the building floors (see surfaceY) */
+  readonly floors: THREE.Object3D[] = [];
+  private floorRay = new THREE.Raycaster();
+  private floorsReady = false;
+
+  /** Height of the ground or the building floor under (x, z) – where an item put down there should stand.
+   *  (Round 18 #14: one place for it instead of hand-tuned heights, so nothing sinks into a floor.) */
+  surfaceY(x: number, z: number): number {
+    if (!this.floorsReady) {
+      this.floorsReady = true;
+      this.root.updateMatrixWorld(true);
+    }
+    this.floorRay.set(new THREE.Vector3(x, 1.2, z), new THREE.Vector3(0, -1, 0));
+    this.floorRay.far = 3;
+    const hit = this.floorRay.intersectObjects(this.floors, false)[0];
+    return hit ? Math.max(-0.1, hit.point.y) : 0;
+  }
+
+  /** Put `obj` at (x, z) standing on the surface there (or on a shelf / table top at `y`): its lowest point is
+   *  lifted to that height if the model would poke below it. */
+  placeOn(obj: THREE.Object3D, x: number, z: number, y?: number): void {
+    const base = y ?? this.surfaceY(x, z);
+    obj.position.set(x, base, z);
+    obj.updateMatrixWorld(true);
+    const min = new THREE.Box3().setFromObject(obj, true).min.y;
+    if (Number.isFinite(min) && min < base - 0.004) obj.position.y += base - min;
+  }
+
   /** Height of whatever the player can stand on at (x, z) besides the lawn: the pier deck, the roof. */
   floorAt(x: number, z: number, y: number): number {
     const P = this.pier;
@@ -248,6 +276,7 @@ export class Garden {
     const m = new THREE.Mesh(ng, this.groundMat);
     m.receiveShadow = true;
     this.root.add(m);
+    this.floors.push(m);
     void colors;
   }
 
@@ -398,7 +427,9 @@ export class Garden {
     const hd = d / 2;
     const door = 1.8;
     // floor
-    g.add(box(w, 0.02, d, '#9b7653', { y: 0.0, shadow: false })); // floor top at y 0.01 – you stand on it, dropped items show
+    const hf = box(w, 0.02, d, '#9b7653', { y: 0.0, shadow: false }); // floor top at y 0.01 – you stand on it, dropped items show
+    g.add(hf);
+    this.floors.push(hf);
     // outer walls (local coords, colliders need world coords -> offset)
     const W = (x1: number, z1: number, x2: number, z2: number, hh = h, c = wallC, t = 0.3) => {
       const m = this.wall(g, x1, z1, x2, z2, hh, c, t, false);
@@ -566,7 +597,10 @@ export class Garden {
     g.add(shedRoof);
     this.roofZones.push({ r: { x1: x - w / 2, z1: z - d / 2, x2: x + w / 2 + 0.6, z2: z + d / 2 }, objs: [shedRoof] });
     this.occluders.push(g);
-    g.add(box(w, 0.08, d, '#6f6a5f', { x, y: 0.04, z, shadow: false }));
+    // concrete floor just above the (dipped) lawn: top at y 0.02 – things put down stand on it, not in it
+    const sf = box(w, 0.04, d, '#6f6a5f', { x, y: 0.0, z, shadow: false });
+    g.add(sf);
+    this.floors.push(sf);
     // workbench
     g.add(box(0.8, 0.9, 3, '#8a6a46', { x: x - w / 2 + 0.6, y: 0.45, z }));
     this.colliders.addBox(x - w / 2 + 0.6, z, 0.8, 3);
@@ -610,7 +644,9 @@ export class Garden {
     g.add(roof);
     this.roofZones.push({ r: { x1: x - w / 2 - 0.5, z1: z - d / 2, x2: x + w / 2, z2: z + d / 2 }, objs: [roof] });
     this.occluders.push(g);
-    g.add(box(w, 0.08, d, '#a48a5c', { y: 0.04, shadow: false }));
+    const bf = box(w, 0.04, d, '#a48a5c', { y: 0.0, shadow: false }); // plank floor, top at y 0.02
+    g.add(bf);
+    this.floors.push(bf);
     // hay bales
     const bale = (bx: number, bz: number, by = 0.35) => {
       g.add(box(1.2, 0.7, 0.8, '#d9bb5f', { x: bx, y: by, z: bz }));
@@ -653,6 +689,10 @@ export class Garden {
     roofB.rotation.x = 0.45;
     g.add(roofA, roofB);
     this.roofZones.push({ r: { x1: x - w / 2, z1: z - d / 2, x2: x + w / 2 + 0.4, z2: z + d / 2 }, objs: [roofA, roofB] });
+    // brick-paved floor (top at y 0.01) so nothing put down here sinks into the dipped lawn
+    const gf = box(w - 0.1, 0.02, d - 0.1, '#a5654a', { x, y: 0.0, z, shadow: false });
+    g.add(gf);
+    this.floors.push(gf);
     // tomato plants
     const r = rng(5);
     for (let i = 0; i < 8; i++) {

@@ -154,7 +154,7 @@ export class Achievements {
       if (this.stormT > 60) this.unlock('storm');
     } else this.stormT = 0;
     if (out && g.env.snow > 0.3) this.unlock('snow');
-    if (g.vitals.food >= 99.5) this.unlock('full');
+    if (g.vitals.food >= 99.5 && !g.vitals.noHunger) this.unlock('full');
     if (g.vitals.insulation() >= 8) this.unlock('warm');
   }
 

@@ -28,6 +28,11 @@ export class Vitals {
   private sndT = 0;
   private regenAcc = 0;
 
+  /** the research story has no hunger at all (round 18 #1): satiety stays full, food only heals */
+  get noHunger(): boolean {
+    return this.g.mode === 'story';
+  }
+
   constructor(private g: Game, uiRoot: HTMLElement) {
     const row = (ic: string, tip: string) => {
       const r = h('div', 'vit', undefined, g.env.panel);
@@ -45,9 +50,10 @@ export class Vitals {
       x: FRIDGE.x,
       z: FRIDGE.z,
       radius: 1.1,
-      label: () => L('Lednice – uložit / vzít jídlo, svačina', 'Fridge – store / take food, a snack'),
+      label: () => (this.noHunger ? L('Lednice – uložit / vzít jídlo', 'Fridge – store / take food') : L('Lednice – uložit / vzít jídlo, svačina', 'Fridge – store / take food, a snack')),
       enabled: () => g.state.phase !== 'boss',
       act: () => g.gear.openStorage('fridge', (acts) => {
+        if (this.noHunger) return;
         const b = h('button', 'primary', this.fridgeLeft > 0 ? L(`🥪 Dát si svačinu (+40 sytosti, ${this.fridgeLeft}× dnes)`, `🥪 Have a snack (+40 satiety, ${this.fridgeLeft}× today)`) : L('🥪 Svačina dnes už došla', '🥪 No more snacks today'), acts);
         b.disabled = this.fridgeLeft <= 0;
         b.onclick = () => {
@@ -86,6 +92,21 @@ export class Vitals {
   eat(id: string): boolean {
     const v = FOOD[id];
     if (!v) return false;
+    if (this.noHunger) {
+      // story: raw food (apples, berries…) heals a little instead of filling a hunger bar
+      const c = this.g.combat;
+      if (HEALS[id]) return false;
+      if (c.hp >= c.maxHp) {
+        events.emit('toast', { text: L('Jsi v plné síle – schovej si to na horší časy.', 'You are at full health – save it for harder times.'), kind: 'info' });
+        return false;
+      }
+      if (!this.g.state.inventory.remove(id, 1)) return false;
+      c.hp = Math.min(c.maxHp, c.hp + v);
+      c.refreshHud();
+      this.g.sfx('eat_crunch');
+      events.emit('toast', { text: `${L('Snědla jsi', 'You ate')}: ${t(ITEMS[id].name)} (+${v} ❤)`, kind: 'good' });
+      return true;
+    }
     if (this.food > 96 && !HEALS[id]) {
       events.emit('toast', { text: L('Už se do tebe nic nevejde.', 'You are full.'), kind: 'info' });
       return false;
@@ -102,6 +123,7 @@ export class Vitals {
   /** a new morning: breakfast, the fridge is restocked, warm from the night in bed */
   newDay(): void {
     this.fridgeLeft = 2;
+    if (this.noHunger) this.food = 100;
     this.food = Math.min(100, Math.max(this.food, 40) + 35);
     this.warm = 100;
     this.wet = 0;
@@ -117,6 +139,7 @@ export class Vitals {
     this.warm = d.warm;
     this.wet = d.wet;
     this.fridgeLeft = d.fridge;
+    if (this.noHunger) this.food = 100;
   }
 
   /** temperature she feels (°C) */
@@ -142,7 +165,8 @@ export class Vitals {
       const sprint = g.player.vel.length() > 5.5 ? 1.5 : 1;
       const cold = this.warm < 25 ? 1.3 : 1;
       // the day lasts 14 min: about the same food per day as before (0.185 / s with a 7-min day)
-      this.food = Math.max(0, this.food - dt * 0.1 * sprint * cold);
+      if (this.noHunger) this.food = 100;
+      else this.food = Math.max(0, this.food - dt * 0.1 * sprint * cold);
       // warmth
       const f = this.feels();
       if (f >= 12) this.warm = Math.min(100, this.warm + (f - 8) * 0.15 * dt * (inside ? 2 : 1));
@@ -179,6 +203,7 @@ export class Vitals {
 
   private warnings(): void {
     const g = this.g;
+    if (this.noHunger) this.food = 100;
     if (this.food < 20 && !this.warned.food) {
       this.warned.food = true;
       events.emit('toast', { text: L('Kručí ti v břiše – dej si něco k jídlu (lednice, jablko, vařené jídlo).', 'Your stomach growls – eat something (fridge, an apple, a cooked meal).'), kind: 'bad' });

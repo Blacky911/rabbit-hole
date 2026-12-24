@@ -4,6 +4,9 @@ import type { WoundType } from './weapons';
 
 const MAX_PARTICLES = 900;
 const MAX_PUDDLES = 160;
+/** blood on the ground dries away within 4 in-game hours (1 game hour = 60 s of play); shrinks over the last part */
+export const PUDDLE_LIFE = 4 * 60;
+const PUDDLE_FADE = 30;
 
 const bloodMat = new THREE.MeshStandardMaterial({ color: '#b3121a', roughness: 0.35, metalness: 0.05, flatShading: true });
 const darkMat = new THREE.MeshBasicMaterial({ color: '#1a0204', polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
@@ -32,6 +35,9 @@ export class Gore {
   private parts: Particle[] = [];
   private puddles: THREE.Mesh[] = [];
   private puddleIdx = 0;
+  /** age (s) of each puddle and its full size */
+  private puddleAge: number[] = [];
+  private puddleSize: [number, number][] = [];
   private flyers: Flyer[] = [];
   private tmp = new THREE.Object3D();
   private dirty = false;
@@ -50,6 +56,8 @@ export class Gore {
       m.receiveShadow = true;
       scene.add(m);
       this.puddles.push(m);
+      this.puddleAge.push(0);
+      this.puddleSize.push([1, 1]);
     }
   }
 
@@ -66,10 +74,13 @@ export class Gore {
   }
 
   puddle(x: number, z: number, r: number): void {
-    const m = this.puddles[this.puddleIdx];
+    const i = this.puddleIdx;
+    const m = this.puddles[i];
     this.puddleIdx = (this.puddleIdx + 1) % MAX_PUDDLES;
     m.position.set(x, 0.025 + Math.random() * 0.01, z);
-    m.scale.set(r * (0.7 + Math.random() * 0.6), 1, r * (0.7 + Math.random() * 0.6));
+    this.puddleSize[i] = [r * (0.7 + Math.random() * 0.6), r * (0.7 + Math.random() * 0.6)];
+    this.puddleAge[i] = 0;
+    m.scale.set(this.puddleSize[i][0], 1, this.puddleSize[i][1]);
     m.rotation.y = Math.random() * Math.PI;
     m.visible = true;
   }
@@ -217,7 +228,28 @@ export class Gore {
     this.spray(wp, new THREE.Vector3(0, 1, 0), 60, 5, 1.3);
   }
 
+  /** every puddle gone (a new day) */
+  clearPuddles(): void {
+    for (const m of this.puddles) m.visible = false;
+  }
+
+  /** puddles still on the ground (tests) */
+  get puddleCount(): number {
+    return this.puddles.filter((m) => m.visible).length;
+  }
+
   update(dt: number): void {
+    // blood dries: shrinks over the last half minute, gone after PUDDLE_LIFE
+    for (let i = 0; i < MAX_PUDDLES; i++) {
+      const m = this.puddles[i];
+      if (!m.visible) continue;
+      const a = (this.puddleAge[i] += dt);
+      if (a >= PUDDLE_LIFE) m.visible = false;
+      else if (a > PUDDLE_LIFE - PUDDLE_FADE) {
+        const k = Math.max(0.05, (PUDDLE_LIFE - a) / PUDDLE_FADE);
+        m.scale.set(this.puddleSize[i][0] * k, 1, this.puddleSize[i][1] * k);
+      }
+    }
     const g = 14;
     let n = 0;
     for (let i = this.parts.length - 1; i >= 0; i--) {
