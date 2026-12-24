@@ -196,7 +196,7 @@ export class Garden {
     return 0;
   }
 
-  private exclude(x: number, z: number, w: number, d: number, margin = 2): void {
+  exclude(x: number, z: number, w: number, d: number, margin = 2): void {
     this.exclusions.push({ x1: x - w / 2 - margin, z1: z - d / 2 - margin, x2: x + w / 2 + margin, z2: z + d / 2 + margin });
   }
   /** true on open lawn: away from buildings, beds, the pond, trees, bushes, rocks and placed props */

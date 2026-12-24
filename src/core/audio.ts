@@ -16,7 +16,7 @@ export type SfxName =
   | 'player_hurt' | 'player_death' | 'heal' | 'keypad' | 'keypad_wrong' | 'safe_open' | 'door' | 'drawer'
   | 'victory_sting' | 'mutation_sting' | 'grade_fanfare' | 'notify'
   | 'dog_bark' | 'dog_whine' | 'rifle' | 'bow' | 'bow_draw' | 'chew' | 'splash' | 'plop' | 'reel' | 'wood_split'
-  | 'thunder' | 'fox_yelp' | 'pheasant' | 'deer_bark' | 'hare_squeal' | 'achievement' | 'squash' | 'shiver' | 'stomach' | 'coin';
+  | 'thunder' | 'fox_yelp' | 'pheasant' | 'deer_bark' | 'hare_squeal' | 'boar_grunt' | 'duck_quack' | 'badger_hiss' | 'stag_roar' | 'achievement' | 'squash' | 'shiver' | 'stomach' | 'coin';
 export type MusicTrack = 'menu' | 'garden' | 'evening' | 'tension' | 'boss' | 'results';
 export type LoopName = 'chainsaw' | 'rain' | 'heartbeat' | 'wind';
 export interface PlayOpts { volume?: number; pitch?: number; /** stereo pan -1..1 */ pan?: number }
@@ -661,6 +661,34 @@ const SFX: Record<SfxName, Sfx> = {
     tone(e, { type: 'sawtooth', f: 420, f2: 260, d: 0.22, g: 0.4 });
     noise(e, { d: 0.2, g: 0.3, ft: 'bandpass', f: 700, q: 2 });
     return 0.4;
+  } },
+  boar_grunt: { vol: 1.0, rev: 0.3, vary: 0.12, f: (e) => {
+    // two deep snorting grunts
+    for (let i = 0; i < 2; i++) {
+      tone(e, { t: i * 0.28, type: 'sawtooth', f: 110, f2: 75, d: 0.2, g: 0.45 });
+      noise(e, { t: i * 0.28, d: 0.18, g: 0.35, ft: 'lowpass', f: 500 });
+    }
+    return 0.6;
+  } },
+  duck_quack: { vol: 0.8, rev: 0.25, vary: 0.12, f: (e) => {
+    // quack-quack-quack, nasal and falling
+    for (let i = 0; i < 3; i++) {
+      tone(e, { t: i * 0.17, type: 'square', f: 620 - i * 40, f2: 420, d: 0.12, g: 0.22 });
+      noise(e, { t: i * 0.17, d: 0.1, g: 0.18, ft: 'bandpass', f: 1100, q: 4 });
+    }
+    return 0.6;
+  } },
+  badger_hiss: { vol: 0.7, rev: 0.15, vary: 0.15, f: (e) => {
+    noise(e, { a: 0.02, d: 0.35, g: 0.4, ft: 'highpass', f: 2400 });
+    tone(e, { t: 0.05, type: 'sawtooth', f: 240, f2: 180, d: 0.15, g: 0.18 });
+    return 0.45;
+  } },
+  stag_roar: { vol: 1.1, rev: 0.6, vary: 0.08, f: (e) => {
+    // the long rutting bellow
+    tone(e, { type: 'sawtooth', f: 140, f2: 95, a: 0.1, d: 1.1, g: 0.45 });
+    tone(e, { type: 'sawtooth', f: 280, f2: 190, a: 0.1, d: 1.0, g: 0.18 });
+    noise(e, { a: 0.1, d: 1.0, g: 0.25, ft: 'bandpass', f: 600, q: 1.5 });
+    return 1.3;
   } },
   hare_squeal: { vol: 0.7, rev: 0.2, vary: 0.15, f: (e) => {
     tone(e, { type: 'triangle', f: 1600, f2: 2200, d: 0.18, g: 0.35 });

@@ -34,6 +34,13 @@ function dish(top: THREE.Object3D, sauce?: string): THREE.Group {
 }
 
 export function itemModel(id: string): THREE.Object3D {
+  // a broken trap: jaws shut, one bent out of line, the spring hanging loose
+  if (id.startsWith('trapbroken')) return group(
+    cyl(0.2, 0.2, 0.02, '#5a5f63', 10, { y: 0.01 }),
+    box(0.34, 0.012, 0.05, '#7d8287', { y: 0.02, z: -0.12 }),
+    box(0.34, 0.012, 0.05, '#8a6a4a', { y: 0.06, z: 0.16, rx: 0.7, ry: 0.3 }),
+    cyl(0.012, 0.012, 0.16, '#9aa0a5', 5, { x: 0.18, y: 0.02, z: 0.05, rz: Math.PI / 2, ry: 0.6 }),
+  );
   switch (id) {
     case 'plank':
       return group(
@@ -349,6 +356,14 @@ export function itemModel(id: string): THREE.Object3D {
       return dish(group(fishBody('#c98a3a'), ...[-0.12, 0.12].map((z) => cone(0.025, 0.12, '#f07c1f', 5, { x: 0.05, y: 0.04, z, rz: Math.PI / 2 }))));
     case 'eeltomato':
       return dish(group(...Array.from({ length: 6 }, (_, k) => ball(0.035, '#7a5a2a', 0, { x: -0.15 + k * 0.06, y: 0.03 }))), '#c8402a');
+    case 'smokedfish':
+      return dish(fishBody('#a0682a', 1.8, 0.8));
+    case 'smokedmeat':
+      return dish(group(box(0.22, 0.08, 0.13, '#7a3a24', { y: 0.04 }), box(0.2, 0.02, 0.11, '#a0582a', { y: 0.085 }), cyl(0.004, 0.004, 0.2, '#c9a46b', 4, { y: 0.09, rz: Math.PI / 2 })));
+    case 'smokedham':
+      return dish(group(ball(0.11, '#6a2a1a', 1, { y: 0.07 }).translateX(0.03), cyl(0.03, 0.025, 0.14, '#f2e7d5', 6, { x: -0.12, y: 0.07, rz: Math.PI / 2 }), cyl(0.004, 0.004, 0.18, '#c9a46b', 4, { x: 0.03, y: 0.15, rz: Math.PI / 2 })));
+    case 'smokehouse':
+      return group(box(0.4, 0.5, 0.4, '#7a5232', { y: 0.25 }), cone(0.36, 0.22, '#5a3a24', 4, { y: 0.61, ry: Math.PI / 4 }), cyl(0.03, 0.03, 0.22, '#3a3a3a', 6, { x: 0.1, y: 0.72, z: -0.06 }), box(0.18, 0.32, 0.02, '#4a3220', { y: 0.2, z: 0.21 }), ball(0.06, '#cfcfcf', 0, { x: 0.12, y: 0.9, z: -0.06 }));
     case 'smokedeel':
       return dish(group(...Array.from({ length: 6 }, (_, k) => ball(0.035, '#8a4a1a', 0, { x: -0.15 + k * 0.06, y: 0.03, z: Math.sin(k) * 0.04 }))));
     case 'catgoulash':
@@ -501,6 +516,29 @@ export function itemModel(id: string): THREE.Object3D {
         ball(0.03, '#e0302a', 0, { x: 0.58, y: 0.0 }),
         cyl(0.002, 0.002, 0.3, '#e8e0cf', 3, { x: 0.56, y: 0.15 }),
       );
+    // ---- round 18 game: boar, mallard, badger, stag
+    case 'boarmeat':
+      return group(box(0.36, 0.12, 0.26, '#7a2a2a', { y: 0.06 }), box(0.32, 0.03, 0.22, '#f2ead0', { y: 0.125 }), box(0.06, 0.124, 0.27, '#f2e7d5', { x: -0.13, y: 0.06 }));
+    case 'boarhide':
+      return group(box(0.6, 0.04, 0.42, '#3d3229', { y: 0.02 }), ...Array.from({ length: 6 }, (_, k) => box(0.03, 0.05, 0.36, '#241c16', { x: -0.2 + k * 0.08, y: 0.03 })), ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => box(0.12, 0.04, 0.08, '#2e251e', { x: sx * 0.32, y: 0.02, z: sz * 0.23, ry: sx * sz * 0.5 }))));
+    case 'tusk':
+      return group(...[-0.05, 0.05].map((x, i) => cone(0.025, 0.2, '#f2ecdc', 6, { x, y: 0.03, z: i * 0.03, rx: Math.PI / 2 - 0.5, rz: (i - 0.5) * 0.6 })));
+    case 'lard':
+      return group(box(0.22, 0.1, 0.16, '#f2ead0', { y: 0.05 }), box(0.23, 0.012, 0.17, '#d9cfb0', { y: 0.1 }), box(0.05, 0.1, 0.17, '#e8dcc0', { x: 0.08, y: 0.05 }));
+    case 'duckmeat':
+      return group(ball(0.11, '#d8907a', 1, { y: 0.08 }).translateX(0.02), cyl(0.022, 0.018, 0.16, '#e0a890', 5, { x: -0.12, y: 0.07, z: 0.05, rz: 1.2 }), cyl(0.022, 0.018, 0.16, '#e0a890', 5, { x: -0.12, y: 0.07, z: -0.05, rz: 1.2 }));
+    case 'down':
+      return group(...[[0, 0], [0.08, 0.04], [-0.07, 0.05], [0.02, -0.07]].map(([x, z], k) => ball(0.06 - k * 0.006, '#eeeae2', 1, { x, y: 0.05 + k * 0.01, z })));
+    case 'badgerfur':
+      return group(box(0.46, 0.04, 0.3, '#8a8680', { y: 0.02 }), box(0.46, 0.042, 0.06, '#1a1a1a', { y: 0.022, z: -0.06 }), box(0.46, 0.042, 0.06, '#1a1a1a', { y: 0.022, z: 0.06 }), box(0.12, 0.044, 0.04, '#f2f0ea', { x: 0.24, y: 0.024 }));
+    case 'staghide':
+      return group(box(0.72, 0.035, 0.5, '#7a4a2e', { y: 0.017 }), box(0.3, 0.037, 0.2, '#d8c4a0', { x: -0.22, y: 0.019 }), ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => box(0.14, 0.035, 0.09, '#5a3520', { x: sx * 0.38, y: 0.017, z: sz * 0.28, ry: sx * sz * 0.5 }))));
+    case 'antler':
+      return group(cyl(0.02, 0.028, 0.5, '#d9c9a8', 5, { y: 0.03, rz: Math.PI / 2 }), ...[-0.15, 0, 0.15].map((x, i) => cyl(0.01, 0.016, 0.16 - i * 0.02, '#d9c9a8', 4, { x, y: 0.03, z: 0.08, rx: Math.PI / 2 - 0.3 })));
+    case 'boarroast':
+      return dish(group(box(0.2, 0.09, 0.14, '#6a2a1f', { y: 0.045 }), box(0.18, 0.02, 0.12, '#8a4a2a', { y: 0.095 }), ...[-0.12, 0.12].map((x) => cyl(0.05, 0.05, 0.03, '#e8e0a0', 8, { x, y: 0.015, z: 0.08 }))), '#7a4a1f');
+    case 'duckroast':
+      return dish(group(ball(0.1, '#c97a3a', 1, { y: 0.06 }), ...[-0.12, 0.12].map((z) => ball(0.04, '#d0a020', 0, { x: 0.12, y: 0.04, z }))));
     case 'claw':
       // three dark curved fox claws
       return group(...[-0.06, 0, 0.06].map((x, i) => cone(0.022, 0.11, '#3a3430', 5, { x, y: 0.03, z: i * 0.02, rx: Math.PI / 2 - 0.4, ry: i * 0.3 })));

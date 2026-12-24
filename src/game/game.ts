@@ -50,6 +50,8 @@ export interface Interactable {
   act: () => void;
   /** height of the spot (e.g. 3 = on the roof); only reachable when the player stands at about that height */
   y?: number;
+  /** < 1 = wins over other spots in reach (a kill by the pond beats the fishing spot) */
+  prio?: number;
 }
 
 export class Game {
@@ -548,7 +550,7 @@ export class Game {
       const d = Math.hypot(dx, dz);
       if (d >= it.radius || !it.enabled()) continue;
       const cos = d > 0.05 ? (dx * fw.x + dz * fw.z) / d : 1;
-      const score = d * (1.15 - 0.45 * cos);
+      const score = d * (1.15 - 0.45 * cos) * (it.prio ?? 1);
       if (score < bs) {
         bs = score;
         best = it;
@@ -669,6 +671,7 @@ export class Game {
       this.vitals.update(dt);
       this.achievements.update(dt);
       this.wildlife.update(dt);
+      this.gear.smokehouse.update(dt);
       this.arena?.update(dt, uiBlocking);
       this.farm?.update(dt);
       this.survival?.update(dt, uiBlocking);

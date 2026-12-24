@@ -148,6 +148,35 @@ export const ITEMS: Record<string, ItemDef> = {
   quiverhunt: def('quiverhunt', 'upgrade', 1, '#4f6a2a', '➹'),
   quiverwar: def('quiverwar', 'upgrade', 1, '#6a2a24', '➹'),
   trap: def('trap', 'tool', 3, '#6a6f73', '⊓'),
+  // round 18: wild boar, mallard, badger, red stag
+  boarmeat: def('boarmeat', 'material', 10, '#7a2a2a', '◆'),
+  boarhide: def('boarhide', 'material', 10, '#3d3229', '▰'),
+  tusk: def('tusk', 'material', 20, '#f2ecdc', '⌒'),
+  lard: def('lard', 'material', 20, '#f2ead0', '▢'),
+  duckmeat: def('duckmeat', 'material', 10, '#b85a4a', '◆'),
+  down: def('down', 'material', 40, '#e8e4dc', '☁'),
+  badgerfur: def('badgerfur', 'material', 10, '#8a8680', '◍'),
+  staghide: def('staghide', 'material', 10, '#7a4a2e', '▰'),
+  antler: def('antler', 'material', 10, '#d9c9a8', 'Y'),
+  boarroast: def('boarroast', 'consumable', 5, '#6a2a1f', '♨'),
+  trapbroken_a: def('trapbroken_a', 'tool', 1, '#6a5a4a', '⊓'),
+  trapbroken_b: def('trapbroken_b', 'tool', 1, '#6a5a4a', '⊓'),
+  trapbroken_c: def('trapbroken_c', 'tool', 1, '#6a5a4a', '⊓'),
+  trapbroken_d: def('trapbroken_d', 'tool', 1, '#6a5a4a', '⊓'),
+  trapbroken_e: def('trapbroken_e', 'tool', 1, '#6a5a4a', '⊓'),
+  smokedfish: def('smokedfish', 'consumable', 5, '#a0682a', '♨'),
+  smokedmeat: def('smokedmeat', 'consumable', 5, '#7a3a24', '♨'),
+  smokedham: def('smokedham', 'consumable', 5, '#6a2a1a', '♨'),
+  duckroast: def('duckroast', 'consumable', 5, '#c97a3a', '♨'),
+};
+
+/** A trap breaks 1 time in 3 when it springs: which parts are missing (random) – mended at the workbench. */
+export const TRAP_BROKEN: Record<string, { need: Record<string, number>; cs: string; en: string }> = {
+  trapbroken_a: { need: { scrap: 1 }, cs: 'ulomená pružina', en: 'a snapped spring' },
+  trapbroken_b: { need: { rope: 1 }, cs: 'přetržené lanko', en: 'a torn tether' },
+  trapbroken_c: { need: { scrap: 1, rope: 1 }, cs: 'pružina i lanko', en: 'spring and tether' },
+  trapbroken_d: { need: { plank: 1 }, cs: 'prasklá deska', en: 'a cracked base board' },
+  trapbroken_e: { need: { scrap: 2 }, cs: 'ohnuté čelisti', en: 'bent jaws' },
 };
 
 /** What a fish gives when it is gutted with a blade (like game). */
@@ -161,7 +190,7 @@ export const FISH_PARTS: Record<string, Record<string, number>> = {
 };
 
 /** Consumables that restore HP (key H uses the best fit). */
-export const HEALS: Record<string, number> = { fishcakes: 55, harestew: 60, roastpheasant: 65, pheasantsoup: 40, venisonsteak: 85, venisongoulash: 75, carpveg: 55, eeltomato: 60, smokedeel: 50, catgoulash: 80, amurkale: 60, pikeherb: 55, tenchbaked: 40, fishsoup: 65, vegsoup: 35, rabbitcarrot: 70, salve: 60, goulash: 50, strudel: 45, pie: 40, friedfish: 35, soup: 30, bandage: 25 };
+export const HEALS: Record<string, number> = { smokedham: 95, smokedmeat: 60, smokedfish: 45, boarroast: 90, duckroast: 70, fishcakes: 55, harestew: 60, roastpheasant: 65, pheasantsoup: 40, venisonsteak: 85, venisongoulash: 75, carpveg: 55, eeltomato: 60, smokedeel: 50, catgoulash: 80, amurkale: 60, pikeherb: 55, tenchbaked: 40, fishsoup: 65, vegsoup: 35, rabbitcarrot: 70, salve: 60, goulash: 50, strudel: 45, pie: 40, friedfish: 35, soup: 30, bandage: 25 };
 
 /** Satiety (hunger bar) each food gives. Dishes also heal (HEALS). */
 export const FOOD: Record<string, number> = {
@@ -169,6 +198,7 @@ export const FOOD: Record<string, number> = {
   goulash: 45, rabbitcarrot: 55, friedfish: 35, pie: 35, strudel: 40, soup: 30, carpveg: 45, eeltomato: 45, smokedeel: 40,
   catgoulash: 60, amurkale: 45, pikeherb: 45, tenchbaked: 35, fishsoup: 50, vegsoup: 35,
   fishcakes: 50, harestew: 55, roastpheasant: 55, pheasantsoup: 40, venisonsteak: 60, venisongoulash: 65,
+  boarroast: 70, duckroast: 55, smokedham: 70, smokedmeat: 50, smokedfish: 40,
 };
 
 /** Materials required for the 3-box hutch. */

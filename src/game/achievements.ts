@@ -24,6 +24,9 @@ export const ACHIEVEMENTS: AchDef[] = [
   { id: 'catfish', icon: '🐟', cs: 'Lovkyně sumců', en: 'Catfish hunter', descCs: 'Chyť sumce.', descEn: 'Catch a catfish.' },
   { id: 'allfish', icon: '👑', cs: 'Rybářská královna', en: 'Fishing queen', descCs: 'Chyť všech 6 druhů ryb.', descEn: 'Catch all 6 fish species.' },
   { id: 'hunter', icon: '🏹', cs: 'Lovkyně', en: 'Huntress', descCs: 'Ulov první zvíře na zahradě.', descEn: 'Hunt your first garden animal.' },
+  { id: 'boar', icon: '🐗', cs: 'Na divočáka', en: 'Boar hunt', descCs: 'Ulov divočáka.', descEn: 'Hunt a wild boar.' },
+  { id: 'stag', icon: '🫎', cs: 'Král lesa', en: 'King of the forest', descCs: 'Ulov vzácného jelena.', descEn: 'Hunt the rare red stag.' },
+  { id: 'allgame8', icon: '🎖️', cs: 'Mistryně lovu', en: 'Master huntress', descCs: 'Ulov všech 8 druhů zvěře.', descEn: 'Hunt all 8 kinds of game.' },
   { id: 'allgame', icon: '🦌', cs: 'Velká čtyřka', en: 'The big four', descCs: 'Ulov zajíce, lišku, bažanta i srnu.', descEn: 'Hunt a hare, a fox, a pheasant and a deer.' },
   { id: 'warm', icon: '🧣', cs: 'Zachumlaná', en: 'All bundled up', descCs: 'Obleč se tak, aby teplo z oblečení bylo aspoň 8.', descEn: 'Wear clothes with total warmth of at least 8.' },
   { id: 'storm', icon: '⛈️', cs: 'Bouřlivačka', en: 'Storm chaser', descCs: 'Vydrž venku v bouřce celou minutu.', descEn: 'Stay outside in a thunderstorm for a minute.' },
@@ -131,7 +134,12 @@ export class Achievements {
 
   hunted(kind: string): void {
     this.unlock('hunter');
-    if (this.note('game', kind) >= 4) this.unlock('allgame');
+    const n = this.note('game', kind);
+    const seen = this.extra.game ?? [];
+    if (['hare', 'fox', 'pheasant', 'deer'].every((k) => seen.includes(k))) this.unlock('allgame');
+    if (n >= 8) this.unlock('allgame8');
+    if (kind === 'boar') this.unlock('boar');
+    if (kind === 'stag') this.unlock('stag');
   }
 
   cooked(id: string): void {

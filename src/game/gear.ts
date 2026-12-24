@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { events } from '../core/events';
 import { L } from '../core/L';
 import { t } from '../core/i18n';
-import { FISH_PARTS, FOOD, HEALS, ITEMS } from '../data/items';
+import { FISH_PARTS, FOOD, HEALS, ITEMS, TRAP_BROKEN } from '../data/items';
 import { Inventory } from '../core/state';
 import { h } from '../ui/dom';
 import { iconEl } from '../ui/icons';
@@ -13,6 +13,7 @@ import { itemModel } from '../world/itemModels';
 import type { Game, Interactable } from './game';
 import { FEEDS } from './raising';
 import { BLADES } from './wildlife';
+import { Smokehouse } from './smokehouse';
 
 export type EquipSlot = 'head' | 'body' | 'hands' | 'back' | 'charm' | 'belt' | 'leg';
 export const SLOTS: EquipSlot[] = ['head', 'body', 'hands', 'back', 'charm', 'belt', 'leg'];
@@ -139,8 +140,8 @@ const DOLL_SVG = `<svg viewBox="0 0 330 380" width="330" height="380" aria-hidde
 
 type DragFrom = { inv: number } | { eq: EquipSlot } | { mnt: [Carrier, number] };
 
-export type Station = 'bench' | 'kitchen';
-type RecipeGroup = 'farm' | 'gear' | 'carry' | 'heal' | 'tools' | 'food' | 'mat';
+export type Station = 'bench' | 'kitchen' | 'smoke';
+type RecipeGroup = 'farm' | 'gear' | 'carry' | 'heal' | 'tools' | 'food' | 'mat' | 'build' | 'smoke';
 
 export interface Recipe {
   id: string;
@@ -158,6 +159,8 @@ export interface Recipe {
   once?: boolean;
   /** picture in the list for recipes that do not give an item (tools, upgrades); 'w:<id>' = a weapon */
   icon?: string;
+  /** listed only while she carries this item (repairs) */
+  onlyWith?: string;
 }
 
 const GROUP_NAME: Record<RecipeGroup, [string, string]> = {
@@ -168,6 +171,8 @@ const GROUP_NAME: Record<RecipeGroup, [string, string]> = {
   farm: ['🐇 Pro králíky', '🐇 For the rabbits'],
   mat: ['🪵 Materiál', '🪵 Materials'],
   food: ['🍲 Jídlo', '🍲 Food'],
+  build: ['🏗️ Stavby', '🏗️ Buildings'],
+  smoke: ['🔥 Udírna', '🔥 Smokehouse'],
 };
 
 /** "any of these" ingredients: one recipe instead of a copy per material */
@@ -176,7 +181,7 @@ export const NEED_ANY: Record<string, { ids: string[]; cs: string; en: string }>
   shaft: { ids: ['firewood', 'plank'], cs: 'polínko nebo prkno', en: 'firewood or a plank' },
   tip: { ids: ['scrap', 'fishbone', 'bones'], cs: 'hroty (šrot nebo kosti)', en: 'arrowheads (scrap or bones)' },
   anyfish: { ids: ['fillet', 'fish', 'tench', 'amur', 'pike', 'eel', 'catfish'], cs: 'ryba nebo filé', en: 'fish or a fillet' },
-  game: { ids: ['haremeat', 'pheasantmeat', 'venison', 'meat'], cs: 'maso (zvěřina nebo králík)', en: 'meat (game or rabbit)' },
+  game: { ids: ['haremeat', 'pheasantmeat', 'duckmeat', 'venison', 'boarmeat', 'meat'], cs: 'maso (zvěřina nebo králík)', en: 'meat (game or rabbit)' },
 };
 
 /** Everything is available as soon as the research starts – only the materials decide. Better things need
@@ -184,6 +189,8 @@ export const NEED_ANY: Record<string, { ids: string[]; cs: string; en: string }>
 export const RECIPES: Recipe[] = [
   // ---- materials
   { id: 'plank', station: 'bench', group: 'mat', gives: 'plank', cs: 'Prkno', en: 'Plank', descCs: 'Uřízneš a ohobluješ ze tří polínek od špalku.', descEn: 'Sawn and planed from three pieces of firewood.', need: { firewood: 3 } },
+  // ---- buildings
+  { id: 'smokehouse', station: 'bench', group: 'build', once: true, icon: 'smokehouse', cs: 'Udírna', en: 'Smokehouse', descCs: 'Postavíš ji u hromady dřeva. Polínka od špalku v ní udí ryby a maso – uzené jídlo dobře léčí.', descEn: 'Built by the woodpile. Firewood from the chopping block smokes fish and meat – smoked food heals well.', need: { plank: 4, scrap: 2, firewood: 2 }, effect: (g) => { g.gear.flags.smokehouse = true; g.gear.smokehouse.build(); } },
   // ---- for the rabbits
   { id: 'autowater', station: 'bench', group: 'farm', cs: 'Automatická napáječka', en: 'Automatic drinker', descCs: 'Láhve s napáječkou do všech boxů – králíci mají vodu pořád, kbelíky odpadají.', descEn: 'Drinking bottles in every box – the rabbits always have water, no more buckets.', need: { plank: 1, scrap: 2 }, once: true, icon: 'autowater', effect: (g) => { g.gear.flags.autowater = true; g.research.syncVisuals(); } },
   { id: 'hayrack', station: 'bench', group: 'farm', cs: 'Žlab na seno', en: 'Hay rack', descCs: 'Méně rozházeného sena: seno má o 30 % vyšší krmnou hodnotu.', descEn: 'Less wasted hay: hay feed value +30%.', need: { plank: 1, rope: 1 }, once: true, icon: 'hayrack', effect: (g) => (g.gear.flags.hayrack = true) },
@@ -219,6 +226,8 @@ export const RECIPES: Recipe[] = [
   { id: 'quiverhunt', station: 'bench', group: 'tools', gives: 'quiverhunt', cs: 'Lovecký toulec', en: 'Hunting quiver', descCs: 'Na lovecké šípy: +20. Liška a bažant.', descEn: 'For hunting arrows: +20. Fox and pheasant.', need: { foxfur: 1, feather: 2, rope: 1 } },
   { id: 'quiverwar', station: 'bench', group: 'tools', gives: 'quiverwar', cs: 'Útočný toulec', en: 'War quiver', descCs: 'Na útočné šípy: +20. Srnčí kůže, liščí tesák.', descEn: 'For war arrows: +20. Deerskin, a fox fang.', need: { deerhide: 1, fang: 1, sinew: 1 } },
   { id: 'trap', station: 'bench', group: 'tools', gives: 'trap', cs: 'Past na zvěř', en: 'Game trap', descCs: 'Polož ji z inventáře. Zvěř se k ní zvědavě přiblíží a ve 3 ze 4 případů se chytí; jinak se lekne a uteče.', descEn: 'Set it from the inventory. Game comes over out of curiosity and gets caught 3 times out of 4; otherwise it bolts.', need: { plank: 1, scrap: 2, rope: 1 } },
+  // mending a broken trap: whatever parts broke off (random when it broke)
+  ...Object.entries(TRAP_BROKEN).map(([id, b]): Recipe => ({ id: `fix_${id}`, station: 'bench', group: 'tools', gives: 'trap', onlyWith: id, cs: `Opravit past (${b.cs})`, en: `Mend the trap (${b.en})`, descCs: 'Doplníš chybějící díly a past zase funguje.', descEn: 'Replace the missing parts and the trap works again.', need: { [id]: 1, ...b.need } })),
   { id: 'nailbat', station: 'bench', group: 'tools', once: true, cs: 'Klacek s hřebíky', en: 'Nail bat', descCs: 'Zbraň: 16 poškození, tři krvavé díry.', descEn: 'Weapon: 16 damage, three bloody holes.', need: { scrap: 2, plank: 1 }, icon: 'w:nailbat', effect: (g) => g.combat.give('nailbat') },
   { id: 'rod', station: 'bench', group: 'tools', gives: 'rod', cs: 'Rybářský prut', en: 'Fishing rod', descCs: 'Předmět do batohu: ryby v jezírku (návnada: žížaly z kompostu). Z mola, z lavičky i ze břehu.', descEn: 'Carried item: the pond fish (bait: worms from the compost). From the pier, the bench or the shore.', need: { rope: 1, scrap: 1 } },
   { id: 'smoker', station: 'bench', group: 'tools', gives: 'smoker', cs: 'Dýmák na včely', en: 'Bee smoker', descCs: 'Předmět do batohu: včely tě při vybírání medu nepoštípou a dají 2× víc medu.', descEn: 'Carried item: the bees will not sting you and give twice the honey.', need: { scrap: 1, cloth: 1 } },
@@ -231,6 +240,13 @@ export const RECIPES: Recipe[] = [
   { id: 'harestew', station: 'kitchen', group: 'food', gives: 'harestew', cs: 'Zaječí ragú s mrkví', en: 'Hare stew with carrots', descCs: 'Doplní 60 životů.', descEn: 'Restores 60 HP.', need: { haremeat: 1, carrot: 1 } },
   { id: 'roastpheasant', station: 'kitchen', group: 'food', gives: 'roastpheasant', cs: 'Pečený bažant s jablky', en: 'Roast pheasant with apples', descCs: 'Doplní 65 životů.', descEn: 'Restores 65 HP.', need: { pheasantmeat: 1, apple: 2 } },
   { id: 'venisonsteak', station: 'kitchen', group: 'food', gives: 'venisonsteak', cs: 'Srnčí steak s rybízovou omáčkou', en: 'Venison steak with currant sauce', descCs: 'Doplní 85 životů.', descEn: 'Restores 85 HP.', need: { venison: 1, berries: 2 } },
+  { id: 'boarroast', station: 'kitchen', group: 'food', gives: 'boarroast', cs: 'Kančí pečeně se zelím', en: 'Roast boar with cabbage', descCs: 'Doplní 90 životů – nejsilnější jídlo.', descEn: 'Restores 90 HP – the strongest dish.', need: { boarmeat: 1, kale: 1 } },
+  { id: 'duckroast', station: 'kitchen', group: 'food', gives: 'duckroast', cs: 'Pečená kachna s jablky', en: 'Roast duck with apples', descCs: 'Doplní 70 životů.', descEn: 'Restores 70 HP.', need: { duckmeat: 1, apple: 2 } },
+  // ---- smokehouse (firewood)
+  { id: 'smokedeel', station: 'smoke', group: 'smoke', gives: 'smokedeel', cs: 'Uzený úhoř', en: 'Smoked eel', descCs: 'Doplní 50 životů.', descEn: 'Restores 50 HP.', need: { eel: 1, firewood: 1 } },
+  { id: 'smokedfish', station: 'smoke', group: 'smoke', gives: 'smokedfish', cs: 'Uzená ryba', en: 'Smoked fish', descCs: 'Doplní 45 životů. Jakákoli ryba nebo filé.', descEn: 'Restores 45 HP. Any fish or fillet.', need: { anyfish: 1, firewood: 1 } },
+  { id: 'smokedmeat', station: 'smoke', group: 'smoke', gives: 'smokedmeat', cs: 'Uzené maso', en: 'Smoked meat', descCs: 'Doplní 60 životů. Jakékoli maso.', descEn: 'Restores 60 HP. Any meat.', need: { game: 1, firewood: 2 } },
+  { id: 'smokedham', station: 'smoke', group: 'smoke', gives: 'smokedham', cs: 'Uzená kančí kýta', en: 'Smoked boar ham', descCs: 'Doplní 95 životů – nejsilnější jídlo.', descEn: 'Restores 95 HP – the strongest food.', need: { boarmeat: 2, firewood: 3 } },
   { id: 'friedfish', station: 'kitchen', group: 'food', gives: 'friedfish', cs: 'Smažená ryba', en: 'Fried fish', descCs: 'Doplní 35 životů. Jakákoli ryba nebo filé.', descEn: 'Restores 35 HP. Any fish or fillet.', need: { anyfish: 1 } },
   { id: 'fishsoup', station: 'kitchen', group: 'food', gives: 'fishsoup', cs: 'Rybí polévka', en: 'Fish soup', descCs: 'Doplní 65 životů. Dvě ryby a mrkev.', descEn: 'Restores 65 HP. Two fish and a carrot.', need: { anyfish: 2, carrot: 1 } },
   { id: 'catgoulash', station: 'kitchen', group: 'food', gives: 'catgoulash', cs: 'Sumcový guláš', en: 'Catfish goulash', descCs: 'Doplní 80 životů – nejsilnější rybí jídlo.', descEn: 'Restores 80 HP – the strongest fish dish.', need: { catfish: 1, tomato: 1, carrot: 1 } },
@@ -269,7 +285,11 @@ export class Gear {
   private sel = -1;
   private rand = rng(4242);
 
+  /** the smokehouse by the woodpile (built at the workbench) */
+  readonly smokehouse: Smokehouse;
+
   constructor(private g: Game) {
+    this.smokehouse = new Smokehouse(g);
     g.state.inventory.cap = (id) => this.ammoCap(id);
     g.state.inventory.group = null; // every kind of arrow has its own limit (own quiver)
     g.interactables.push({
@@ -363,7 +383,8 @@ export class Gear {
     heap.position.set(x, 0, z);
     g.scene.add(heap);
     g.garden.features.push({ kind: 'circle', x, z, r: 0.9, color: '#7d6a5a' });
-    const loot: [string, number][] = [['scrap', 0.45], ['rope', 0.2], ['cloth', 0.2], ['nails', 0.05], ['plank', 0.1]];
+    // no planks here any more: those are sawn from firewood at the workbench (round 18)
+    const loot: [string, number][] = [['scrap', 0.5], ['rope', 0.22], ['cloth', 0.23], ['nails', 0.05]];
     g.interactables.push({
       x,
       z,
@@ -1216,7 +1237,7 @@ export class Gear {
           },
         });
       }
-    const kinds = ['scrap', 'scrap', 'cloth', 'rope', 'plank'];
+    const kinds = ['scrap', 'scrap', 'cloth', 'rope', 'scrap'];
     this.scrap.forEach((sp, i) => {
       let x = 0;
       let z = 0;
@@ -1253,7 +1274,7 @@ export class Gear {
   openStorage(which: 'dresser' | 'shelf' | 'fridge' = 'dresser', extra?: (acts: HTMLDivElement) => void): void {
     const inv = this.g.state.inventory;
     const st = which === 'shelf' ? this.shelf : which === 'fridge' ? this.fridge : this.storage;
-    const isFood = (id: string) => !!FOOD[id] || !!HEALS[id] || ['meat', 'fish', 'eel', 'catfish', 'amur', 'pike', 'tench', 'venison', 'haremeat', 'pheasantmeat'].includes(id);
+    const isFood = (id: string) => !!FOOD[id] || !!HEALS[id] || ['meat', 'fish', 'eel', 'catfish', 'amur', 'pike', 'tench', 'venison', 'haremeat', 'pheasantmeat', 'boarmeat', 'duckmeat'].includes(id);
     this.openStore(st, {
       title: which === 'shelf' ? L('Regál v dílně', 'Workshop shelf') : which === 'fridge' ? L('Lednice v kuchyni', 'Kitchen fridge') : L('Komoda v ložnici', 'Bedroom dresser'),
       name: which === 'shelf' ? L('Regál', 'Shelf') : which === 'fridge' ? L('Lednice', 'Fridge') : L('Komoda', 'Dresser'),
@@ -1477,7 +1498,7 @@ export class Gear {
 
   openCraft(station: Station = 'bench'): void {
     this.g.hud.openCustom('', (el) => {
-      h('h2', '', station === 'bench' ? L('Dílna', 'Workbench') : L('Kuchyň – sporák', 'Kitchen – stove'), el);
+      h('h2', '', station === 'bench' ? L('Dílna', 'Workbench') : station === 'smoke' ? L('Udírna', 'Smokehouse') : L('Kuchyň – sporák', 'Kitchen – stove'), el);
       const wrap = h('div', 'craft-list', undefined, el);
       wrap.style.cssText = 'max-height:62vh;overflow-y:auto;padding-right:6px;width:min(640px, 90vw)';
       this.renderRecipes(wrap, station, false);
@@ -1492,7 +1513,8 @@ export class Gear {
     el.classList.add('ph-rec');
     const order = Object.keys(GROUP_NAME);
     const canMake = (r: Recipe) => Object.entries(r.need).every(([k, n]) => this.needHave(k) >= n) && !(r.once && this.crafted[r.id]);
-    let list = RECIPES.filter((r) => r.station === station).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+    // the phone cookbook also lists what the smokehouse makes
+    let list = RECIPES.filter((r) => (r.station === station || (view && station === 'kitchen' && r.station === 'smoke')) && (!r.onlyWith || this.needHave(r.onlyWith) > 0)).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
     // separate cards (tabs) per kind of thing at the workbench
     const groups = [...new Set(list.map((r) => r.group))];
     if (groups.length > 1) {
@@ -1541,17 +1563,18 @@ export class Gear {
         if (done) h('span', 'small', `✓ ${L('vyrobeno', 'made')}`, row).style.cssText = 'font-size:12px;color:var(--good)';
         continue;
       }
-      const b = h('button', ok && !done ? 'primary' : '', done ? '✓' : station === 'kitchen' ? L('Uvařit', 'Cook') : L('Vyrobit', 'Craft'), row);
+      const b = h('button', ok && !done ? 'primary' : '', done ? '✓' : station === 'kitchen' ? L('Uvařit', 'Cook') : station === 'smoke' ? L('Udit', 'Smoke') : L('Vyrobit', 'Craft'), row);
       b.disabled = !ok || done;
       b.onclick = () => {
         for (const [k, n] of Object.entries(r.need)) this.needTake(k, n);
         if (r.gives) this.giveOrDrop(r.gives, r.count ?? 1);
         r.effect?.(this.g);
         if (r.once) this.crafted[r.id] = true;
-        if (station === 'kitchen') this.g.achievements.cooked(r.id);
-        this.g.sfx(station === 'kitchen' ? 'pour_feed' : 'hammer');
+        if (station !== 'bench') this.g.achievements.cooked(r.id);
+        if (station === 'smoke') this.smokehouse.smokeT = 20;
+        this.g.sfx(station === 'bench' ? 'hammer' : station === 'smoke' ? 'wood_split' : 'pour_feed');
         events.emit('toast', {
-          text: `${station === 'kitchen' ? L('Uvařeno', 'Cooked') : L('Vyrobeno', 'Crafted')}: ${L(r.cs, r.en)}${GEAR[r.gives ?? ''] ? L(' – nasaď v inventáři', ' – equip it in the inventory') : ''}`,
+          text: `${station === 'kitchen' ? L('Uvařeno', 'Cooked') : station === 'smoke' ? L('Vyuzeno', 'Smoked') : L('Vyrobeno', 'Crafted')}: ${L(r.cs, r.en)}${GEAR[r.gives ?? ''] ? L(' – nasaď v inventáři', ' – equip it in the inventory') : ''}`,
           kind: 'good',
         });
         this.g.save();
@@ -1567,7 +1590,9 @@ export class Gear {
             'Šrot, hadry a provazy najdeš na hromadě haraburdí za stodolou (a každý den jinde po zahradě), prkna nařežeš z polínek. Kůže, kosti, drápy, tesáky a šlachy dává zvěř (zpracuj ji nožem), šupiny a rybí kůži ryby. Nepotřebné vybavení jde v inventáři rozebrat.',
             'Scrap, rags and rope are on the junk heap behind the barn (and somewhere new around the garden each day); saw planks from firewood. Game gives skins, bones, claws, fangs and sinew (process it with a knife), fish give scales and fish skin. Gear you no longer need can be taken apart in the inventory.',
           )
-        : L(
+        : station === 'smoke'
+          ? L('Udí se na polínkách od špalku (naštípat jde kdykoli). Ryby z jezírka, maso ze zvěře a z porážky.', 'Smoked over firewood from the chopping block (split as much as you like). Fish from the pond, meat from game and the slaughter.')
+          : L(
             'Maso z porážky a ze zvěře, ryby z jezírka (prut + žížaly; vcelku, nebo zpracované na filé), mrkev ze záhonů, kapusta a rajčata ze skleníku, bobule, med, jablka a polínka od špalku. Co sníš ty, nesní králík – vyber si.',
             'Meat from the slaughter and from game, fish from the pond (rod + worms; whole, or processed into fillets), carrots from the beds, kale and tomatoes from the greenhouse, berries, honey, apples and firewood from the chopping block. What you eat the rabbits do not – your choice.',
           ),
@@ -1600,6 +1625,7 @@ export class Gear {
     this.equip = { ...this.equip, ...d.equip };
     this.mods = { back: [...(d.mods?.back ?? [])], belt: [...(d.mods?.belt ?? [])] };
     this.flags = d.flags;
+    if (this.flags.smokehouse) this.smokehouse.build();
     this.crafted = d.crafted;
     // older saves (before modular carrying): the ammo pouch was a belt, the leather bag had 8 slots,
     // the rod and the smoker were invisible upgrades

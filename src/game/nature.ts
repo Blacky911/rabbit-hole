@@ -18,7 +18,6 @@ const BEDS = LAYOUT.beds;
 const LOW_APPLES = 3;
 /** looking up = the camera dropped below its default angle (pitch < this) */
 const LOOK_UP = 0.15;
-const SPLITS_PER_DAY = 4;
 
 export class Nature {
   private pickedFlowers = new Set<number>();
@@ -186,10 +185,8 @@ export class Nature {
       x: cb.x,
       z: cb.z + 0.95,
       radius: 1.3,
-      label: () =>
-        this.splits >= SPLITS_PER_DAY
-          ? L('Dnes už je naštípáno', 'Enough splitting for today')
-          : `${L('Naštípat dříví', 'Split firewood')} (${SPLITS_PER_DAY - this.splits}×)`,
+      // as often as she likes (round 18)
+      label: () => L('Naštípat dříví', 'Split firewood'),
       enabled: () => calm() && free() && (!!g.combat.worldWeapon('axe') || g.combat.owned.includes('axe')),
       act: () => this.startChop(),
     });
@@ -292,7 +289,8 @@ export class Nature {
       },
       radius: 1.0,
       label: () => (g.gear.has('rod') ? `${L('Rybařit ze břehu', 'Fish from the shore')} (${L('žížaly', 'worms')}: ${g.state.inventory.count('worm')})` : L('Jezírko – na ryby potřebuješ prut', 'Pond – you need a rod to fish')),
-      enabled: () => calm() && free() && g.player.pos.y < 0.1 && shore().d < POND.r + 1.4,
+      // a shot duck washed up right here: processing it comes first
+      enabled: () => calm() && free() && g.player.pos.y < 0.1 && shore().d < POND.r + 1.4 && !g.wildlife.carcassNear(g.player.pos, 2),
       act: () => this.fishing.start(false),
     });
   }
@@ -351,10 +349,6 @@ export class Nature {
   // ------------------------------------------------------------------ chopping wood
   private startChop(): void {
     const g = this.g;
-    if (this.splits >= SPLITS_PER_DAY) {
-      events.emit('toast', { text: L('Na dnešek stačí – zítra zase.', 'That will do for today – more tomorrow.'), kind: 'info' });
-      return;
-    }
     const cb = g.garden.choppingBlock;
     const p = g.player;
     p.pos.set(cb.x, 0, cb.z + 0.85);
@@ -416,7 +410,7 @@ export class Nature {
       const left = g.gear.giveOrDrop('firewood', 2);
       g.sfx('pickup');
       events.emit('toast', {
-        text: `+2× ${t(ITEMS.firewood.name)}${left ? L(' (leží na zemi)', ' (on the ground)') : ''} – ${L('do udírny na úhoře a na šípy', 'for smoking eel and for arrows')}`,
+        text: `+2× ${t(ITEMS.firewood.name)}${left ? L(' (leží na zemi)', ' (on the ground)') : ''} – ${L('na prkna, do udírny a na šípy', 'for planks, the smokehouse and arrows')}`,
         kind: 'good',
       });
     }
