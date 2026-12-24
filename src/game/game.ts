@@ -40,6 +40,7 @@ import { Farm } from './farm';
 import { Survival } from './survival';
 import { growBlock } from './pathing';
 import { Aiming } from './aim';
+import { qtyCancel, qtyOpen } from '../ui/qtyDialog';
 
 export interface Interactable {
   x: number;
@@ -565,7 +566,10 @@ export class Game {
   private handleKeys(): void {
     const inp = this.input;
     if (this.dialog.open) return;
-    if (inp.wasPressed('Escape', true)) {
+    if (inp.wasPressed('Escape', true) && qtyOpen()) {
+      // pad B / Esc closes the "how many?" dialog first, not the window under it
+      qtyCancel();
+    } else if (inp.wasPressed('Escape', true)) {
       if ((this.hud.window === 'custom' || this.hud.window === 'phone') && !this.hud.customClosable) {
         // modal that must be completed
       } else if (this.hud.window === 'phone') {
@@ -614,7 +618,9 @@ export class Game {
 
   /** the world stands still: paused, or the phone is out (any app, the map, the logbook, settings…) */
   timeStopped(): boolean {
-    return this.paused || this.hud.window === 'phone';
+    // the pause menu, the phone, the inventory and every storage / loot window (round 18); not the workbench,
+    // the stove or the smokehouse
+    return this.paused || this.hud.window === 'phone' || this.hud.window === 'inventory' || this.hud.stopsTime;
   }
 
   private frame(): void {

@@ -1,6 +1,7 @@
 // Gamepad navigation for HTML UI: spatial focus movement, A = click, number pad for numeric inputs.
 import { BTN, type Pad } from '../core/gamepad';
 import { h } from './dom';
+import { qtyConfirm, qtyOpen, qtyStep } from './qtyDialog';
 
 const css = `
 .padfocus { outline: 3px solid #4fd8ff !important; outline-offset: 3px; box-shadow: 0 0 0 7px rgba(79,216,255,0.28), 0 0 18px rgba(79,216,255,0.55) !important; animation: padPulse 1.1s ease-in-out infinite; }
@@ -56,6 +57,16 @@ export class PadNav {
 
   /** Returns true if the pad input was consumed by the UI. */
   update(p: Pad): boolean {
+    // the "how many?" dialog of a dragged stack owns the pad while it is open
+    if (qtyOpen()) {
+      if (p.nav === 'left') qtyStep(-1);
+      else if (p.nav === 'right') qtyStep(1);
+      else if (p.nav === 'up') qtyStep(5);
+      else if (p.nav === 'down') qtyStep(-5);
+      if (p.pressed(BTN.A)) qtyConfirm();
+      else if (p.pressed(BTN.Y)) qtyConfirm(true);
+      return true;
+    }
     if (this.numpad) {
       this.updateNumpad(p);
       return true;

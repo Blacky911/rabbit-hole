@@ -7,6 +7,7 @@ import { ITEMS } from '../data/items';
 import type { MapFeature } from '../world/garden';
 import { iconEl } from './icons';
 import { h } from './dom';
+import { qtyCancel } from './qtyDialog';
 import { audio } from '../core/audio';
 import { drawMap, drawPlayerArrow, MARKER_KINDS, type MapMarker } from './map';
 
@@ -188,6 +189,8 @@ export class Hud {
     render(this.winEl);
   }
   customClosable = true;
+  /** the open custom window stops game time (storage / loot windows – round 18); reset when it closes */
+  stopsTime = false;
   /** manual save from the pause menu; returns false when saving is not possible now */
   onSave: (() => boolean) | null = null;
   /** back to the start screen (pause menu) */
@@ -209,6 +212,8 @@ export class Hud {
 
   closeWindow(): void {
     this.customRender = null;
+    this.stopsTime = false;
+    qtyCancel();
     this.keepLock = false;
     this.window = 'none';
     this.windowWrap.style.display = 'none';

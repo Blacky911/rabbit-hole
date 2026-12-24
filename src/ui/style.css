@@ -369,3 +369,15 @@ body.dragging, body.dragging * { cursor:grabbing !important; }
 .doll .slot.bin { position:absolute; left:252px; top:268px; width:68px; height:68px; display:flex; align-items:center; justify-content:center; font-size:30px; border-style:dashed; border-color:rgba(224,48,42,.55); background:rgba(224,48,42,.08); }
 .doll .slot.bin.drop-ok, .doll .slot.bin:hover { background:rgba(224,48,42,.28) !important; border-color:#e0302a !important; }
 .doll .doll3d.drop-ok { outline:2px dashed var(--accent); outline-offset:-6px; border-radius:12px; }
+/* round 18: how many to move (stack split) + stack fill in slots */
+.qty-dlg { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:60; padding:14px 16px; min-width:340px; pointer-events:auto; display:flex; flex-direction:column; gap:8px; box-shadow:0 10px 40px rgba(0,0,0,.6); }
+.qty-dlg .qrow { display:flex; align-items:center; gap:8px; }
+.qty-dlg .qrow input[type=range] { flex:1; }
+.qty-dlg .qnum { width:64px; font-size:16px; text-align:center; }
+.qty-dlg .qrow button { width:36px; height:32px; font-size:18px; padding:0; }
+.qty-dlg .qbtns { display:flex; gap:6px; flex-wrap:wrap; }
+.slot .n.mx { font-size:11px; right:4px; bottom:5px; }
+.slot .n.mx i { font-style:normal; font-weight:600; opacity:.7; }
+.slot .stk { position:absolute; left:4px; right:4px; bottom:2px; height:3px; border-radius:2px; background:rgba(0,0,0,.45); overflow:hidden; pointer-events:none; }
+.slot .stk b { display:block; height:100%; background:#7fc24a; }
+.slot .stk b.full { background:#ffcf4a; }

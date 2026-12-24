@@ -33,6 +33,11 @@ export class Vitals {
     return this.g.mode === 'story';
   }
 
+  /** …and no cold either (round 18): warmth stays full, rain does not soak her, no frost edge or warnings */
+  get noCold(): boolean {
+    return this.g.mode === 'story';
+  }
+
   constructor(private g: Game, uiRoot: HTMLElement) {
     const row = (ic: string, tip: string) => {
       const r = h('div', 'vit', undefined, g.env.panel);
@@ -140,6 +145,10 @@ export class Vitals {
     this.wet = d.wet;
     this.fridgeLeft = d.fridge;
     if (this.noHunger) this.food = 100;
+    if (this.noCold) {
+      this.warm = 100;
+      this.wet = 0;
+    }
   }
 
   /** temperature she feels (°C) */
@@ -158,7 +167,8 @@ export class Vitals {
     // wet clothes
     const rain = g.env.rain + g.env.snow * 0.4;
     const coat = g.gear.equip.body === 'hidecoat' ? 0.4 : 1;
-    if (!inside && rain > 0.05) this.wet = Math.min(1, this.wet + dt * 0.05 * rain * coat);
+    if (this.noCold) this.wet = 0;
+    else if (!inside && rain > 0.05) this.wet = Math.min(1, this.wet + dt * 0.05 * rain * coat);
     else this.wet = Math.max(0, this.wet - dt * (inside ? 0.05 : 0.01));
     if (!fighting && g.tutorialDone()) {
       // satiety
@@ -169,8 +179,13 @@ export class Vitals {
       else this.food = Math.max(0, this.food - dt * 0.1 * sprint * cold);
       // warmth
       const f = this.feels();
-      if (f >= 12) this.warm = Math.min(100, this.warm + (f - 8) * 0.15 * dt * (inside ? 2 : 1));
+      if (this.noCold) this.warm = 100;
+      else if (f >= 12) this.warm = Math.min(100, this.warm + (f - 8) * 0.15 * dt * (inside ? 2 : 1));
       else this.warm = Math.max(0, this.warm - (12 - f) * 0.035 * dt);
+    }
+    if (this.noCold) {
+      this.warm = 100;
+      this.wet = 0;
     }
     // effects
     let mul = g.gear.speedMul();
