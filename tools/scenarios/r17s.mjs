@@ -34,8 +34,8 @@ export default async function (page, out) {
   const got = await g(() => ({ n: window.__game.state.inventory.count('magnum'), f: window.__game.gear.found.magnum, vis: window.__game.garden.secretShells.obj.visible }));
   ok('17 jump → 6 Magnum shells', got.n === 6 && got.f && !got.vis, JSON.stringify(got));
   // Magnum loads first and hits harder
-  const sh = await g(() => { const gm = window.__game; const c = gm.combat; gm.state.inventory.add('shells', 4); c.mag.shotgun = 0; c.owned?.add?.('shotgun'); c.current = 'shotgun'; c.reload(); c.reloadT = 0.0001; return true; });
+  const sh = await g(() => { const gm = window.__game; const c = gm.combat; gm.state.inventory.add('shells', 4); c.mag.shotgun = 0; c.owned?.add?.('shotgun'); c.current = 'shotgun'; c.shellType = 'magnum'; c.reload(); c.reloadT = 0.0001; return true; });
   await page.waitForTimeout(400);
   const ld = await g(() => { const c = window.__game.combat; return { mag: c.mag.shotgun, mi: c.magnumIn, left: window.__game.state.inventory.count('magnum'), shells: window.__game.state.inventory.count('shells') }; });
-  ok('17 Magnum loaded first', ld.mi === 6 && ld.left === 0 && ld.mag > 6, JSON.stringify(ld));
+  ok('17 Magnum loaded when picked', ld.mi === 6 && ld.left === 0 && ld.mag === 6, JSON.stringify(ld));
 }

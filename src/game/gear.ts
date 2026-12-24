@@ -1,4 +1,5 @@
 // Equipment slots, crafting at the workbench, scrap scavenging, dropping items.
+import { dollView } from '../ui/dollView';
 import * as THREE from 'three';
 import { events } from '../core/events';
 import { L } from '../core/L';
@@ -502,7 +503,7 @@ export class Gear {
 
   private placeFind(id: string, x: number, z: number, y: number): void {
     const obj = id === 'pot' ? group(cyl(0.16, 0.14, 0.16, '#9aa3a9', 10, { y: 0.08 }), box(0.3, 0.02, 0.03, '#2a2a2a', { y: 0.15 })) : group(box(0.18, 0.04, 0.12, '#c58a3a', { y: 0.02 }), box(0.18, 0.04, 0.12, '#c58a3a', { y: 0.06, x: 0.05, ry: 0.4 }));
-    obj.position.set(x, y, z);
+    this.g.garden.placeOn(obj, x, z, y);
     this.g.scene.add(obj);
     // remembered in `found` (saved) – otherwise every loaded game would put it back on the bench
     const key = `find_${id}`;
@@ -818,8 +819,10 @@ export class Gear {
     window.addEventListener('pointerup', up);
   }
 
-  private dropTarget(x: number, y: number): { el: HTMLElement; inv?: number; eq?: EquipSlot; mnt?: [Carrier, number]; out?: boolean } | null {
+  private dropTarget(x: number, y: number): { el: HTMLElement; inv?: number; eq?: EquipSlot; mnt?: [Carrier, number]; out?: boolean; bin?: boolean; figure?: boolean } | null {
     const el = document.elementFromPoint(x, y) as HTMLElement | null;
+    if (el?.closest('[data-bin]')) return { el: el.closest<HTMLElement>('[data-bin]')!, bin: true };
+    if (el?.classList.contains('doll3d')) return { el, figure: true };
     const t = el?.closest<HTMLElement>('[data-inv],[data-eq],[data-mnt]');
     if (t) {
       const m = t.dataset.mnt?.split(':');
@@ -835,6 +838,23 @@ export class Gear {
     if (!tg) return;
     const inv = this.g.state.inventory;
     const nope = () => events.emit('toast', { text: L('Tohle sem nepatří.', 'That does not go there.'), kind: 'bad' });
+    if (tg.bin) {
+      if ('inv' in from) this.binSlot(from.inv);
+      else if ('mnt' in from) {
+        const [c, k] = from.mnt;
+        this.binWorn(id, () => this.detachMod(c, k));
+      } else {
+        const eq = from.eq;
+        this.binWorn(id, () => this.unequip(eq));
+      }
+      return;
+    }
+    if (tg.figure) {
+      // dropped onto the 3D figure: put it on (a module goes on the first free mount)
+      if ('inv' in from && GEAR[id]) this.equipFromSlot(from.inv);
+      else if ('inv' in from) nope();
+      return;
+    }
     if ('inv' in from) {
       if (tg.inv !== undefined) this.moveSlot(from.inv, tg.inv);
       else if (tg.mnt) {
@@ -888,7 +908,18 @@ export class Gear {
     // ---- paper doll: silhouette with equipment slots beside the body parts
     const dollCol = h('div', 'doll-col', undefined, wrap);
     const doll = h('div', 'doll', undefined, dollCol);
-    doll.innerHTML = DOLL_SVG;
+    // 3D figure wearing her gear (drag = turn the camera); the drawn silhouette only without WebGL
+    if (!dollView.mount(doll, { ...this.equip, mb: this.mods.back.join(','), mt: this.mods.belt.join(',') })) doll.innerHTML = DOLL_SVG;
+    else h('div', 'doll-hint', L('⟲ táhni = otočit', '⟲ drag = turn'), doll);
+    // the bin: drop an item here to destroy it for good
+    const bin = h('div', 'slot interactive bin', '🗑️', doll);
+    bin.dataset.bin = '1';
+    bin.title = L('Koš – přetáhni sem věc a bude navždy pryč (ovladač: vyber věc A, pak A na koš)', 'Bin – drag an item here to destroy it for good (gamepad: pick an item with A, then A on the bin)');
+    bin.onclick = () => {
+      if (this.swallowClick) return;
+      if (this.sel >= 0) this.binSlot(this.sel);
+      else events.emit('toast', { text: L('Do koše věc přetáhni (ovladač: vyber ji A, pak A na koš).', 'Drag an item into the bin (gamepad: pick it with A, then A on the bin).'), kind: 'info' });
+    };
     for (const s of SLOTS) {
       const id = this.equip[s];
       const pos = DOLL_POS[s];
@@ -987,7 +1018,7 @@ export class Gear {
           events.emit('inventoryChanged');
         };
       else if (FOOD[s.id])
-        h('button', 'primary', `${L('Sníst', 'Eat')} (+${FOOD[s.id]} ${L('sytosti', 'satiety')})`, acts).onclick = () => {
+        h('button', 'primary', `${L('Sníst', 'Eat')} (+${FOOD[s.id]} ${this.g.vitals.noHunger ? '❤' : L('sytosti', 'satiety')})`, acts).onclick = () => {
           this.g.vitals.eat(s.id);
           events.emit('inventoryChanged');
         };
@@ -1007,40 +1038,53 @@ export class Gear {
       if (this.canDrop(s.id)) {
         h('button', '', L('Zahodit 1', 'Drop 1'), acts).onclick = () => this.drop(this.sel, 1);
         if (s.count > 1) h('button', '', L('Zahodit vše', 'Drop all'), acts).onclick = () => this.drop(this.sel, s.count);
-        // the bin: gone for good (asks once)
-        const sel = this.sel;
-        const bt = h('button', 'danger', this.binAsk === sel ? `🗑️ ${L('Opravdu zničit?', 'Really destroy?')}` : `🗑️ ${L('Do koše', 'Bin it')}`, acts);
-        bt.onclick = () => {
-          if (this.binAsk !== sel) {
-            this.binAsk = sel;
-            this.g.hud.refresh();
-            return;
-          }
-          this.binAsk = -1;
-          const it = inv.slots[sel];
-          if (!it) return;
-          inv.slots[sel] = null;
-          this.sel = -1;
-          this.g.sfx('ui_close');
-          events.emit('toast', { text: `🗑️ ${t(ITEMS[it.id].name)} ×${it.count} – ${L('zničeno', 'destroyed')}`, kind: 'info' });
-          events.emit('inventoryChanged');
-        };
       }
-      h('div', 'small hint', L('Obléká se tlačítkem nebo přetažením na postavu. Ovladač: vyber jiné políčko (A) = přesunout sem.', 'Equip with the button or by dragging onto the figure. Gamepad: pick another slot (A) = move here.'), acts);
+      h('div', 'small hint', L('Obléká se tlačítkem nebo přetažením na slot u postavy. Ovladač: vyber jiné políčko (A) = přesunout sem, koš 🗑️ (A) = zničit.', 'Equip with the button or by dragging onto a slot by the figure. Gamepad: pick another slot (A) = move here, the bin 🗑️ (A) = destroy.'), acts);
     } else
       h(
         'div',
         'small hint',
         L(
-          'Přetáhni myší: na postavu = obléct, mezi políčky = přesunout, mimo okno = zahodit. Kliknutím vybereš předmět pro další akce.',
-          'Drag with the mouse: onto the figure = equip, between slots = move, outside the window = drop. Click an item for more actions.',
+          'Přetáhni myší: na slot u postavy = obléct, mezi políčky = přesunout, mimo okno = zahodit, do koše 🗑️ = zničit. Kliknutím vybereš předmět pro další akce.',
+          'Drag with the mouse: onto a slot by the figure = equip, between slots = move, outside the window = drop, into the bin 🗑️ = destroy. Click an item for more actions.',
         ),
         acts,
       );
   }
 
-  /** inventory slot waiting for the bin confirmation */
-  private binAsk = -1;
+  /** the bin in the inventory window: whatever is dropped on it is destroyed for good (no questions – dragging
+   *  it there is the deliberate act; gamepad: pick the item with A, then A on the bin) */
+  private binSlot(i: number): void {
+    const inv = this.g.state.inventory;
+    const it = inv.slots[i];
+    if (!it) return;
+    if (!this.canDrop(it.id)) {
+      events.emit('toast', { text: L('Kladivo budeš ještě potřebovat.', 'You will still need the hammer.'), kind: 'bad' });
+      return;
+    }
+    inv.slots[i] = null;
+    this.sel = -1;
+    this.g.sfx('ui_close');
+    events.emit('toast', { text: `🗑️ ${t(ITEMS[it.id].name)} ×${it.count} – ${L('zničeno', 'destroyed')}`, kind: 'info' });
+    events.emit('inventoryChanged');
+  }
+
+  /** a worn piece (or a module) straight into the bin: take it off, then destroy it */
+  private binWorn(id: string, off: () => boolean): void {
+    const inv = this.g.state.inventory;
+    if (!off()) return;
+    const i = inv.slots.findIndex((x) => x?.id === id);
+    if (i >= 0) {
+      const s = inv.slots[i]!;
+      if (s.count > 1) {
+        s.count--;
+        this.sel = -1;
+        this.g.sfx('ui_close');
+        events.emit('toast', { text: `🗑️ ${t(ITEMS[id].name)} – ${L('zničeno', 'destroyed')}`, kind: 'info' });
+        events.emit('inventoryChanged');
+      } else this.binSlot(i);
+    }
+  }
 
   // ------------------------------------------------------------------ gutting fish, taking gear apart
   /** gut `n` fish from inventory slot `i` with a blade: fillets + scales / skin / bones (like game) */
@@ -1076,8 +1120,8 @@ export class Gear {
   piles: { id: string; n: number; x: number; z: number; loot: Inventory; obj: THREE.Object3D; it: Interactable }[] = [];
   private addPile(id: string, n: number, x: number, z: number, loot: Inventory): void {
     const obj = itemModel(id);
-    obj.position.set(x, 0, z);
     obj.rotation.y = this.rand() * Math.PI * 2;
+    this.g.garden.placeOn(obj, x, z);
     this.g.scene.add(obj);
     const pile = { id, n, x, z, loot, obj, it: null as unknown as Interactable };
     pile.it = {
@@ -1117,6 +1161,7 @@ export class Gear {
     this.drops = [];
     for (const p of [...this.piles]) this.removePile(p);
     this.g.wildlife.clearCarcasses();
+    this.g.combat.gore.clearPuddles();
   }
 
   /** materials back from taking a piece of gear (or a tool) apart: half of its recipe, rounded up */
@@ -1182,10 +1227,11 @@ export class Gear {
   }
 
   /** A pickup lying at a given spot (on the ground, or on a surface at height `y`). */
-  dropAt(id: string, count: number, x: number, z: number, y = 0): void {
+  dropAt(id: string, count: number, x: number, z: number, y?: number): void {
     const obj = itemModel(id);
     obj.rotation.y = this.rand() * Math.PI * 2;
-    obj.position.set(x, y, z);
+    // on the ground / building floor under it (or the given surface), never sunk into it
+    this.g.garden.placeOn(obj, x, z, y);
     this.g.scene.add(obj);
     const d: Drop = { obj, id, count, x, z };
     this.drops.push(d);
@@ -1260,7 +1306,7 @@ export class Gear {
           cyl(0.04, 0.04, 0.5, '#8a8f93', 5, { y: 0.15, rz: 1.4, z: 0.1 }),
         ),
       );
-      sp.obj.position.set(x, 0, z);
+      this.g.garden.placeOn(sp.obj, x, z);
       sp.obj.visible = true;
       sp.avail = true;
     });

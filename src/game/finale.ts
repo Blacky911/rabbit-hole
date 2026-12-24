@@ -104,6 +104,7 @@ export class Finale {
       // highlighted exactly like the hutch materials (glowing ring + sparkle)
       const pick = new Pickup({ key: `tablepart${i}`, item: pt.id, count: 1, x: pt.x, z: pt.z, rot: pt.x * 0.7 });
       const obj = pick.root;
+      g.garden.placeOn(obj, pt.x, pt.z);
       obj.visible = false;
       g.scene.add(obj);
       const st = { obj, pick, taken: false, pt };
@@ -387,8 +388,8 @@ export class Finale {
       ),
       this.sup(
         L(
-          'Z kůží si můžete v dílně v kůlně něco ušít a z masa uvařit v kuchyni guláš. Pak se vyspěte – zítra ráno přijedu na posledního králíka.',
-          'You can make something from the skins at the workbench in the shed, and cook goulash from the meat in the kitchen. Then get some sleep – tomorrow morning I will come for the last rabbit.',
+          'Z kůží si můžete v dílně v kůlně něco ušít a v kuchyni si uvařit něco dobrého. Pak se vyspěte – zítra ráno přijedu na posledního králíka.',
+          'You can make something from the skins at the workbench in the shed, and cook something nice in the kitchen. Then get some sleep – tomorrow morning I will come for the last rabbit.',
         ),
       ),
     ]);
@@ -420,6 +421,8 @@ export class Finale {
     const m = R.rabbits[this.mutantIdx];
     await this.g.fade(() => {
       this.g.setTimeOfDay('night');
+      // over the night carcasses, things on the ground and blood are gone (as on every other night)
+      this.g.gear.clearGround();
       this.g.player.pos.set(BED.x, 0, BED.z + 0.6);
       this.g.music('tension');
       this.ensureFlashlight();
@@ -842,7 +845,6 @@ export class Finale {
         text: L('Vyrob si vybavení a jdi spát', 'Craft some gear and go to sleep'),
         list: [
           { text: L('Dílna v kůlně (kůže, kosti, tlapky)', 'Workbench in the shed (skin, bones, paws)'), done: ['bag', 'vest', 'cap', 'luckypaw', 'wreath'].some((k) => this.g.gear.crafted[k]) },
-          { text: L('Guláš v kuchyni', 'Goulash in the kitchen'), done: this.g.state.inventory.count('goulash') > 0 },
           { text: L('Jít spát (postel)', 'Sleep (bed)'), done: false },
         ],
       };

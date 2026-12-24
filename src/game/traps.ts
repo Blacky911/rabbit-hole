@@ -66,7 +66,7 @@ export class Traps {
       box(0.02, 0.01, 0.5, '#3a3d40', { y: 0.01, x: 0.25, ry: 0.4 }), // chain
       ...jaws,
     );
-    obj.position.set(x, 0, z);
+    this.g.garden.placeOn(obj, x, z);
     this.g.scene.add(obj);
     const tr: Trap = { x, z, armed, lured: false, obj, jaws, it: null as unknown as Interactable, broken };
     tr.it = {

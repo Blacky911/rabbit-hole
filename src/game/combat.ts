@@ -40,6 +40,7 @@ const css = `
 .wslot.on { border-color:var(--accent); background:rgba(255,207,74,0.15); }
 .wslot .k { position:absolute; top:2px; left:4px; font-size:10px; color:var(--ink-dim); }
 .wslot .a { font-weight:800; font-size:11px; color:var(--accent); margin-top:2px; }
+.wslot .a.magnum { color:#ff7a3a; text-shadow:0 0 6px rgba(255,90,30,.7); }
 .vign { position:absolute; inset:0; pointer-events:none; box-shadow: inset 0 0 160px 40px rgba(200,0,0,0.0); transition: box-shadow .25s; }
 .splats { position:absolute; inset:0; pointer-events:none; }
 .splat { position:absolute; border-radius:50%; background:radial-gradient(circle at 40% 40%, rgba(170,8,16,0.95), rgba(120,0,8,0.85) 60%, rgba(120,0,8,0) 72%); transition: opacity 2.5s; }
@@ -67,6 +68,9 @@ const ARROW_VS: Record<string, { enemy: number; game: number }> = {
   arrowwar: { enemy: 1.6, game: 1.2 },
 };
 const ARROW_TAG: Record<string, string> = { arrow: '·', arrowhunt: '🌿', arrowwar: '⚔' };
+/** shotgun shell kinds (R cycles): ordinary buckshot and grandpa's Magnum (1.7×) */
+const SHELLS = ['shells', 'magnum'] as const;
+const SHELL_TAG: Record<string, string> = { shells: '·', magnum: '💥M' };
 
 export class Combat {
   readonly gore: Gore;
@@ -153,6 +157,8 @@ export class Combat {
       owned: this.owned,
       mag: this.mag,
       arrows: [this.arrowType, this.nocked],
+      shell: this.shellType,
+      magnumIn: this.magnumIn,
       taken: this.pickups.map((p) => p.taken),
       safeOpen: this.safeOpen,
       drawerOpen: this.drawerOpen,
@@ -164,8 +170,10 @@ export class Combat {
     };
   }
 
-  restore(d: { owned: WeaponId[]; mag: Record<string, number>; arrows?: string[]; taken: boolean[]; safeOpen: boolean; drawerOpen: boolean; crateOpen?: boolean; v?: number; code: string; armor: number; crit: number }): void {
+  restore(d: { owned: WeaponId[]; mag: Record<string, number>; arrows?: string[]; shell?: string; magnumIn?: number; taken: boolean[]; safeOpen: boolean; drawerOpen: boolean; crateOpen?: boolean; v?: number; code: string; armor: number; crit: number }): void {
     if (d.arrows) [this.arrowType, this.nocked] = d.arrows;
+    if (d.shell === 'shells' || d.shell === 'magnum') this.shellType = d.shell;
+    if (typeof d.magnumIn === 'number') this.magnumIn = Math.min(d.magnumIn, d.mag.shotgun ?? 0);
     this.owned = d.owned;
     this.mag = { ...this.mag, ...d.mag };
     // saves before v0.10 had a (removed) chainsaw spot at index 13
@@ -207,7 +215,7 @@ export class Combat {
       const minY = new THREE.Box3().setFromObject(m).min.y;
       const holder = new THREE.Group();
       holder.add(m);
-      holder.position.set(s.x, s.y ?? 0, s.z);
+      holder.position.set(s.x, s.y ?? this.g.garden.surfaceY(s.x, s.z), s.z);
       holder.rotation.y = s.rot;
       const kind = WEAPONS[s.id].kind;
       const place = s.place ?? 'ground';
@@ -234,6 +242,8 @@ export class Combat {
         m.position.y = 0.06;
       }
       holder.traverse((o) => (o.castShadow = true));
+      // lying on the ground / floor / a surface: never sunk into it (round 18 #14)
+      if (place === 'ground' && !s.hidden) this.g.garden.placeOn(holder, s.x, s.z, s.y);
       this.g.scene.add(holder);
       const p: WorldPickup = {
         obj: holder,
@@ -267,7 +277,7 @@ export class Combat {
       const o = itemModel(a.item);
       o.rotation.y = (a.x * 7.3 + a.z) % Math.PI;
       o.traverse((c) => (c.castShadow = true));
-      o.position.set(a.x, a.y ?? 0, a.z);
+      this.g.garden.placeOn(o, a.x, a.z, a.y);
       this.g.scene.add(o);
       const p: WorldPickup = { obj: o, x: a.x, z: a.z, taken: false, visible: () => true };
       this.pickups.push(p);
@@ -276,7 +286,7 @@ export class Combat {
         x: a.x,
         z: a.z,
         radius: 1.3,
-        label: () => `${L('Sebrat', 'Take')}: ${a.item === 'shells' ? L('Broky', 'Shells') : a.item === 'ammo762' ? L('Zásobník 7,62 mm', '7.62 mm magazine') : a.item === 'arrow' ? L('Toulec se šípy', 'Quiver of arrows') : L('Zásobník 9 mm', '9 mm magazine')} ×${left}`,
+        label: () => `${L('Sebrat', 'Take')}: ${a.item === 'shells' ? L('Broky', 'Shells') : a.item === 'ammo762' ? L('Zásobník 7,62 mm', '7.62 mm magazine') : a.item === 'arrow' ? L('Toulec se šípy', 'Quiver of arrows') : L('Zásobník do pistole', 'Pistol magazine')} ×${left}`,
         enabled: () => !p.taken,
         act: () => {
           // the quiver of arrows: the quiver itself first (worn straight away when there is a place for it)
@@ -507,6 +517,15 @@ export class Combat {
   /** ammo item a gun takes (the bow: the picked arrow kind; out of it → any other kind she has) */
   private ammoItemOf(id: WeaponId): string | undefined {
     const def = WEAPONS[id];
+    if (id === 'shotgun') {
+      // out of the picked kind with an empty gun → switch to the other kind she has
+      const inv = this.g.state.inventory;
+      if (inv.count(this.shellType) <= 0 && this.mag.shotgun <= 0) {
+        const other = SHELLS.find((a) => inv.count(a) > 0);
+        if (other) this.shellType = other;
+      }
+      return this.shellType;
+    }
     if (id !== 'bow') return def.ammoItem;
     const inv = this.g.state.inventory;
     if (inv.count(this.arrowType) <= 0) {
@@ -518,7 +537,6 @@ export class Combat {
 
   private ammoOf(id: WeaponId): number {
     const a = this.ammoItemOf(id);
-    if (id === 'shotgun') return this.g.state.inventory.count('shells') + this.g.state.inventory.count('magnum');
     return a ? this.g.state.inventory.count(a) : 0;
   }
 
@@ -541,6 +559,34 @@ export class Combat {
     this.reloadT = 0; // a reload in progress would still put the old kind on the string
     events.emit('toast', { text: `🏹 ${t(ITEMS[next].name)} (${inv.count(next)})`, kind: 'info' });
     this.reload();
+  }
+
+  /** shell kind picked for the shotgun (R cycles when she has both) */
+  shellType: 'shells' | 'magnum' = 'shells';
+
+  /** kind of the shells in the shotgun's tube right now (Magnum ones fire first) */
+  loadedShell(): 'shells' | 'magnum' {
+    return this.magnumIn > 0 ? 'magnum' : this.mag.shotgun > 0 ? 'shells' : this.shellType;
+  }
+
+  /** R with the shotgun and both kinds at hand: unload the tube and load the other kind */
+  private cycleShells(): boolean {
+    const inv = this.g.state.inventory;
+    const have = SHELLS.filter((a) => inv.count(a) > 0 || (a === 'magnum' ? this.magnumIn > 0 : this.mag.shotgun - this.magnumIn > 0));
+    if (have.length < 2) return false;
+    const next = this.shellType === 'magnum' ? 'shells' : 'magnum';
+    if (this.mag.shotgun > 0) {
+      if (this.magnumIn) this.g.gear.giveOrDrop('magnum', this.magnumIn);
+      if (this.mag.shotgun - this.magnumIn) this.g.gear.giveOrDrop('shells', this.mag.shotgun - this.magnumIn);
+      this.mag.shotgun = 0;
+      this.magnumIn = 0;
+    }
+    this.shellType = next;
+    this.reloadT = 0;
+    events.emit('toast', { text: `${next === 'magnum' ? '💥' : '🔴'} ${t(ITEMS[next].name)} (${inv.count(next)})${next === 'magnum' ? L(' – 1,7× zranění', ' – 1.7× damage') : ''}`, kind: 'info' });
+    this.reload();
+    this.refreshHud();
+    return true;
   }
 
   private reload(): void {
@@ -978,7 +1024,11 @@ export class Combat {
       if (i < 10) h('span', 'k', String((i + 1) % 10), s);
       h('span', '', weaponName(id), s);
       const def = WEAPONS[id];
-      if (def.kind === 'gun') h('span', 'a', `${this.mag[id]}/${this.ammoOf(id)}${id === 'bow' ? ` ${ARROW_TAG[this.mag.bow > 0 ? this.nocked : this.arrowType] ?? ''}` : ''}`, s);
+      if (def.kind === 'gun') {
+        const tag = id === 'bow' ? ` ${ARROW_TAG[this.mag.bow > 0 ? this.nocked : this.arrowType] ?? ''}` : id === 'shotgun' ? ` ${SHELL_TAG[this.loadedShell()]}` : '';
+        const a = h('span', `a${id === 'shotgun' && this.loadedShell() === 'magnum' ? ' magnum' : ''}`, `${this.mag[id]}/${this.ammoOf(id)}${tag}`, s);
+        if (id === 'shotgun') a.title = `${t(ITEMS[this.loadedShell()].name)}${this.loadedShell() === 'magnum' ? L(' – 1,7× zranění', ' – 1.7× damage') : ''} · R`;
+      }
     });
   }
 
@@ -1022,7 +1072,7 @@ export class Combat {
       }
       if (inp.wasPressed('KeyR')) {
         if (this.current === 'bow') this.cycleArrows();
-        else this.reload();
+        else if (!(this.current === 'shotgun' && this.cycleShells())) this.reload();
       }
       if (inp.wasPressed('KeyH')) this.heal();
       // dash
@@ -1099,10 +1149,12 @@ export class Combat {
         const need = def.magazine! - this.mag[this.current];
         const n = Math.min(need, this.ammoOf(this.current));
         if (this.current === 'shotgun') {
-          const m = Math.min(n, this.g.state.inventory.count('magnum'));
-          this.g.state.inventory.remove('magnum', m);
-          this.g.state.inventory.remove('shells', n - m);
-          this.magnumIn += m;
+          // (remove() refreshes the HUD, which may switch the picked kind once the pocket is empty – keep it)
+          const kind = this.shellType;
+          if (kind === 'magnum') this.magnumIn += n;
+          this.mag.shotgun += n;
+          this.g.state.inventory.remove(kind, n);
+          this.mag.shotgun -= n;
         } else this.g.state.inventory.remove(this.current === 'bow' ? this.nocked : def.ammoItem!, n);
         this.mag[this.current] += n;
         this.refreshHud();

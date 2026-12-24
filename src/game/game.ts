@@ -137,6 +137,7 @@ export class Game {
 
     for (const def of PICKUPS) {
       const p = new Pickup(def);
+      this.garden.placeOn(p.root, def.x, def.z, def.y);
       this.pickups.push(p);
       this.scene.add(p.root);
       this.interactables.push({
@@ -611,6 +612,11 @@ export class Game {
     this.finale.begin();
   }
 
+  /** the world stands still: paused, or the phone is out (any app, the map, the logbook, settings…) */
+  timeStopped(): boolean {
+    return this.paused || this.hud.window === 'phone';
+  }
+
   private frame(): void {
     this.timer.update();
     const dt = Math.min(this.timer.getDelta(), 0.05);
@@ -637,9 +643,11 @@ export class Game {
     this.hud.setCrosshair(!uiBlocking && !this.camFocus, !this.input.locked && !pad.active(this.input.lastKbm));
     this.rig.look(dt, this.input, pad, !uiBlocking || this.dialog.open);
 
-    // the pause menu puts the sights / binoculars away
-    if (this.paused) this.aim.update(0, true);
-    if (!this.paused) {
+    // the pause menu – and any app on the phone (round 18 #2) – stops the game world: time of day, hunger and cold,
+    // animals, the mutant, timers; it also puts the sights / binoculars away
+    const frozen = this.timeStopped();
+    if (frozen) this.aim.update(0, true);
+    if (!frozen) {
       const aim = uiBlocking ? null : this.aimPoint();
       // Space / pad B: jump outside the fight (in the fight it is the dodge dash)
       this.player.canJump = !uiBlocking && !this.combat.active && !this.dialog.open;

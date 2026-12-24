@@ -1,6 +1,6 @@
 // Aiming down the sights and the binoculars.
 // Right click toggles aim mode (gamepad: hold LT) with any ranged weapon: the view zooms in, look speed drops,
-// shots land tighter and each weapon shows its own sights – pistol iron sights (notch + post), the rifle a scope,
+// shots land tighter and each weapon shows its own sights – pistol iron sights (notch + post), the rifle open iron sights (rear notch + hooded front post),
 // the shotgun a red-dot reflex sight, the bow keeps the crosshair. B (gamepad: d-pad ←) raises the binoculars:
 // strong zoom, the two-circle view and names + distances of the game animals in sight; no shooting meanwhile.
 import * as THREE from 'three';
@@ -10,7 +10,7 @@ import { h } from '../ui/dom';
 import type { Game } from './game';
 import { WEAPONS, type WeaponId } from './weapons';
 
-type SightKind = 'iron' | 'reddot' | 'scope' | 'cross' | 'binos';
+type SightKind = 'iron' | 'rifle' | 'reddot' | 'scope' | 'cross' | 'binos';
 
 interface Sight {
   kind: SightKind;
@@ -28,7 +28,7 @@ interface Sight {
 const SIGHTS: Partial<Record<WeaponId, Sight>> = {
   pistol: { kind: 'iron', fov: 44, dist: 0.05, shoulder: 0.12, look: 0.7, spread: 0.25 },
   shotgun: { kind: 'reddot', fov: 46, dist: 0.05, shoulder: 0.12, look: 0.7, spread: 0.6 },
-  vz58: { kind: 'scope', fov: 22, dist: 0.05, shoulder: 0.12, look: 0.4, spread: 0.12 },
+  vz58: { kind: 'rifle', fov: 34, dist: 0.05, shoulder: 0.12, look: 0.55, spread: 0.16 },
   bow: { kind: 'cross', fov: 42, dist: 2.1, shoulder: 0.5, look: 0.7, spread: 0.3 },
 };
 const BINOS: Sight = { kind: 'binos', fov: 11, dist: 0.05, shoulder: 0.12, look: 0.22, spread: 1 };
@@ -171,7 +171,7 @@ export class Aiming {
       this.shownSize = size;
       this.draw(kind);
     }
-    if (kind === 'iron' || kind === 'reddot') {
+    if (kind === 'iron' || kind === 'rifle' || kind === 'reddot') {
       // a little sway while walking
       const v = g.player.vel.length();
       const bx = Math.sin(this.t * 5.5) * Math.min(1, v / 3) * 5;
@@ -234,6 +234,24 @@ export class Aiming {
         <path d="M${cx - rw},${top + 3 * k} L${cx - nw},${top + 3 * k} L${cx - nw},${top + 24 * k} Q${cx},${top + 30 * k} ${cx + nw},${top + 24 * k} L${cx + nw},${top + 3 * k} L${cx + rw},${top + 3 * k} L${cx + rw + 12 * k},${top + 70 * k} L${cx - rw - 12 * k},${top + 70 * k} Z" fill="#202326" stroke="#30343a" stroke-width="${1.2 * k}"/>
         <circle cx="${cx - nw - 14 * k}" cy="${top + 13 * k}" r="${2.6 * k}" fill="#e9f5d0"/>
         <circle cx="${cx + nw + 14 * k}" cy="${top + 13 * k}" r="${2.6 * k}" fill="#e9f5d0"/>`;
+      this.hint.textContent = '';
+    } else if (kind === 'rifle') {
+      // vz. 58 open sights: the wooden handguard runs to the hooded front post far ahead, the rear sight leaf with its
+      // V notch is close to the eye; the tip of the post sits on the screen centre, level with the leaf's shoulders
+      const k = m / 900;
+      const top = cy;
+      const nw = 26 * k;
+      const rw = 120 * k;
+      const lh = 46 * k;
+      s = `<defs><linearGradient id="rwood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9a6a40"/><stop offset="1" stop-color="#5a3a20"/></linearGradient>
+          <linearGradient id="rsteel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a4e53"/><stop offset="1" stop-color="#1e2023"/></linearGradient></defs>
+        <polygon points="${cx - 12 * k},${top + 34 * k} ${cx + 12 * k},${top + 34 * k} ${cx + 90 * k},${top + lh + 4 * k} ${cx - 90 * k},${top + lh + 4 * k}" fill="url(#rwood)"/>
+        <path d="M${cx - 13 * k},${top + 22 * k} A${13 * k},${13 * k} 0 0 1 ${cx + 13 * k},${top + 22 * k}" fill="none" stroke="#17191b" stroke-width="${3.5 * k}"/>
+        <rect x="${cx - 2.4 * k}" y="${top}" width="${4.8 * k}" height="${26 * k}" fill="#111315"/>
+        <rect x="${cx - 15 * k}" y="${top + 22 * k}" width="${30 * k}" height="${12 * k}" rx="${3 * k}" fill="#17191b"/>
+        <path d="M${cx - rw},${top} L${cx - nw},${top} L${cx},${top + 30 * k} L${cx + nw},${top} L${cx + rw},${top} L${cx + rw + 8 * k},${top + lh} L${cx - rw - 8 * k},${top + lh} Z" fill="#202326" stroke="#3a3f45" stroke-width="${1.4 * k}"/>
+        <polygon points="${cx - rw - 8 * k},${top + lh} ${cx + rw + 8 * k},${top + lh} ${cx + 200 * k},${H} ${cx - 200 * k},${H}" fill="url(#rsteel)"/>
+        <line x1="${cx - rw}" y1="${top + lh + 8 * k}" x2="${cx + rw}" y2="${top + lh + 8 * k}" stroke="#55595e" stroke-width="${1.5 * k}"/>`;
       this.hint.textContent = '';
     } else if (kind === 'reddot') {
       // reflex sight: a dark frame with a faint glass tint and the red dot in the middle, the receiver below
