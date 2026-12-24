@@ -1,4 +1,4 @@
-# Handover – Rabbit Hole (stav k 24. 12. 2026, v0.18.0 – nová zvěř, zbroj 4×3×4, rafinace, udírna, váhy věcí, 3D inventář, dělení stacků)
+# Handover – Rabbit Hole (stav k 24. 12. 2026, v0.18.2 – nová zvěř, zbroj 4×3×4, rafinace, udírna, váhy věcí, 3D inventář, dělení stacků)
 
 Dárková webová hra pro studentku zootechniky (bakalářka o jatečné výtěžnosti králíků). Three.js + TypeScript + Vite,
 vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnice i gamepad (hraje se i na ASUS ROG Ally).
@@ -160,6 +160,7 @@ Uživatel má pár drobných připomínek, které pošle později (zatím nezada
 
 ## Historie posledních verzí
 - v0.18.0 (24. 12.): 3. kolo z Výzkumu (19 bodů + doplňky) – viz `docs/roadmap.md`.
+- v0.18.1–0.18.2 (24. 12.): balanc zvěře – divočák váha 10, šero do 9:30 / od 16:30; jelen váha 7, šero do 9:00 / od 17:00 (za šera ~5–7 % příchodů každý).
 - v0.17.0 (23. 12.): 23 připomínek z Výzkumu – Android telefon (zpět, zprávy, nastavení = pauza, deník, Králíci, odznaky), loot okna, jen nůž,
   pasti, toulce po druzích, karty craftingu + suroviny z víc zvířat, talisman, haraburdí, koš, míření s mířidly, dalekohled, měsíc a hvězdy,
   skrytý Magnum, minihra zpracování králíka. v0.16.1: odznaky podle jména hráče.
