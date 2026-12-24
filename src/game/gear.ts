@@ -8,6 +8,7 @@ import { FISH_PARTS, FOOD, HEALS, ITEMS, TRAP_BROKEN } from '../data/items';
 import { Inventory } from '../core/state';
 import { h } from '../ui/dom';
 import { iconEl } from '../ui/icons';
+import { askQty } from '../ui/qtyDialog';
 import { GARDEN_HALF, HOUSE_SPOTS, LAYOUT } from '../world/garden';
 import { box, cyl, drawerModel, group, rng } from '../world/lowpoly';
 import { itemModel } from '../world/itemModels';
@@ -284,6 +285,8 @@ export class Gear {
   /** the kitchen fridge: food storage (+ a snack twice a day, see Vitals) */
   readonly fridge = new Inventory(24);
   private sel = -1;
+  /** pick-and-put in the inventory: move the whole stack or one piece (round 18) */
+  private selQty = Infinity;
   private rand = rng(4242);
 
   /** the smokehouse by the woodpile (built at the workbench) */
@@ -755,13 +758,16 @@ export class Gear {
   }
 
   /** Move / merge / swap two inventory slots. */
-  private moveSlot(a: number, b: number): void {
+  private moveSlot(a: number, b: number, n = Infinity): void {
     const inv = this.g.state.inventory;
     if (a === b) return;
     const A = inv.slots[a];
     const B = inv.slots[b];
     if (!A) return;
-    if (B && B.id === A.id) {
+    if (n < A.count) {
+      // only part of the stack: onto an empty slot or the same kind of thing
+      if (!this.splitInto(inv, a, inv, b, n, false)) return;
+    } else if (B && B.id === A.id) {
       const k = Math.min(ITEMS[A.id].maxStack - B.count, A.count);
       B.count += k;
       A.count -= k;
@@ -777,6 +783,54 @@ export class Gear {
 
   private canDrop(id: string): boolean {
     return id !== 'hammer' || this.g.state.phase !== 'collect';
+  }
+
+  /** move `n` pieces of stack `i` onto slot `j` (empty or the same kind) – returns false when nothing moved.
+   *  `room` = also respect what she can carry (ammo / arrows going into the backpack) */
+  private splitInto(fa: Inventory, i: number, ta: Inventory, j: number, n: number, room: boolean): boolean {
+    const A = fa.slots[i];
+    if (!A) return false;
+    const B = ta.slots[j];
+    if (B && B.id !== A.id) {
+      events.emit('toast', { text: L('Část balíku jde jen na volné políčko nebo ke stejné věci.', 'Part of a stack only goes onto a free slot or onto the same thing.'), kind: 'bad' });
+      return false;
+    }
+    let k = Math.min(n, A.count, ITEMS[A.id].maxStack - (B?.count ?? 0));
+    if (room) k = Math.min(k, this.g.state.inventory.room(A.id));
+    if (k <= 0) {
+      events.emit('toast', { text: room && this.g.state.inventory.room(A.id) <= 0 ? this.ammoFullMsg(A.id) : L('Už se tam nic nevejde.', 'No more room there.'), kind: 'bad' });
+      return false;
+    }
+    if (B) B.count += k;
+    else ta.slots[j] = { id: A.id, count: k };
+    A.count -= k;
+    if (A.count <= 0) fa.slots[i] = null;
+    return true;
+  }
+
+  /** how many of this fit on one slot (in the backpack ammo / arrows are also limited by what she can carry) */
+  stackMax(id: string, backpack: boolean): number {
+    const max = ITEMS[id]?.maxStack ?? 1;
+    const cap = backpack ? this.ammoCap(id) : Infinity;
+    return Number.isFinite(cap) ? Math.max(1, Math.min(max, cap)) : max;
+  }
+
+  /** count "n/max" and a thin fill bar in a slot: how many fit on one slot (round 18) */
+  stackBadge(sl: HTMLElement, id: string, count: number, backpack: boolean): void {
+    const max = this.stackMax(id, backpack);
+    if (max <= 1 && count <= 1) return;
+    const n = h('div', 'n mx', undefined, sl);
+    n.innerHTML = `${count}<i>/${max}</i>`;
+    const bar = h('div', 'stk', undefined, sl);
+    const b = h('b', count >= max ? 'full' : '', undefined, bar);
+    b.style.width = `${Math.min(100, (count / max) * 100)}%`;
+  }
+
+  /** "per slot: max N" (+ the carry limit for ammo) for tooltips and descriptions */
+  stackTip(id: string): string {
+    const max = ITEMS[id]?.maxStack ?? 1;
+    const cap = this.ammoCap(id);
+    return `${L('Na políčko: max', 'Per slot: max')} ${max} ${L('ks', 'pcs')}${Number.isFinite(cap) ? ` · ${L('uneseš celkem', 'you can carry')} ${cap}` : ''}`;
   }
 
   // ------------------------------------------------------------------ drag & drop
@@ -856,7 +910,14 @@ export class Gear {
       return;
     }
     if ('inv' in from) {
-      if (tg.inv !== undefined) this.moveSlot(from.inv, tg.inv);
+      const A = inv.slots[from.inv];
+      const B = tg.inv !== undefined ? inv.slots[tg.inv] : null;
+      // a stack onto a free slot / the same thing (or out of the window): ask how many
+      const ask = !!A && A.count > 1 && (tg.out || (tg.inv !== undefined && tg.inv !== from.inv && (!B || B.id === A.id)));
+      if (tg.inv !== undefined) {
+        if (ask) askQty(t(ITEMS[id].name), A!.count, (n) => this.moveSlot(from.inv, tg.inv!, n));
+        else this.moveSlot(from.inv, tg.inv);
+      }
       else if (tg.mnt) {
         if (GEAR[id]?.slot === 'mod') this.attachMod(from.inv, tg.mnt[0], tg.mnt[1]);
         else nope();
@@ -867,7 +928,8 @@ export class Gear {
           else this.equipFromSlot(from.inv);
         } else nope();
       } else if (tg.out) {
-        if (this.canDrop(id)) this.drop(from.inv, inv.slots[from.inv]?.count ?? 1);
+        if (this.canDrop(id) && ask) askQty(t(ITEMS[id].name), A!.count, (n) => this.drop(from.inv, n));
+        else if (this.canDrop(id)) this.drop(from.inv, inv.slots[from.inv]?.count ?? 1);
         else events.emit('toast', { text: L('Kladivo budeš ještě potřebovat.', 'You will still need the hammer.'), kind: 'bad' });
       }
     } else if ('mnt' in from) {
@@ -989,19 +1051,22 @@ export class Gear {
       slot.onclick = (e) => {
         if (this.swallowClick) return;
         // gamepad / keyboard "click" (detail 0) with an item picked up: put it here
-        if (e.detail === 0 && this.sel >= 0 && this.sel !== i) return this.moveSlot(this.sel, i);
+        if (e.detail === 0 && this.sel >= 0 && this.sel !== i) return this.moveSlot(this.sel, i, this.selQty);
         this.sel = this.sel === i || !s ? -1 : i;
+        this.selQty = Infinity;
         this.g.hud.refresh();
       };
       if (!s) return;
       const d = ITEMS[s.id];
       iconEl(s.id, slot);
-      if (s.count > 1) h('div', 'n', String(s.count), slot);
+      this.stackBadge(slot, s.id, s.count, true);
+      slot.title = `${t(d.name)}\n${this.stackTip(s.id)}`;
       slot.addEventListener('pointerdown', (e) => this.startDrag(e, { inv: i }, s.id));
       slot.addEventListener('mouseenter', () => {
         desc.innerHTML = '';
         h('b', '', t(d.name), desc);
         desc.append(' — ' + t(d.desc));
+        h('div', 'small stk-tip', this.stackTip(s.id), desc).style.cssText = 'font-size:11px;color:var(--ink-dim);margin-top:2px';
       });
     });
     const s = this.sel >= 0 ? inv.slots[this.sel] : null;
@@ -1010,6 +1075,17 @@ export class Gear {
       desc.innerHTML = '';
       h('b', '', t(d.name), desc);
       desc.append(' — ' + t(d.desc));
+      h('div', 'small stk-tip', this.stackTip(s.id), desc).style.cssText = 'font-size:11px;color:var(--ink-dim);margin-top:2px';
+      // pick-and-put (gamepad A, then A on another slot): the whole stack or one piece
+      if (s.count > 1)
+        for (const [q, txt] of [[Infinity, L('Přesunout vše', 'Move all')], [1, L('Přesunout 1 ks', 'Move 1 pc')]] as const) {
+          const b = h('button', this.selQty === q ? 'fsel' : '', `${txt}${this.selQty === q ? ' ✓' : ''}`, acts);
+          b.title = L('Pak vyber políčko (ovladač A), kam věc přesunout.', 'Then pick the slot (gamepad A) to move it to.');
+          b.onclick = () => {
+            this.selQty = q;
+            this.g.hud.refresh();
+          };
+        }
       if (GEAR[s.id]) h('button', 'primary', GEAR[s.id].slot === 'mod' ? L('Pověsit na batoh / opasek', 'Hang on pack / belt') : L('Obléct / nasadit', 'Equip'), acts).onclick = () => this.equipFromSlot(this.sel);
       if (GEAR[s.id]) h('span', 'small', `${GEAR[s.id].weight.toFixed(2).replace(/0$/, '').replace('.', L(',', '.'))} kg`, acts).style.cssText = 'align-self:center;color:var(--ink-dim)';
       if (HEALS[s.id])
@@ -1349,7 +1425,7 @@ export class Gear {
     const inv = this.g.state.inventory;
     /** move a whole stack (as much as fits) from one inventory to the other */
     const noPut = () => events.emit('toast', { text: L('Sem se věci nevracejí.', 'Things do not go back in here.'), kind: 'bad' });
-    const move = (from: Inventory, to: Inventory, i: number) => {
+    const move = (from: Inventory, to: Inventory, i: number, n = Infinity) => {
       const s = from.slots[i];
       if (!s) return;
       if (o.takeOnly && to === st) return noPut();
@@ -1357,7 +1433,7 @@ export class Gear {
         events.emit('toast', { text: L('Kladivo budeš ještě potřebovat.', 'You will still need the hammer.'), kind: 'bad' });
         return;
       }
-      const k = to.add(s.id, s.count);
+      const k = to.add(s.id, Math.min(n, s.count));
       if (k <= 0) events.emit('toast', { text: L('Už se tam nic nevejde.', 'No more room there.'), kind: 'bad' });
       s.count -= k;
       if (s.count <= 0) from.slots[i] = null;
@@ -1366,12 +1442,21 @@ export class Gear {
       this.g.hud.refresh();
     };
     /** move / merge / swap one slot onto another – inside one side or across (drag & drop, rearrange mode) */
-    const place = (fa: Inventory, i: number, ta: Inventory, j: number) => {
+    const place = (fa: Inventory, i: number, ta: Inventory, j: number, n = Infinity) => {
       const A = fa.slots[i];
       if (!A || (fa === ta && i === j)) return;
       if (o.takeOnly && ta === st && fa !== st) return noPut();
       if (fa === inv && ta !== inv && !this.canDrop(A.id)) {
         events.emit('toast', { text: L('Kladivo budeš ještě potřebovat.', 'You will still need the hammer.'), kind: 'bad' });
+        return;
+      }
+      if (n < A.count) {
+        // part of the stack (chosen in the "how many?" dialog)
+        if (this.splitInto(fa, i, ta, j, n, ta === inv && fa !== inv)) {
+          this.g.sfx('ui_click');
+          events.emit('inventoryChanged');
+        }
+        this.g.hud.refresh();
         return;
       }
       const B = ta.slots[j];
@@ -1459,25 +1544,52 @@ export class Gear {
           };
           if (!s) return;
           iconEl(s.id, sl);
-          if (s.count > 1) h('div', 'n', String(s.count), sl);
-          sl.title = t(ITEMS[s.id].name);
+          this.stackBadge(sl, s.id, s.count, side === 'inv');
+          sl.title = `${t(ITEMS[s.id].name)}\n${this.stackTip(s.id)}`;
           sl.addEventListener('pointerdown', (e) => this.storeDrag(e, s.id, (x, y) => {
             const tg = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-st]');
             if (!tg) return;
             const [ts, tj] = tg.dataset.st!.split(':');
-            place(src, i, sides[ts as 'inv' | 'st'], +tj);
+            const ta = sides[ts as 'inv' | 'st'];
+            const B = ta.slots[+tj];
+            // a stack onto a free slot / the same thing: how many?
+            if (s.count > 1 && !(ta === src && +tj === i) && (!B || B.id === s.id) && !(o.takeOnly && ta === st && src !== st))
+              askQty(t(ITEMS[s.id].name), s.count, (n) => place(src, i, ta, +tj, n));
+            else place(src, i, ta, +tj);
           }));
         });
         return c;
       };
       col(L('Batoh', 'Backpack'), 'inv');
       col(o.name, 'st');
+      // the picked stack (pick-and-put mode / gamepad): send all of it or one piece to the other side
+      const ps = picked ? sides[picked.side].slots[picked.i] : null;
+      if (picked && ps) {
+        const p0 = picked;
+        const bar = h('div', 'acts pickbar', undefined, el);
+        bar.style.cssText = 'margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap';
+        h('span', 'small', `${L('Vybráno', 'Picked')}: ${t(ITEMS[ps.id].name)} ×${ps.count} · ${this.stackTip(ps.id)}`, bar).style.cssText = 'font-size:12px;color:var(--ink-dim)';
+        const to = p0.side === 'inv' ? st : inv;
+        const arrow = p0.side === 'inv' ? '→' : '←';
+        h('button', 'primary', `${L('Přesunout vše', 'Move all')} ${arrow}`, bar).onclick = () => {
+          picked = null;
+          move(sides[p0.side], to, p0.i);
+        };
+        if (ps.count > 1)
+          h('button', '', `${L('Přesunout 1 ks', 'Move 1 pc')} ${arrow}`, bar).onclick = () => {
+            move(sides[p0.side], to, p0.i, 1);
+            if (!sides[p0.side].slots[p0.i]) picked = null;
+            this.g.hud.refresh();
+          };
+      }
       const acts = h('div', 'acts', undefined, el);
       acts.style.marginTop = '10px';
       o.acts?.(acts, move);
     };
     if (o.sfx) this.g.sfx(o.sfx);
     this.g.hud.openCustom('', render);
+    // storage and loot windows stop game time (round 18)
+    this.g.hud.stopsTime = true;
   }
 
   /** storage windows: 'move' = a click sends the stack across, 'arrange' = pick up and put down anywhere */

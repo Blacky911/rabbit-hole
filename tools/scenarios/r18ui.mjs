@@ -34,12 +34,12 @@ export default async function (page, out) {
   ok('2 clock runs without the phone', t1 > t0, `${t0}→${t1}`);
   ok('2 clock stops with the phone open (map, badges)', tp1 === tp0 && tp2 === tp0, `${tp0}→${tp1}→${tp2}`);
   ok('2 clock runs again after closing', t2 > tp2, `${tp2}→${t2}`);
-  // inventory does not stop it
+  // since round 18b the inventory stops time too
   await g(() => window.__game.hud.openWindow('inventory'));
   const ti0 = await g(() => window.__game.env.min);
   await page.waitForTimeout(1500);
   const ti1 = await g(() => window.__game.env.min);
-  ok('2 inventory keeps time running', ti1 > ti0, `${ti0}→${ti1}`);
+  ok('2 inventory stops time too', ti1 === ti0, `${ti0}→${ti1}`);
 
   // ---- 10 3D figure + 5 the bin
   await g(() => { const gm = window.__game; const inv = gm.state.inventory; inv.add('scrap', 3); inv.add('vest', 1); inv.add('pot', 1); gm.gear.wear('vest'); gm.gear.wear('pot'); gm.hud.refresh(); });

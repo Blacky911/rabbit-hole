@@ -173,9 +173,13 @@ export default async function (page, out) {
   const fil = await g(() => window.__game.state.inventory.slots.findIndex((s) => s && s.id === 'fillet'));
   const lastInv = await g(() => window.__game.state.inventory.size - 1);
   await dragTo(await center(`[data-st="inv:${fil}"]`), await center(`[data-st="inv:${lastInv}"]`));
+  await g(() => document.querySelector('.qty-dlg .qbtns button')?.click()); // round 18: "how many?" → Move all
+  await page.waitForTimeout(200);
   const st1 = await g(() => ({ at: window.__game.state.inventory.slots.findIndex((s) => s && s.id === 'fillet'), stored: window.__game.gear.storage.count('fillet') }));
   ok('12 drag within the backpack', st1.at === lastInv && st1.stored === 0, JSON.stringify(st1));
   await dragTo(await center(`[data-st="inv:${lastInv}"]`), await center(`[data-st="st:5"]`));
+  await g(() => document.querySelector('.qty-dlg .qbtns button')?.click()); // round 18: "how many?" → Move all
+  await page.waitForTimeout(200);
   const st2 = await g(() => ({ slot5: window.__game.gear.storage.slots[5]?.id }));
   ok('12 drag into a chosen dresser slot', st2.slot5 === 'fillet', JSON.stringify(st2));
   await page.click('.stwin .modes button:nth-child(2)');
