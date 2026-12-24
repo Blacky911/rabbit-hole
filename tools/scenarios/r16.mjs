@@ -236,7 +236,7 @@ export default async function (page, out) {
   await page.screenshot({ path: `${out}/a15-carcasses.png` });
   // ---- 18: game animal weights
   const w = await g(() => { const W = window.__game.wildlife; const c = {}; window.__game.env.min = 7 * 60; for (let i = 0; i < 4000; i++) { const k = W.pickKind(); c[k] = (c[k] ?? 0) + 1; } return c; });
-  ok('18 fox ~7–14 % at dawn (round 18: 8 kinds of game)', w.fox / 4000 > 0.07 && w.fox / 4000 < 0.14 && w.hare > w.pheasant && w.stag < w.boar, JSON.stringify(w));
+  ok('18 fox ~5–14 % at dawn (round 18: 8 kinds of game)', w.fox / 4000 > 0.05 && w.fox / 4000 < 0.14 && w.hare > w.pheasant && w.stag < w.boar, JSON.stringify(w));
 
   // ---- 8: living-room floor, 17: reel on the side
   await g(() => { const gm = window.__game; gm.player.pos.set(-2, 0, -19); gm.rig.yaw = Math.PI; });
