@@ -163,7 +163,16 @@ výzkumné jsou vypnuté, když `research.raising` chybí) a jak udělat vlastn�
 - Králíci v boxech jsou „životy“; hlad a zima smrtící (`vitals.floor = 0`), vzácná munice (občasné dávky), skóre = přežité noci (žebříček v localStorage).
 
 ## Odložené drobnosti
-Uživatel má pár drobných připomínek, které pošle později (zatím nezadané) – až přijdou, zpracovat jako běžný číslovaný seznam.
+Uživatel má další připomínky (pošle v novém vlákně) – zpracovat jako běžný číslovaný seznam.
+
+Otevřené otázky z v0.19.0 (čekají na odpověď uživatele, nic neimplementovat bez dohody):
+- Oprava opotřebeného oblečení/zbroje zatím neexistuje (stav jen klesá) – chce ji? (např. recept v dílně / šicí sada).
+- Sumka na munici je jedna obecná (+1 zásobník pro všechny druhy). Uživatel psal „sumky na samopal/pistoli/broky“ – možná chtěl samostatné.
+- Fullscreen: Esc v Chrome/Edge zůstává hře (Keyboard Lock), ven = podržet Esc nebo F; ve Firefoxu Esc ukončí fullscreen + pauza. Návrh – potvrdit.
+- Aréna záměrně dál dává plnou zbraň + plnou kapsu (limit munice se tam neuplatňuje).
+- Text tlačítka v boxu zkrácen na „Vyčistit box“ (místo „Vyčistit a podestlat“).
+- Poslední plná regrese (v0.19.0) prošla: r19, r18ui, r18ui2, r16, r17a, r18gear, r18content, r18wild, inv, save, r6, r7, finalday,
+  full (+TESTER), survival, gear2, farm, arena, padtest, padsurv.
 
 ## Historie posledních verzí
 - v0.19.0 (25. 12.): 4. kolo z Výzkumu (13 bodů) – viz `docs/roadmap.md`.
