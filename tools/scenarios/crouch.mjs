@@ -1,12 +1,12 @@
 // Crouch (Ctrl / C toggle, Space stands up), slower sneaking, game animals notice her late, silent double hit,
-// animals getting round the house / greenhouse / shed corners.  Run with MODE=survival (daytime garden with game).
+// animals getting round the house / greenhouse / shed corners.  Run with MODE=free (daytime garden with game).
 export default async function (page, out) {
   const g = (fn, arg) => page.evaluate(fn, arg);
   const ok = (name, cond, extra = '') => console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`);
-  await page.waitForFunction(() => window.__game?.survival && document.querySelector('.window.surv'));
-  await page.locator('.surv button', { hasText: 'Začít' }).click();
+  await page.waitForFunction(() => window.__game?.farm && document.querySelector('.window.farmstart'));
+  await page.locator('.farmstart button.primary', { hasText: 'Začít s plemenem' }).click();
   for (let i = 0; i < 40; i++) {
-    const s = await g(() => ({ d: window.__game.dialog.open, b: window.__game.survival.busy }));
+    const s = await g(() => ({ d: window.__game.dialog.open, b: window.__game.farm.busy }));
     if (!s.d && !s.b) break;
     await g(() => { window.__game.dialog.advance(); window.__game.dialog.advance(); });
     await page.waitForTimeout(200);

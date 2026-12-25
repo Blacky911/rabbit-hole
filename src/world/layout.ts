@@ -47,4 +47,6 @@ export const PROP_ZONES = {
   doghouse: { x: HX - 4.6, z: HZ + 8.0, w: 1.4, d: 1.6 },
   clothesline: { x: HX - 9, z: HZ + LAYOUT.house.d / 2 + 5, w: 5.4, d: 1.4 },
   table: { x: LAYOUT.hutch.x + 3.5, z: LAYOUT.hutch.z + 4.5, w: 2.2, d: 1.4 },
+  /** the junk hole in the north-west corner (east of the dwarf spruces): dig for scrap with the shovel */
+  hole: { x: -26, z: -36.5, w: 2.4, d: 2.4 },
 };

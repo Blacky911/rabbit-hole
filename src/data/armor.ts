@@ -159,7 +159,11 @@ export const CARRY_NEW: NewItem[] = [
   { id: 'duckpouch', cat: 'upgrade', stack: 1, color: '#8a8478', glyph: '▪', cs: 'Kachní brašnička', en: 'Duck pouch', descCs: 'Modul: +2 místa, skoro nic neváží.', descEn: 'Module: +2 slots, weighs next to nothing.' },
   { id: 'badgerpouch', cat: 'upgrade', stack: 1, color: '#8a8680', glyph: '■', cs: 'Jezevčí brašna', en: 'Badger pouch', descCs: 'Modul: +3 místa.', descEn: 'Module: +3 slots.' },
   { id: 'boarpack', cat: 'upgrade', stack: 1, color: '#3d3229', glyph: '■', cs: 'Kančí torna', en: 'Boar-hide pannier', descCs: 'Modul: +5 míst.', descEn: 'Module: +5 slots.' },
-  { id: 'bigammo', cat: 'upgrade', stack: 1, color: '#5a3d27', glyph: '▤', cs: 'Velká sumka', en: 'Big ammo pouch', descCs: 'Modul: +2 zásobníky / 8 broků.', descEn: 'Module: +2 magazines / 8 shells.' },
+  { id: 'bigammo', cat: 'upgrade', stack: 1, color: '#5a3d27', glyph: '▤', cs: 'Velká sumka na pistoli', en: 'Big pistol pouch', descCs: 'Modul: +2 zásobníky do pistole (9 mm).', descEn: 'Module: +2 pistol magazines (9 mm).' },
+  { id: 'bigammo762', cat: 'upgrade', stack: 1, color: '#4a5530', glyph: '▤', cs: 'Velká sumka na samopal', en: 'Big rifle pouch', descCs: 'Modul: +2 zásobníky do samopalu (7,62).', descEn: 'Module: +2 rifle magazines (7.62).' },
+  { id: 'bigammoshell', cat: 'upgrade', stack: 1, color: '#6a2e26', glyph: '▤', cs: 'Velká sumka na broky', en: 'Big shell pouch', descCs: 'Modul: +8 broků.', descEn: 'Module: +8 shells.' },
+  { id: 'pouch762', cat: 'upgrade', stack: 1, color: '#5a6a3a', glyph: '▤', cs: 'Sumka na samopal', en: 'Rifle pouch', descCs: 'Modul na batoh nebo opasek: +1 zásobník do samopalu (30 nábojů 7,62).', descEn: 'Module for a pack or belt: +1 rifle magazine (30 rounds of 7.62).' },
+  { id: 'pouchshell', cat: 'upgrade', stack: 1, color: '#7a3a2e', glyph: '▤', cs: 'Sumka na broky', en: 'Shell pouch', descCs: 'Modul na batoh nebo opasek: +4 broky.', descEn: 'Module for a pack or belt: +4 shells.' },
   { id: 'stagbelt', cat: 'upgrade', stack: 1, color: '#7a4a2e', glyph: '━', cs: 'Jelení opasek', en: 'Stag-hide belt', descCs: 'Opasek s 5 úchyty, přezka z paroží.', descEn: 'Belt with 5 mounts, an antler buckle.' },
   { id: 'badgerlegbag', cat: 'upgrade', stack: 1, color: '#6a6660', glyph: '▥', cs: 'Jezevčí stehenní brašna', en: 'Badger thigh bag', descCs: 'Na nohu: +4 místa.', descEn: 'On the leg: +4 slots.' },
 ];

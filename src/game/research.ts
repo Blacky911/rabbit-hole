@@ -174,7 +174,7 @@ export class Research {
 
   /** compost spread on the beds: the picked carrots sprout again (not on the final weighing day) */
   regrowCarrots(): number {
-    if (this.raising ? this.raising.finished : !this.g.farm && !this.g.survival) return 0;
+    if (this.raising ? this.raising.finished : !this.g.farm) return 0;
     let n = 0;
     for (const c of this.carrots)
       if (!c.avail) {
@@ -185,9 +185,8 @@ export class Research {
     return n;
   }
 
-  /** a new day's carrots, kale, dandelions and junk (also used by the free-play farm) */
+  /** a new day's carrots, kale and dandelions (also used by the free-play farm) */
   spawnSessionFood(): void {
-    this.g.gear.spawnScrap();
     if (this.raising?.finished) {
       // final weighing day: no more feeding – nothing grows back
       for (const c of [...this.carrots, ...this.kales, ...this.dandelions]) {

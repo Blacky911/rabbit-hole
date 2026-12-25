@@ -831,11 +831,15 @@ export class Player {
       badgerpouch: [0.075, 0.075, 0.045, '#8a8680'],
       boarpack: [0.1, 0.09, 0.06, '#3d3229'],
       bigammo: [0.075, 0.075, 0.055, '#5a3d27'],
+      bigammo762: [0.075, 0.075, 0.055, '#4a5530'],
+      bigammoshell: [0.075, 0.075, 0.055, '#6a2e26'],
+      pouch762: [0.06, 0.07, 0.05, '#5a6a3a'],
+      pouchshell: [0.06, 0.07, 0.05, '#7a3a2e'],
     };
     const [w, hh, d, c] = size[id] ?? [0.05, 0.05, 0.04, '#7a5a3a'];
     g.add(mesh(new THREE.BoxGeometry(w, hh, d), mat(c), 0, 0, d / 2));
     g.add(mesh(new THREE.BoxGeometry(w * 1.04, hh * 0.32, d * 1.06), mat('#5a3a1e'), 0, hh * 0.36, d / 2));
-    if (id === 'pouch' || id === 'bigammo') for (let k = 0; k < 3; k++) g.add(mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.02, 5), mat('#c23b2f'), (k - 1) * 0.015, hh * 0.55, d * 0.6));
+    if (/^(pouch|bigammo)/.test(id)) for (let k = 0; k < 3; k++) g.add(mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.02, 5), mat('#c23b2f'), (k - 1) * 0.015, hh * 0.55, d * 0.6));
     return g;
   }
 
@@ -1565,6 +1569,35 @@ export class Player {
         mix(this.kneeR, 'x', lerp(0.1, 0.1, 0.35));
         break;
       }
+      case 'dig': {
+        // shovel work, one swing per 1.25 s: thrust the blade down, lever it, lift and toss the dirt aside, back
+        const u = (T % 1.25) / 1.25;
+        const keys: [number, number, number, number, number][] = [
+          // u, arms x, torso x (bend), torso y (twist), knees
+          [0, -0.9, 0.15, 0, 0.15],
+          [0.3, -0.45, 0.5, 0, 0.55],
+          [0.55, -0.85, 0.3, 0, 0.35],
+          [0.8, -1.5, 0.05, 0.55, 0.15],
+          [1, -0.9, 0.15, 0, 0.15],
+        ];
+        let i = 0;
+        while (i < keys.length - 2 && u > keys[i + 1][0]) i++;
+        const a = keys[i];
+        const b = keys[i + 1];
+        const k = (u - a[0]) / (b[0] - a[0]);
+        const v = (j: number) => a[j] + (b[j] - a[j]) * k;
+        mix(this.armR, 'x', v(1));
+        mix(this.elbowR, 'x', -0.35);
+        mix(this.armL, 'x', v(1) - 0.25);
+        mix(this.elbowL, 'x', -0.6);
+        mix(this.torso, 'x', v(2));
+        mix(this.torso, 'y', v(3));
+        mix(this.legL, 'x', -0.35);
+        mix(this.legR, 'x', 0.15);
+        mix(this.kneeL, 'x', v(4));
+        mix(this.kneeR, 'x', v(4) * 0.7);
+        break;
+      }
       case 'climb': {
         // hand over hand, foot over foot
         const c = Math.sin(T * 6);
@@ -1612,4 +1645,4 @@ export class Player {
   }
 }
 
-export type PlayerAct = 'none' | 'kneel' | 'kneelLow' | 'bend' | 'throw' | 'give' | 'cast' | 'rod' | 'reel' | 'show' | 'chop' | 'climb' | 'pick' | 'sit';
+export type PlayerAct = 'none' | 'kneel' | 'kneelLow' | 'bend' | 'throw' | 'give' | 'cast' | 'rod' | 'reel' | 'show' | 'chop' | 'dig' | 'climb' | 'pick' | 'sit';

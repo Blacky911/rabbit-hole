@@ -1,12 +1,12 @@
 // Modular carrying (packs / belts with mounts, modules, thigh bag, weight → speed), rod & smoker as items,
-// old-save migration, bow draw + arrow kinds (damage, loot, R cycles).  Run with MODE=survival.
+// old-save migration, bow draw + arrow kinds (damage, loot, R cycles).  Run with MODE=free.
 export default async function (page, out) {
   const g = (fn, arg) => page.evaluate(fn, arg);
   const ok = (name, cond, extra = '') => console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`);
-  await page.waitForFunction(() => window.__game?.survival && document.querySelector('.window.surv'));
-  await page.locator('.surv button', { hasText: 'Začít' }).click();
+  await page.waitForFunction(() => window.__game?.farm && document.querySelector('.window.farmstart'));
+  await page.locator('.farmstart button.primary', { hasText: 'Začít s plemenem' }).click();
   for (let i = 0; i < 40; i++) {
-    const s = await g(() => ({ d: window.__game.dialog.open, b: window.__game.survival.busy }));
+    const s = await g(() => ({ d: window.__game.dialog.open, b: window.__game.farm.busy }));
     if (!s.d && !s.b) break;
     await g(() => { window.__game.dialog.advance(); window.__game.dialog.advance(); });
     await page.waitForTimeout(200);
@@ -91,7 +91,7 @@ export default async function (page, out) {
   const craft = await g(() => { const { RECIPES } = window.__gearRecipes ?? {}; return true; });
   void craft;
 
-  // the test runs long: keep her fed (hunger kills in survival) and the day from ending
+  // the test runs long: keep her fed (hunger drains HP) and the day from ending
   await g(() => { const gm = window.__game; setInterval(() => { gm.vitals.food = gm.vitals.warm = 100; gm.combat.hp = 100; gm.env.min = Math.min(gm.env.min, 12 * 60); }, 200); });
   const cap = await g(() => {
     const inv = window.__game.state.inventory;
@@ -149,7 +149,7 @@ export default async function (page, out) {
       while (performance.now() - t0 < hold) { maxDraw = Math.max(maxDraw, c.drawT); unpause(); gm.input.mouseDown = true; gm.rig.yaw = gm.rig.targetYaw = 0; await new Promise((r) => setTimeout(r, 30)); }
       gm.input.mouseDown = false;
       for (let i = 0; i < 40 && a.hp === 999; i++) { unpause(); await new Promise((r) => setTimeout(r, 50)); }
-      return { dmg: +(999 - a.hp).toFixed(1), spoiled: !!a.spoiled, nocked: c.nocked, fr: frames.filter((f, i, a) => i === 0 || f !== a[i - 1]).slice(-20).join(' '), paused, win: gm.hud.window, dlg: gm.dialog.open, st: gm.survival.state, ph: gm.state.phase, en: gm.input.enabled, dead: gm.player.dead, magBefore, magAfter: c.mag.bow, cur: c.current, maxDraw: +maxDraw.toFixed(2), inv: gm.state.inventory.count(type), fired: frames.slice(fStart).some((f) => f.endsWith('0')), aim: gm.aimTarget().toArray().map((v) => +v.toFixed(1)) };
+      return { dmg: +(999 - a.hp).toFixed(1), spoiled: !!a.spoiled, nocked: c.nocked, fr: frames.filter((f, i, a) => i === 0 || f !== a[i - 1]).slice(-20).join(' '), paused, win: gm.hud.window, dlg: gm.dialog.open, st: gm.state.phase, ph: gm.state.phase, en: gm.input.enabled, dead: gm.player.dead, magBefore, magAfter: c.mag.bow, cur: c.current, maxDraw: +maxDraw.toFixed(2), inv: gm.state.inventory.count(type), fired: frames.slice(fStart).some((f) => f.endsWith('0')), aim: gm.aimTarget().toArray().map((v) => +v.toFixed(1)) };
     };
     const quick = await shoot(150, 'arrow');
     const full = await shoot(2500, 'arrow');

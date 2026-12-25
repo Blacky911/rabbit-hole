@@ -10,7 +10,7 @@ export const MARKER_KINDS = {
   sleep: { color: '#ffffff', shape: 'dot', cs: 'Spánek', en: 'Sleep' },
   enemy: { color: '#ff3b30', shape: 'dot', cs: 'Mutant', en: 'Mutant' },
   max: { color: '#a0572a', shape: 'dot', cs: 'Max', en: 'Max' },
-  junk: { color: '#9aa3a9', shape: 'square', cs: 'Haraburdí (šrot, hadry…)', en: 'Junk (scrap, rags…)' },
+  junk: { color: '#9aa3a9', shape: 'square', cs: 'Díra se šrotem (lopata)', en: 'Scrap hole (shovel)' },
   pellets: { color: '#9c7b4a', shape: 'square', cs: 'Granule a seno', en: 'Pellets & hay' },
   water: { color: '#4aa3df', shape: 'square', cs: 'Voda', en: 'Water' },
   dandelion: { color: '#f2d23b', shape: 'dot', cs: 'Pampelišky', en: 'Dandelions' },

@@ -17,9 +17,8 @@ type Catch = { id: string | null; junk?: [string, string] };
 /** what bites: nothing ~18 %, junk ~17 %, fish 65 % (carp most often, catfish rarely) */
 const TABLE: { w: number; c: Catch }[] = [
   { w: 18, c: { id: null } },
-  { w: 6, c: { id: 'cloth', junk: ['starý hadr', 'an old rag'] } },
-  { w: 6, c: { id: 'rope', junk: ['zamotanou šňůru', 'a tangled cord'] } },
-  { w: 5, c: { id: 'scrap', junk: ['rezavou plechovku', 'a rusty can'] } },
+  { w: 8, c: { id: 'cloth', junk: ['starý hadr', 'an old rag'] } },
+  { w: 9, c: { id: 'rope', junk: ['zamotanou šňůru', 'a tangled cord'] } },
   { w: 21, c: { id: 'fish' } },
   { w: 13, c: { id: 'tench' } },
   { w: 10, c: { id: 'amur' } },

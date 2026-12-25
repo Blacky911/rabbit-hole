@@ -483,13 +483,15 @@ export class Finale {
 
   /** mutagen strength of the current fight (0–1; the arena difficulty sets it) */
   boost = 0;
-  /** breed fought in the arena (the story fights the researched breed) */
+  /** breed of a raid mutant in free play (the story fights the researched breed) */
   arenaBreed: BreedData | null = null;
+  /** free-play raids: the mutant dies without bursting into a brood */
+  noBrood = false;
   private get fightBreed(): BreedData {
     return this.arenaBreed ?? this.g.research.raising!.breed;
   }
 
-  /** Arena: a fully mutated giant of `breed` at `at`, ready to fight (brood bookkeeping reset). */
+  /** Free-play raid: a fully mutated giant of `breed` at `at`, ready to fight (brood bookkeeping reset). */
   spawnArenaMutant(breed: BreedData, boost: number, at: THREE.Vector3): Boss {
     this.clearFight();
     this.arenaBreed = breed;
@@ -507,7 +509,7 @@ export class Finale {
     return this.boss;
   }
 
-  /** Survival: one more enemy of the current fight's breed (adds to the brood bar) */
+  /** one more enemy of the current fight's breed (adds to the brood bar) */
   spawnExtra(tier: Tier, at: THREE.Vector3): Boss {
     const breed = this.fightBreed;
     const vis = makeRabbit(breed.id, 300 + Math.floor(Math.random() * 1000));
@@ -573,7 +575,7 @@ export class Finale {
   private spawnTimers: { at: number; parent: Boss }[] = [];
 
   private onEnemyDeath(b: Boss): void {
-    if (b.tier === 2 || (b.tier === 1 && !b.splits)) {
+    if (this.noBrood || b.tier === 2 || (b.tier === 1 && !b.splits)) {
       this.g.sfx('rabbit_squeak', { pitch: 0.5 });
       this.g.combat.gore.spray(b.pos.clone().setY(0.5), new THREE.Vector3(0, 1, 0), 40, 4);
       return;
@@ -660,7 +662,7 @@ export class Finale {
     this.g.music('boss');
     this.bossStartAt = performance.now();
     this.g.refreshObjective();
-    this.g.combat.onPlayerDeath = () => (this.g.arena ? this.g.arena.onDeath() : this.g.survival ? this.g.survival.onDeath() : this.onDeath());
+    this.g.combat.onPlayerDeath = () => (this.g.farm ? void this.g.farm.knockOut() : this.onDeath());
   }
 
   private onDeath(): void {
@@ -693,14 +695,9 @@ export class Finale {
 
   async victory(): Promise<void> {
     if (this.bossKilledAt) return;
-    if (this.g.arena) {
+    if (this.g.farm) {
       this.bossKilledAt = performance.now();
-      this.g.arena.victory();
-      return;
-    }
-    if (this.g.survival) {
-      this.bossKilledAt = performance.now();
-      void this.g.survival.endNight('killed');
+      void this.g.farm.raids.endNight('killed');
       return;
     }
     this.bossKilledAt = performance.now();
@@ -820,7 +817,7 @@ export class Finale {
     }
     if (ph === 'boss') {
       for (const e of this.g.combat.alive) m.push({ x: e.pos.x, z: e.pos.z, k: 'enemy', big: e.tier === 0 });
-      if (!this.g.combat.safeOpen && !this.g.arena) m.push({ x: HOUSE_SPOTS.safe.x, z: HOUSE_SPOTS.safe.z, k: 'goal' });
+      if (!this.g.combat.safeOpen) m.push({ x: HOUSE_SPOTS.safe.x, z: HOUSE_SPOTS.safe.z, k: 'goal' });
     }
     return m;
   }

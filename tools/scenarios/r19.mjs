@@ -86,7 +86,7 @@ export default async function (page, out) {
     r.bowMag = C.mag.bow;
     // with an ammo pouch on a belt: twice as much
     reset();
-    gm.gear.equip.belt = 'ropebelt'; gm.gear.mods.belt = ['pouch', null]; gm.gear.apply();
+    gm.gear.equip.belt = 'ropebelt'; gm.gear.mods.belt = ['pouch762', 'pouchshell']; gm.gear.apply();
     C.give('shotgun');
     r.pouchShotgun = C.mag.shotgun;
     r.pouchShells = inv.add('shells', 10);
@@ -101,7 +101,7 @@ export default async function (page, out) {
   ok('2 shotgun without a pouch: 2 shells in total', am.shotgunMag === 2 && am.addShells === 0 && am.shellsLoose === 2);
   ok('2 pistol: 10 loose → only 7 in the found gun', am.pistolMag === 7);
   ok('10 the bow comes without an arrow', am.bowMag === 0);
-  ok('2 a pouch doubles the limit (shotgun 4 in total, 7.62 = 60)', am.pouchShotgun === 4 && am.pouchShells === 0 && am.cap762 === 60);
+  ok('2 pouches per gun (round 20): shell pouch = 6 shells in total, rifle pouch 7.62 = 60', am.pouchShotgun === 4 && am.pouchShells === 2 && am.cap762 === 60, JSON.stringify(am));
 
   // ---- 3 + 4 + 5: bin under the grid, no stack bar, condition bar on clothes
   await g(() => { const gm = window.__game; const inv = gm.state.inventory; inv.slots = inv.slots.map(() => null); inv.add('plank', 7); inv.add('vest', 1); inv.add('ar_leather_legs_1', 1); inv.add('goulash', 3); gm.hud.openWindow('inventory'); });

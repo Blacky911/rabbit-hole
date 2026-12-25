@@ -1,9 +1,11 @@
-// Free play: the player's own rabbit farm. No supervisor, no deadline, no mutant. Six hutch boxes hold single
+// Free play: the player's own rabbit farm. No supervisor, no deadline. Six hutch boxes hold single
 // rabbits (breeding does and bucks) or weaned litters kept together for fattening. Every night in bed moves the
 // farm on by one period (14 days): rabbits grow by the breed's reference curve and the feed they got, does carry
 // for 31 days, kits stay with the mother until weaning (30 days). Rabbits can be sold alive, processed at the
 // slaughter table (dressing percentage like in the story) or kept for breeding; money buys breeding stock of any
-// breed and ammunition. Hunger and cold stay on but never kill (Vitals.floor).
+// breed and ammunition. Hunger and cold stay on but never kill (Vitals.floor). Round 20 (Survival merged in): boars,
+// stags and badgers fight back, now and then a mutant raids the hutch at night (raids.ts); HP 0 = she passes out
+// and wakes up in bed the next morning, 20 % of her money poorer.
 import * as THREE from 'three';
 import { events } from '../core/events';
 import { L, num } from '../core/L';
@@ -23,6 +25,7 @@ import { rng } from '../world/lowpoly';
 import type { Game } from './game';
 import { FEEDS, type FeedId } from './raising';
 import { FEED_SPOTS } from './research';
+import { Raids } from './raids';
 
 /** days of farm time per night */
 export const PERIOD = 14;
@@ -187,6 +190,8 @@ function swatchCss(id: BreedId): string {
   return SWATCH[id];
 }
 
+/** share of her money a knock-out costs (doctor, medicine) */
+const KO_LOSS = 0.2;
 const kg = (g: number) => `${num(g / 1000, 2)} kg`;
 const czk = (n: number) => `${num(Math.round(n))} Kč`;
 
@@ -208,9 +213,21 @@ export class Farm {
   private tab: Tab = 'boxes';
   private sel = 0;
   private startSel: BreedId = 'ca';
+  /** night raids from the forest (the former Survival mode) */
+  readonly raids: Raids;
+  private koBusy = false;
 
   constructor(private g: Game) {
     h('style', '', css, document.head);
+    this.raids = new Raids(g, {
+      eatFrom: (i) => this.eatFrom(i),
+      heads: () => this.heads(),
+      afterNight: (lines, during) => this.sleep(lines, during),
+      addMoney: (n) => {
+        this.money += n;
+        this.earned += n;
+      },
+    });
     for (let i = 0; i < BOXES; i++) this.vis.push({ key: '', list: [] });
     const I = (it: Parameters<Game['interactables']['push']>[0]) => g.interactables.push(it);
     const on = () => this.started && g.state.phase === 'raise' && !this.busy;
@@ -268,7 +285,46 @@ export class Farm {
     g.state.phase = 'choose';
     g.music('garden');
     if (g.tester) this.money = TESTER_MONEY;
+    // the shotgun is in the bedroom safe – a new code for every farm (shown in the objectives)
+    g.combat.safeCode = String(1000 + Math.floor(this.rand() * 9000));
+    g.combat.onPlayerDeath = () => void this.knockOut();
     this.openStart();
+  }
+
+  /** the mutant ate a rabbit from box i: a kit of a litter first, then one of a group, else the box's rabbit */
+  private eatFrom(i: number): string | null {
+    const r = this.boxes[i];
+    if (!r) return null;
+    let name = r.name;
+    if (r.litter && r.litter.count > 0) {
+      r.litter.count--;
+      name = L(`mládě samice ${r.name}`, `a kit of ${r.name}`);
+      if (r.litter.count <= 0) r.litter = null;
+    } else if (r.count > 1) r.count--;
+    else this.boxes[i] = null;
+    this.syncVisuals();
+    return name;
+  }
+
+  /** HP 0 (an angry animal, a raiding mutant): she passes out and wakes up in bed the next morning */
+  async knockOut(): Promise<void> {
+    if (this.koBusy) return;
+    this.koBusy = true;
+    const g = this.g;
+    g.music('tension');
+    await new Promise((r) => setTimeout(r, 1600));
+    const lost = Math.round(this.money * KO_LOSS);
+    this.money -= lost;
+    const lines = [
+      L(`😵 Omdlela jsi… Probrala ses až ráno ve vlastní posteli. Ošetření a léky tě stály ${czk(lost)}.`, `😵 You passed out… You came round in your own bed the next morning. Treatment and medicine cost you ${czk(lost)}.`),
+    ];
+    await this.sleep(lines, () => {
+      lines.push(...this.raids.abort());
+      g.combat.resetForRetry();
+      g.combat.hp = Math.round(g.combat.maxHp * 0.5);
+      g.combat.refreshHud();
+    });
+    this.koBusy = false;
   }
 
   private openStart(): void {
@@ -282,8 +338,8 @@ export class Farm {
           'p',
           'small',
           L(
-            `Žádný vedoucí, žádný termín, žádný mutant. Vyber plemeno, se kterým začneš: dostaneš březí samici, samce a skupinku mladých na výkrm. Další plemena můžeš kdykoli dokoupit. Každá noc v posteli = ${PERIOD} dní v chovu.`,
-            `No supervisor, no deadline, no mutant. Pick the breed you start with: you get a pregnant doe, a buck and a group of young rabbits to fatten. You can buy other breeds any time. Every night in bed = ${PERIOD} days on the farm.`,
+            `Žádný vedoucí, žádný termín. Vyber plemeno, se kterým začneš: dostaneš březí samici, samce a skupinku mladých na výkrm. Další plemena můžeš kdykoli dokoupit. Každá noc v posteli = ${PERIOD} dní v chovu. Pozor: divočák, jelen a jezevec se umí bránit a občas v noci přijde z lesa mutant – zbraně leží po zahradě.`,
+            `No supervisor, no deadline. Pick the breed you start with: you get a pregnant doe, a buck and a group of young rabbits to fatten. You can buy other breeds any time. Every night in bed = ${PERIOD} days on the farm. Careful: boars, stags and badgers fight back, and now and then a mutant comes out of the forest at night – the weapons lie around the garden.`,
           ),
           el,
         );
@@ -727,6 +783,19 @@ export class Farm {
   }
 
   private openSleep(): void {
+    if (this.raids.pending) {
+      this.g.hud.openCustom('', (el) => {
+        h('h2', '', L('Dnes v noci přijde mutant', 'A mutant comes tonight'), el);
+        h('p', 'warn', L(`Na plotě jsou stopy drápů. Jakmile si lehneš (nebo zapadne slunce), začne noc – hlídej králíkárnu do svítání. Plot: ${Math.round(this.raids.fenceHp)} %, králíkárna: ${Math.round(this.raids.hutchHp)} %.`, `There are claw marks on the fence. As soon as you lie down (or the sun sets) the night begins – guard the hutch until dawn. Fence: ${Math.round(this.raids.fenceHp)} %, hutch: ${Math.round(this.raids.hutchHp)} %.`), el);
+        const acts = h('div', 'acts', undefined, el);
+        h('button', 'primary', L('Začít noc', 'Start the night'), acts).onclick = () => {
+          this.g.hud.closeWindow();
+          void this.raids.startNight();
+        };
+        h('button', '', L('Zpět', 'Back'), acts).onclick = () => this.g.hud.closeWindow();
+      });
+      return;
+    }
     const warnings: string[] = [];
     for (const r of this.boxes) {
       if (!r) continue;
@@ -750,12 +819,17 @@ export class Farm {
     });
   }
 
-  async sleep(): Promise<void> {
+  /** the night passes: `extra` lines go first in the morning report, `during` runs behind the fade (after a raid / knock-out) */
+  async sleep(extra: string[] = [], during?: () => void): Promise<void> {
     const g = this.g;
     this.busy = true;
     let lines: Line[] = [];
     await g.fade(() => {
+      during?.();
       lines = this.advance();
+      const raid = this.raids.morning(this.day);
+      const pre = [...extra, ...(raid ? [raid] : [])];
+      if (pre.length) lines.splice(1, 0, { who: 'narrator', name: L('Ráno', 'Morning'), text: pre.join('\n') });
       g.gear.refillLine();
       g.nature.newDay();
       g.research.spawnSessionFood();
@@ -1131,7 +1205,8 @@ export class Farm {
     });
   }
 
-  update(dt: number): void {
+  update(dt: number, blocked = false): void {
+    if (this.started) this.raids.update(dt, blocked);
     const hutch = this.g.research.hutch;
     this.vis.forEach((v, i) => {
       const r = this.boxes[i];
@@ -1177,6 +1252,8 @@ export class Farm {
 
   objective(): { title: string; text: string; list: { text: string; done: boolean }[] } | null {
     if (!this.started) return { title: L('Farma', 'Farm'), text: L('Vyber plemeno', 'Choose a breed'), list: [] };
+    const ro = this.raids.objective();
+    if (ro?.title) return { title: ro.title, text: ro.text ?? '', list: ro.list };
     if (this.g.state.phase !== 'raise') return null;
     const t = this.todo();
     const list: { text: string; done: boolean }[] = [];
@@ -1187,7 +1264,9 @@ export class Farm {
       if (t.wean) list.push({ text: `${L('Odstavit mláďata', 'Wean the kits')} (${t.wean})`, done: false });
       if (t.ready) list.push({ text: `${L('Na prodej / zpracování', 'Ready to sell / process')} (${t.ready})`, done: false });
     } else list.push({ text: L('Králíkárna je prázdná – kup králíky [E]', 'The hutch is empty – buy rabbits [E]'), done: false });
-    list.push({ text: L('Jít spát (postel)', 'Sleep (bed)'), done: false });
+    if (ro) list.push(...ro.list);
+    if (!this.g.combat.safeOpen) list.push({ text: `${L('Trezor v ložnici – kód', 'Bedroom safe – code')} ${this.g.combat.safeCode}`, done: false });
+    list.push({ text: this.raids.pending ? L('Noc s mutantem (postel / západ slunce)', 'The night with the mutant (bed / sunset)') : L('Jít spát (postel)', 'Sleep (bed)'), done: false });
     return {
       title: `🌻 ${L('Farma', 'Farm')} · ${L('den', 'day')} ${this.day}`,
       text: `💰 ${czk(this.money)} · 🐇 ${this.heads()}`,
@@ -1206,15 +1285,18 @@ export class Farm {
     if (t.water < t.n && !this.g.gear.flags.autowater && inv.count('water') === 0) m.push({ x: FEED_SPOTS.tap.x, z: FEED_SPOTS.tap.z, k: 'water' });
     if (t.ready) m.push({ x: TABLE.x, z: TABLE.z, k: 'goal' });
     if (!work) m.push({ x: FEED_SPOTS.bed.x, z: FEED_SPOTS.bed.z, k: 'sleep', big: true });
+    m.push(...this.raids.markers());
     return m;
   }
 
   // ------------------------------------------------------------------ save
   serialize(): object {
-    return { boxes: this.boxes, money: this.money, earned: this.earned, day: this.day, stats: this.stats, records: this.records, started: this.started, nextId: this.nextId };
+    return { boxes: this.boxes, money: this.money, earned: this.earned, day: this.day, stats: this.stats, records: this.records, started: this.started, nextId: this.nextId, raids: this.raids.serialize() };
   }
 
-  restore(d: { boxes?: (FarmRabbit | null)[]; money?: number; earned?: number; day?: number; stats?: Farm['stats']; records?: FarmRecord[]; started?: boolean; nextId?: number }): void {
+  restore(d: { boxes?: (FarmRabbit | null)[]; money?: number; earned?: number; day?: number; stats?: Farm['stats']; records?: FarmRecord[]; started?: boolean; nextId?: number; raids?: Parameters<Raids['restore']>[0] }): void {
+    this.raids.restore(d.raids);
+    this.g.combat.onPlayerDeath = () => void this.knockOut();
     this.boxes = new Array(BOXES).fill(null);
     (d.boxes ?? []).slice(0, BOXES).forEach((r, i) => {
       if (r && r.breed in BREEDS) this.boxes[i] = { ...r, fed: { ...emptyFed(), ...r.fed }, litter: r.litter ?? null, preg: r.preg ?? null };

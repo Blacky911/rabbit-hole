@@ -1,12 +1,12 @@
 // Round 17c (story feedback): varied game animal mix + more foxes, fox scarf over the vest, moon + stars at night,
 // binoculars (B / d-pad ←) with animal labels, aim mode (right click / LT) with per-weapon sights, zoom and spread.
-// Run with MODE=survival.
+// Run with MODE=free.
 export default async function (page, out) {
   const g = (fn, arg) => page.evaluate(fn, arg);
   const ok = (name, cond, extra = '') => console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`);
   const shot = async (name, wait = 500, clip) => { await page.waitForTimeout(wait); await page.screenshot({ path: `${out}/${name}.png`, ...(clip ? { clip } : {}) }); };
-  await page.waitForFunction(() => window.__game?.survival && document.querySelector('.window.surv'));
-  await page.locator('.surv button', { hasText: 'Začít' }).click();
+  await page.waitForFunction(() => window.__game?.farm && document.querySelector('.window.farmstart'));
+  await page.locator('.farmstart button.primary', { hasText: 'Začít s plemenem' }).click();
   for (let i = 0; i < 30; i++) { await g(() => { window.__game.dialog.advance(); window.__game.dialog.advance(); }); await page.waitForTimeout(120); }
   // keep her fed and warm, the clock at noon
   await g(() => { const gm = window.__game; window.__keep = setInterval(() => { gm.vitals.food = 100; gm.vitals.warm = 100; gm.combat.hp = gm.combat.maxHp; if (!gm.env.override && !window.__freeClock) gm.env.min = 12 * 60; }, 200); });
@@ -29,7 +29,7 @@ export default async function (page, out) {
   ok('1 never 3× the same kind in a row', mix[8].maxRun <= 2 && mix[12].maxRun <= 2, JSON.stringify(mix));
   ok('1 all kinds come (morning)', ['hare', 'fox', 'pheasant', 'deer'].every((k) => mix[8].share[k] > 5));
   const foxDay = (mix[8].share.fox * 7.5 + mix[12].share.fox * 6.5) / 14;
-  ok('6 fox ≈ 14–16 % over the day (was ~11 %)', foxDay >= 13.5 && foxDay <= 16.5, `${foxDay.toFixed(1)} % (morning ${mix[8].share.fox}, midday ${mix[12].share.fox})`);
+  ok('6 fox ≈ 8–12 % over the day (round 18 added boar, duck, badger, stag)', foxDay >= 7.5 && foxDay <= 12.5, `${foxDay.toFixed(1)} % (morning ${mix[8].share.fox}, midday ${mix[12].share.fox})`);
   ok('1 hare still the most common', mix[8].share.hare >= Math.max(mix[8].share.fox, mix[8].share.deer));
 
   // ---- 3: fox scarf over the vest / scale vest / coat
@@ -109,7 +109,7 @@ export default async function (page, out) {
     const off = await g(() => { const gm = window.__game; return { aim: gm.aim.aiming, fov: Math.round(gm.rig.camera.fov), mul: gm.aim.spreadMul(gm.combat.current) }; });
     ok(`7 ${w}: right click toggles aim on/off`, st.aim && !off.aim && st.fov < off.fov && st.mul < off.mul, JSON.stringify({ st, off }));
   }
-  ok('7 sights: pistol iron, rifle scope, shotgun red dot, bow crosshair', fovs.pistol.sight === 'iron' && fovs.vz58.sight === 'scope' && fovs.shotgun.sight === 'reddot' && fovs.bow.sight === 'cross' && !fovs.bow.cross && fovs.pistol.cross);
+  ok('7 sights: pistol iron, rifle iron sights (round 18), shotgun red dot, bow crosshair', fovs.pistol.sight === 'iron' && fovs.vz58.sight === 'rifle' && fovs.shotgun.sight === 'reddot' && fovs.bow.sight === 'cross' && !fovs.bow.cross && fovs.pistol.cross);
   ok('7 rifle zooms the most', fovs.vz58.fov < fovs.pistol.fov && fovs.vz58.fov < fovs.shotgun.fov);
   // shooting while aimed works
   await g(() => window.__game.combat.equip('pistol'));
@@ -157,7 +157,7 @@ export default async function (page, out) {
   await g(() => { window.__pad.buttons[6] = { pressed: false, value: 0 }; });
   await page.waitForFunction(() => !window.__game.aim.aiming, null, { timeout: 8000 }).catch(() => {});
   const lt2 = await g(() => window.__game.aim.aiming);
-  ok('pad: LT held aims (rifle scope), released stops', lt.aim && lt.sight === 'scope' && !lt2, JSON.stringify(lt));
+  ok('pad: LT held aims (rifle sights), released stops', lt.aim && lt.sight === 'rifle' && !lt2, JSON.stringify(lt));
   await g(() => { window.__pad.buttons[14] = { pressed: true, value: 1 }; });
   await page.waitForTimeout(250);
   await g(() => { window.__pad.buttons[14] = { pressed: false, value: 0 }; });

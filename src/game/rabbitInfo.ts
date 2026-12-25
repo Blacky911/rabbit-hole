@@ -75,7 +75,7 @@ export class RabbitInfo {
       icon: '🐰',
       color: '#c2577a',
       name: () => L('Králíci', 'Rabbits'),
-      visible: () => !g.arena,
+      visible: () => true,
       render: (el) => this.render(el),
     });
   }

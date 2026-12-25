@@ -27,8 +27,6 @@ await page.goto(url);
 await page.waitForTimeout(1500);
 for (const b of [12, 12, 15]) await tap(b);
 let f = await focus();
-if (f.startsWith('arena|')) { await tap(13); f = await focus(); }
-if (f.startsWith('survival|')) { await tap(14); f = await focus(); }
 console.log('  focus', f);
 ok('pad focus on free-play card', f.startsWith('free|'), f);
 await tap(0);

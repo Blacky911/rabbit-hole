@@ -5,8 +5,9 @@ import { events } from '../core/events';
 import { L } from '../core/L';
 import { t } from '../core/i18n';
 import { ITEMS } from '../data/items';
-import { FLOWER_KINDS, LAYOUT } from '../world/garden';
-import { cyl } from '../world/lowpoly';
+import { FLOWER_KINDS, LAYOUT, PROP_ZONES } from '../world/garden';
+import { blob, box, cyl, group, rng } from '../world/lowpoly';
+import { h } from '../ui/dom';
 import { Fishing } from './fishing';
 import type { Game } from './game';
 import { holdWeapon, weaponModel } from './weapons';
@@ -18,6 +19,9 @@ const BEDS = LAYOUT.beds;
 const LOW_APPLES = 3;
 /** looking up = the camera dropped below its default angle (pitch < this) */
 const LOOK_UP = 0.15;
+/** digging in the junk hole: total time and one swing of the shovel (s) */
+const DIG_TIME = 10;
+export const DIG_CYCLE = 1.25;
 
 export class Nature {
   private pickedFlowers = new Set<number>();
@@ -44,13 +48,17 @@ export class Nature {
   private splits = 0;
   private chop: { t: number; log: THREE.Object3D; axe: THREE.Object3D; worldAxe: THREE.Object3D | null; halves: THREE.Object3D[] | null } | null = null;
   private seated = false;
+  /** digging for scrap in the junk hole (round 20): ~10 s, as often as she likes */
+  private dig: { t: number; shovel: THREE.Object3D; worldShovel: THREE.Object3D | null; clods: { m: THREE.Object3D; v: THREE.Vector3 }[]; tossed: number } | null = null;
+  private digBar: HTMLDivElement | null = null;
+  private digFill: HTMLDivElement | null = null;
 
   constructor(private g: Game) {
     const G = g.garden;
     const I = g.interactables;
     this.fishing = new Fishing(g);
     const calm = () => g.state.phase !== 'boss' && !g.combat.active;
-    const free = () => !this.fishing.busy && !this.chop && !this.seated;
+    const free = () => !this.fishing.busy && !this.chop && !this.dig && !this.seated;
     G.flowers.forEach((f, i) =>
       I.push({
         x: f.x,
@@ -170,7 +178,7 @@ export class Nature {
         radius: 1.8,
         label: () => L('Natrhat seno z balíku', 'Pull hay from the bale'),
         // hay is rabbit feed: only while there is still feeding to do
-        enabled: () => !this.balesTaken.has(i) && g.state.phase === 'raise' && (!!g.farm || !!g.survival || (!!g.research.raising && !g.research.raising.finished)),
+        enabled: () => !this.balesTaken.has(i) && g.state.phase === 'raise' && (!!g.farm || (!!g.research.raising && !g.research.raising.finished)),
         act: () => {
           if (this.give('hay', 6) === 0) return;
           this.balesTaken.add(i);
@@ -189,6 +197,21 @@ export class Nature {
       label: () => L('Naštípat dříví', 'Split firewood'),
       enabled: () => calm() && free() && (!!g.combat.worldWeapon('axe') || g.combat.owned.includes('axe')),
       act: () => this.startChop(),
+    });
+    // the junk hole in the north-west corner: dig for scrap with the shovel (round 20 – replaces the heap behind the barn)
+    this.buildHole();
+    const HO = PROP_ZONES.hole;
+    I.push({
+      x: HO.x,
+      z: HO.z + 1.2,
+      radius: 1.6,
+      label: () => L('Kopat v díře (šrot)', 'Dig in the hole (scrap)'),
+      enabled: () => calm() && free(),
+      act: () => {
+        if (!g.combat.worldWeapon('shovel') && !g.combat.owned.includes('shovel'))
+          return void events.emit('toast', { text: L('Bez lopaty to nepůjde – najdi ji.', 'Not without a shovel – find it.'), kind: 'info' });
+        this.startDig();
+      },
     });
     // garden bench by the pond: sit down (rest = a few HP back) and fish from it
     const bn = G.bench;
@@ -416,6 +439,102 @@ export class Nature {
     }
   }
 
+  // ------------------------------------------------------------------ the junk hole (digging for scrap)
+  private buildHole(): void {
+    const g = this.g;
+    const { x, z } = PROP_ZONES.hole;
+    const r = rng(2020);
+    const hole = group(
+      // a ring of dug-up earth, the dark pit and bits of junk sticking out of it
+      cyl(1.15, 1.25, 0.14, '#6b4a2e', 12, { y: 0.07 }),
+      cyl(0.82, 0.7, 0.02, '#2a1c12', 12, { y: 0.145 }),
+      blob(0.55, '#7a5636', r, 0.3, { x: -1.35, y: 0.1, z: -0.5 }),
+      blob(0.4, '#6e4c30', r, 0.3, { x: -1.0, y: 0.08, z: -1.1 }),
+      box(0.5, 0.05, 0.3, '#8a8f93', { x: 0.2, y: 0.2, z: -0.25, ry: 0.7, rz: 0.4 }),
+      cyl(0.12, 0.12, 0.35, '#7d4a2a', 8, { x: -0.35, y: 0.2, z: 0.15, rx: 1.0, rz: 0.4 }),
+      box(0.04, 0.04, 0.6, '#5d6166', { x: 0.05, y: 0.22, z: 0.35, ry: -0.6, rx: 0.5 }),
+      cyl(0.18, 0.18, 0.06, '#2b2b2e', 10, { x: 0.45, y: 0.17, z: 0.2, rx: 0.9 }),
+    );
+    hole.position.set(x, 0, z);
+    hole.traverse((o) => (o.receiveShadow = true));
+    g.scene.add(hole);
+    g.garden.features.push({ kind: 'circle', x, z, r: 1.2, color: '#6b4a2e' });
+  }
+
+  private startDig(): void {
+    const g = this.g;
+    const { x, z } = PROP_ZONES.hole;
+    const p = g.player;
+    p.pos.set(x, 0, z + 1.15);
+    p.yaw = Math.PI; // facing the hole (north)
+    p.vel.set(0, 0, 0);
+    p.frozen = true;
+    p.startAct('dig');
+    g.combat.hideHeld(true);
+    const worldShovel = g.combat.worldWeapon('shovel');
+    if (worldShovel) worldShovel.userData.inUse = true; // she pulled it out of the dirt
+    const shovel = weaponModel('shovel');
+    // blade down towards the dirt in front of her (the swing grip points it forward-up)
+    shovel.rotation.set(0.55, 0, 0);
+    p.rightHand.add(shovel);
+    if (!this.digBar) {
+      this.digBar = h('div', 'drawbar', undefined, g.fadeEl.parentElement ?? document.body);
+      this.digFill = h('div', 'fill', undefined, this.digBar);
+      this.digFill.style.background = '#c08a4a';
+    }
+    this.digBar.style.display = 'block';
+    this.dig = { t: 0, shovel, worldShovel, clods: [], tossed: 0 };
+  }
+
+  private endDig(done: boolean): void {
+    const g = this.g;
+    const d = this.dig!;
+    d.shovel.removeFromParent();
+    for (const c of d.clods) c.m.removeFromParent();
+    if (d.worldShovel) d.worldShovel.userData.inUse = false;
+    g.combat.hideHeld(false);
+    const p = g.player;
+    p.act = 'none';
+    p.frozen = false;
+    this.dig = null;
+    if (this.digBar) this.digBar.style.display = 'none';
+    if (!done) return void events.emit('toast', { text: L('Kopání přerušeno.', 'Digging interrupted.'), kind: 'info' });
+    const n = 1 + Math.floor(Math.random() * 3);
+    const left = g.gear.giveOrDrop('scrap', n);
+    g.sfx('pickup');
+    events.emit('toast', { text: `🔩 ${L('Vykopala jsi', 'You dug up')} ${n}× ${t(ITEMS.scrap.name)}${left ? L(' (leží na zemi)', ' (on the ground)') : ''}`, kind: 'good' });
+  }
+
+  private updateDig(dt: number): void {
+    const d = this.dig!;
+    const g = this.g;
+    d.t += dt;
+    if (this.digFill) this.digFill.style.width = `${Math.round(Math.min(1, d.t / DIG_TIME) * 100)}%`;
+    // a clod of earth flies off the blade at the top of every swing
+    const swings = Math.floor((d.t - 0.75) / DIG_CYCLE) + 1;
+    if (d.t >= 0.75 && swings > d.tossed) {
+      d.tossed = swings;
+      const { x, z } = PROP_ZONES.hole;
+      const m = blob(0.09, '#6b4a2e', Math.random, 0.3);
+      m.position.set(x + 0.1, 0.5, z + 0.5);
+      g.scene.add(m);
+      d.clods.push({ m, v: new THREE.Vector3(-1.6 - Math.random(), 2.4, -0.6 + Math.random() * 0.4) });
+      g.sfx('step_grass', { volume: 0.9, pitch: 0.6 + Math.random() * 0.2 });
+    }
+    for (const c of d.clods) {
+      if (c.m.position.y <= 0.05) continue;
+      c.v.y -= 9.8 * dt;
+      c.m.position.addScaledVector(c.v, dt);
+      if (c.m.position.y < 0.05) c.m.position.y = 0.05;
+    }
+    // moving away cancels (no reward)
+    const inp = g.input;
+    const moving = inp.isDown('KeyW') || inp.isDown('KeyS') || inp.isDown('KeyA') || inp.isDown('KeyD') || Math.hypot(inp.moveX, inp.moveY) > 0.6;
+    if (d.t > 0.4 && moving) return this.endDig(false);
+    if (g.state.phase === 'boss' || g.player.dead) return this.endDig(false);
+    if (d.t >= DIG_TIME) this.endDig(true);
+  }
+
   private give(id: string, n: number): number {
     const inv = this.g.state.inventory;
     const k = Math.min(n, inv.room(id));
@@ -445,6 +564,7 @@ export class Nature {
     const g = this.g;
     this.fishing.update(dt);
     if (this.chop) this.updateChop(dt);
+    if (this.dig) this.updateDig(dt);
     if (this.pickT > 0) {
       this.pickT -= dt;
       if (this.pickT <= 0 && ['pick', 'bend'].includes(g.player.act)) g.player.act = 'none';
@@ -465,7 +585,7 @@ export class Nature {
     // grandpa's Magnum shells in the top of a dwarf spruce (the Rabbits app hints where)
     const sec = g.garden.secretShells;
     if (sec && g.gear.found.magnum && sec.obj.visible) sec.obj.visible = false;
-    if (sec && !g.gear.found.magnum && !g.arena && p.pos.y - p.floorY > 0.45 && p.floorY < 0.5 && Math.hypot(p.pos.x - sec.x, p.pos.z - sec.z) < 1.5) {
+    if (sec && !g.gear.found.magnum && p.pos.y - p.floorY > 0.45 && p.floorY < 0.5 && Math.hypot(p.pos.x - sec.x, p.pos.z - sec.z) < 1.5) {
       if (this.give('magnum', 6) > 0) {
         g.gear.found.magnum = true;
         sec.obj.visible = false;

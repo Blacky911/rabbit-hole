@@ -65,20 +65,9 @@ export default async function (page, out) {
   });
   ok('chopping block works after 12 splits today', /Naštípat dříví$/.test(split.lbl) && split.got === 2, JSON.stringify(split));
 
-  // ---- 4: no planks from the junk heap
-  const junk = await g(async () => {
-    const gm = window.__game; const G = gm.gear;
-    const inv = gm.state.inventory; inv.slots = inv.slots.map(() => null);
-    const it = gm.interactables.find((i) => /hromadu haraburdí/.test(i.label()));
-    let planks = 0; const seen = {};
-    for (let k = 0; k < 40; k++) {
-      G.junkLeft = 3; inv.slots = inv.slots.map(() => null);
-      it.act();
-      for (const s of inv.slots) if (s) { seen[s.id] = (seen[s.id] ?? 0) + s.count; if (s.id === 'plank') planks += s.count; }
-    }
-    return { found: !!it, planks, seen };
-  });
-  ok('junk heap never gives planks (40 searches)', junk.found && junk.planks === 0, JSON.stringify(junk));
+  // ---- 4 (round 20): the junk heap is gone – scrap comes from the hole in the NW corner (r20story)
+  const junk = await g(() => window.__game.interactables.some((i) => /hromadu haraburdí/.test(i.label())));
+  ok('junk heap behind the barn removed (round 20)', !junk);
 
   // ---- 7: a trap breaks one time in three; missing parts are mended at the workbench
   const tr = await g(async () => {

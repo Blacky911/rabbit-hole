@@ -224,6 +224,10 @@ export class Combat {
         const tilt = s.id === 'scythe' ? 0.16 : 0.22;
         m.rotation.set(tilt, s.id === 'scythe' || s.id === 'bow' ? Math.PI / 2 : 0, 0);
         m.position.y = -minY * Math.cos(tilt) + 0.02;
+      } else if (place === 'dug') {
+        // shovel stuck upright in the dirt, blade half buried, leaning a little
+        m.rotation.set(0.12, 0, 0.08);
+        m.position.y = 1.22;
       } else if (place === 'stuck') {
         // axe chopped into the block: edge down in the wood, handle rising towards the grip
         m.rotation.set(-1.25, 0, 0);
@@ -867,8 +871,9 @@ export class Combat {
   }
 
   // ------------------------------------------------------------------ damage to player
-  hurt(amount: number, from: THREE.Vector3, knock: number): void {
-    if (!this.active || this.iframes > 0 || this.dashT > 0 || this.g.player.dead) return;
+  /** `any`: also outside a mutant fight (free play: an angry boar, stag or badger) */
+  hurt(amount: number, from: THREE.Vector3, knock: number, any = false): void {
+    if ((!this.active && !any) || this.iframes > 0 || this.dashT > 0 || this.g.player.dead) return;
     const dmg = Math.round(amount * this.armor);
     // clothes and armour soak up the rest – and wear out doing it (round 19 #5)
     this.g.gear.wearDown(amount);
@@ -1036,7 +1041,8 @@ export class Combat {
     const showCombat = this.active || this.owned.length > 0;
     // shown in the fight and whenever she is hurt; green → orange → red with the remaining HP
     const bar = u.hp.closest('.cbar') as HTMLElement;
-    bar.style.display = this.active || this.hp < this.maxHp ? 'block' : 'none';
+    // free play (round 20): the HP bar stays on screen – animals and raiding mutants can hurt her any time
+    bar.style.display = this.active || this.hp < this.maxHp || this.g.mode === 'free' ? 'block' : 'none';
     const k = this.hp / this.maxHp;
     u.hp.style.width = `${k * 100}%`;
     u.hp.style.backgroundColor = k > 0.6 ? '#3fbf4a' : k > 0.3 ? '#f0a020' : '#e0302a';
@@ -1233,26 +1239,6 @@ export class Combat {
     }
     for (const pk of this.pickups) if (!pk.taken) pk.obj.visible = pk.visible() && !pk.obj.userData.inUse;
     this.gore.update(dt);
-  }
-
-  /** Arena: the chosen weapons, fully loaded; nothing lying around the garden. */
-  armArena(weapons: WeaponId[]): void {
-    for (const p of this.pickups) {
-      p.taken = true;
-      p.obj.visible = false;
-    }
-    this.owned = [...weapons].sort((a, b) => WEAPON_ORDER.indexOf(a) - WEAPON_ORDER.indexOf(b));
-    for (const id of this.owned) if (WEAPONS[id].magazine) this.mag[id] = WEAPONS[id].magazine!;
-    this.reloadT = 0;
-    this.cd = 0;
-    this.swingT = -1;
-    this.g.player.swing = -1;
-    this.slowT = 0;
-    this.dmgTaken = 0;
-    this.tookHit = false;
-    this.equip(this.owned[0] ?? null);
-    this.resetForRetry();
-    this.iframes = 0;
   }
 
   resetForRetry(): void {

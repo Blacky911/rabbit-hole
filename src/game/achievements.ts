@@ -12,6 +12,8 @@ export interface AchDef {
   en: string;
   descCs: string;
   descEn: string;
+  /** a badge of a dropped mode (Arena, Survival – round 20): listed only once earned */
+  legacy?: boolean;
 }
 
 export const ACHIEVEMENTS: AchDef[] = [
@@ -39,18 +41,20 @@ export const ACHIEVEMENTS: AchDef[] = [
   { id: 'victory', icon: '🏆', cs: 'Krotitelka mutantů', en: 'Mutant tamer', descCs: 'Poraz zmutovaného králíka i s potomstvem.', descEn: 'Defeat the mutant rabbit and its brood.' },
   { id: 'nohit', icon: '✨', cs: 'Nedotknutelná', en: 'Untouchable', descCs: 'Poraz mutanta bez jediného zranění.', descEn: 'Defeat the mutant without taking a hit.' },
   { id: 'breeds3', icon: '🧬', cs: 'Genetička', en: 'Geneticist', descCs: 'Poraz mutanty tří různých plemen.', descEn: 'Defeat mutants of three different breeds.' },
-  { id: 'arena', icon: '⚔️', cs: 'Gladiátorka', en: 'Gladiator', descCs: 'Vyhraj souboj v Aréně mutantů.', descEn: 'Win a fight in the Mutant arena.' },
-  { id: 'arenafast', icon: '⏱️', cs: 'Bleskovka', en: 'Lightning fast', descCs: 'V aréně (normální nebo těžká) poraz mutanta do 1:30.', descEn: 'In the arena (normal or hard) kill a mutant within 1:30.' },
-  { id: 'arena9', icon: '👑', cs: 'Šampionka arény', en: 'Arena champion', descCs: 'Poraz v aréně všech 9 plemen mutantů.', descEn: 'Beat all 9 mutant breeds in the arena.' },
+  { id: 'arena', icon: '⚔️', cs: 'Gladiátorka', en: 'Gladiator', descCs: 'Vyhraj souboj v Aréně mutantů.', descEn: 'Win a fight in the Mutant arena.', legacy: true },
+  { id: 'arenafast', icon: '⏱️', cs: 'Bleskovka', en: 'Lightning fast', descCs: 'V aréně (normální nebo těžká) poraz mutanta do 1:30.', descEn: 'In the arena (normal or hard) kill a mutant within 1:30.', legacy: true },
+  { id: 'arena9', icon: '👑', cs: 'Šampionka arény', en: 'Arena champion', descCs: 'Poraz v aréně všech 9 plemen mutantů.', descEn: 'Beat all 9 mutant breeds in the arena.', legacy: true },
   { id: 'farmlitter', icon: '🐣', cs: 'Porodní bába', en: 'Midwife', descCs: 'Ve Volném hraní se dočkej prvního vrhu.', descEn: 'Get your first litter in Free play.' },
   { id: 'farmherd', icon: '🐇', cs: 'Králičí farma', en: 'Rabbit ranch', descCs: 'Měj na farmě najednou 30 králíků (i s mláďaty).', descEn: 'Keep 30 rabbits on the farm at once (kits included).' },
   { id: 'farmmoney', icon: '💰', cs: 'Podnikatelka', en: 'Entrepreneur', descCs: 'Vydělej na farmě 10 000 Kč.', descEn: 'Earn 10,000 CZK on the farm.' },
   { id: 'farmbreeds', icon: '🌈', cs: 'Sbírka plemen', en: 'Breed collector', descCs: 'Chovej na farmě všech 9 plemen (postupně).', descEn: 'Keep all 9 breeds on the farm (over time).' },
-  { id: 'surv1', icon: '🌙', cs: 'Až do rána', en: 'Till morning', descCs: 'V Přežití přežij první noc.', descEn: 'Survive the first night in Survival.' },
-  { id: 'surv5', icon: '🕯️', cs: 'Pět nocí', en: 'Five nights', descCs: 'V Přežití přežij 5 nocí.', descEn: 'Survive 5 nights in Survival.' },
-  { id: 'surv10', icon: '🌕', cs: 'Noční hlídka', en: 'Night watch', descCs: 'V Přežití přežij 10 nocí.', descEn: 'Survive 10 nights in Survival.' },
-  { id: 'survkill', icon: '🪓', cs: 'Lovkyně mutantů', en: 'Mutant slayer', descCs: 'V Přežití zabij mutanta i s potomstvem dřív, než se rozední.', descEn: 'In Survival, kill a mutant and its brood before dawn.' },
-  { id: 'survsafe', icon: '🛡️', cs: 'Ochránkyně', en: 'Guardian', descCs: 'V Přežití vydrž 3 noci za sebou bez ztráty králíka.', descEn: 'In Survival, get through 3 nights in a row without losing a rabbit.' },
+  { id: 'surv1', icon: '🌙', cs: 'Až do rána', en: 'Till morning', descCs: 'V Přežití přežij první noc.', descEn: 'Survive the first night in Survival.', legacy: true },
+  { id: 'surv5', icon: '🕯️', cs: 'Pět nocí', en: 'Five nights', descCs: 'V Přežití přežij 5 nocí.', descEn: 'Survive 5 nights in Survival.', legacy: true },
+  { id: 'surv10', icon: '🌕', cs: 'Noční hlídka', en: 'Night watch', descCs: 'V Přežití přežij 10 nocí.', descEn: 'Survive 10 nights in Survival.', legacy: true },
+  { id: 'survkill', icon: '🪓', cs: 'Lovkyně mutantů', en: 'Mutant slayer', descCs: 'V Přežití zabij mutanta i s potomstvem dřív, než se rozední.', descEn: 'In Survival, kill a mutant and its brood before dawn.', legacy: true },
+  { id: 'survsafe', icon: '🛡️', cs: 'Ochránkyně', en: 'Guardian', descCs: 'V Přežití vydrž 3 noci za sebou bez ztráty králíka.', descEn: 'In Survival, get through 3 nights in a row without losing a rabbit.', legacy: true },
+  { id: 'raidkill', icon: '🪓', cs: 'Lovkyně mutantů', en: 'Mutant slayer', descCs: 'Ve Volném hraní zabij mutanta při nočním nájezdu.', descEn: 'In Free play, kill a mutant during a night raid.' },
+  { id: 'raidsafe', icon: '🛡️', cs: 'Ochránkyně', en: 'Guardian', descCs: 'Ve Volném hraní ubraň při nočním nájezdu všechny králíky.', descEn: 'In Free play, get all the rabbits through a night raid.' },
   { id: 'grade1', icon: '🎓', cs: 'Výborně!', en: 'Excellent!', descCs: 'Obhaj práci za 1.', descEn: 'Defend the thesis with an A.' },
 ];
 
@@ -174,11 +178,12 @@ export class Achievements {
   /** the badge list (the phone's Badges app) */
   render(el: HTMLDivElement): void {
     {
-      const n = ACHIEVEMENTS.filter((a) => this.got[a.id]).length;
-      h('h2', '', `${L('Získáno', 'Earned')} ${n} / ${ACHIEVEMENTS.length} · ${this.g.state.playerName}`, el);
+      const list = ACHIEVEMENTS.filter((a) => !a.legacy || this.got[a.id]);
+      const n = list.filter((a) => this.got[a.id]).length;
+      h('h2', '', `${L('Získáno', 'Earned')} ${n} / ${list.length} · ${this.g.state.playerName}`, el);
       const grid = h('div', '', undefined, el);
       grid.style.cssText = 'display:grid;grid-template-columns:1fr;gap:6px';
-      for (const a of ACHIEVEMENTS) {
+      for (const a of list) {
         const ok = !!this.got[a.id];
         const c = h('div', '', undefined, grid);
         c.style.cssText = `display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;background:${ok ? 'rgba(255,207,74,.14)' : 'rgba(0,0,0,.25)'};opacity:${ok ? 1 : 0.55}`;

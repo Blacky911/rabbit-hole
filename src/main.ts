@@ -30,7 +30,7 @@ async function boot(): Promise<void> {
   requestAnimationFrame(menuLoop);
   const { name, cont, tester, mode } = await showMainMenu(uiEl, (m) => Game.hasSave(m));
   inMenu = false;
-  if (!cont && mode !== 'arena') Game.clearSave(mode);
+  if (!cont) Game.clearSave(mode);
   const game = new Game(gameEl, uiEl, name, mode);
   if (cont) game.load();
   else game.setTester(tester);

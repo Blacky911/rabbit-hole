@@ -11,7 +11,7 @@ import { Inventory } from '../core/state';
 import { h } from '../ui/dom';
 import { iconEl } from '../ui/icons';
 import { askQty } from '../ui/qtyDialog';
-import { GARDEN_HALF, HOUSE_SPOTS, LAYOUT } from '../world/garden';
+import { HOUSE_SPOTS, LAYOUT } from '../world/garden';
 import { box, cyl, drawerModel, group, rng } from '../world/lowpoly';
 import { itemModel } from '../world/itemModels';
 import type { Game, Interactable } from './game';
@@ -43,6 +43,8 @@ interface GearDef {
   slots?: number; // extra inventory slots
   warm?: number; // warmth (each point = +3 °C felt)
   ammo?: number; // extra magazines / shell loads carried
+  /** the ammo a pouch is made for (round 20: separate pistol / rifle / shotgun pouches); none = any (bandolier) */
+  ammoKind?: 'ammo9' | 'ammo762' | 'shells';
   /** a quiver: the kind of arrow it holds (+20 of that kind); it can also be worn straight on the back */
   quiver?: string;
   /** charm: +1 of every material from game and fish */
@@ -91,8 +93,12 @@ export const GEAR: Record<string, GearDef> = {
   duckpouch: { slot: 'mod', slots: 2, weight: 0.05 },
   badgerpouch: { slot: 'mod', slots: 3, weight: 0.3 },
   boarpack: { slot: 'mod', slots: 5, weight: 0.8 },
-  bigammo: { slot: 'mod', ammo: 2, weight: 0.5 },
-  pouch: { slot: 'mod', ammo: 1, weight: 0.3 },
+  bigammo: { slot: 'mod', ammo: 2, ammoKind: 'ammo9', weight: 0.5 },
+  bigammo762: { slot: 'mod', ammo: 2, ammoKind: 'ammo762', weight: 0.5 },
+  bigammoshell: { slot: 'mod', ammo: 2, ammoKind: 'shells', weight: 0.5 },
+  pouch: { slot: 'mod', ammo: 1, ammoKind: 'ammo9', weight: 0.3 },
+  pouch762: { slot: 'mod', ammo: 1, ammoKind: 'ammo762', weight: 0.3 },
+  pouchshell: { slot: 'mod', ammo: 1, ammoKind: 'shells', weight: 0.3 },
   quiver: { slot: 'mod', arrows: 20, quiver: 'arrow', weight: 0.4 },
   quiverhunt: { slot: 'mod', arrows: 20, quiver: 'arrowhunt', weight: 0.4 },
   quiverwar: { slot: 'mod', arrows: 20, quiver: 'arrowwar', weight: 0.45 },
@@ -115,8 +121,12 @@ export const durMul = (dur = 1) => 0.5 + 0.5 * Math.max(0, Math.min(1, dur));
 /** damage a piece absorbs over its life per quality tier (it is worn out after about this much taken) */
 const DUR_HP = 250;
 
-/** how many times a day the junk heap behind the barn can be searched */
-const JUNK_SEARCHES = 3;
+/** how many times a day old clothes in the bedroom wardrobe give a rag (round 20) */
+const WARDROBE_RAGS = 5;
+/** a piece can be mended at the workbench once it is below this condition */
+const REPAIR_BELOW = 0.9;
+const POUCH_CS: Record<string, string> = { ammo9: 'sumku na pistoli', ammo762: 'sumku na samopal', shells: 'sumku na broky' };
+const POUCH_EN: Record<string, string> = { ammo9: 'pistol pouch', ammo762: 'rifle pouch', shells: 'shell pouch' };
 
 /** speed lost per kg of worn gear (capped) */
 const SLOW_PER_KG = 0.015;
@@ -169,7 +179,7 @@ const DOLL_SVG = `<svg viewBox="0 0 330 380" width="330" height="380" aria-hidde
 type DragFrom = { inv: number } | { eq: EquipSlot } | { mnt: [Carrier, number] };
 
 export type Station = 'bench' | 'kitchen' | 'smoke';
-type RecipeGroup = 'farm' | 'gear' | 'carry' | 'heal' | 'tools' | 'food' | 'mat' | 'build' | 'smoke' | `ar_${ArmorKind}`;
+type RecipeGroup = 'farm' | 'gear' | 'carry' | 'heal' | 'tools' | 'food' | 'mat' | 'build' | 'smoke' | 'repair' | `ar_${ArmorKind}`;
 
 export interface Recipe {
   id: string;
@@ -205,6 +215,7 @@ const GROUP_NAME: Record<RecipeGroup, [string, string]> = {
   food: ['🍲 Jídlo', '🍲 Food'],
   build: ['🏗️ Stavby', '🏗️ Buildings'],
   smoke: ['🔥 Udírna', '🔥 Smokehouse'],
+  repair: ['🪡 Opravy', '🪡 Repairs'],
 };
 
 /** "any of these" ingredients: one recipe instead of a copy per material */
@@ -223,6 +234,7 @@ export const RECIPES: Recipe[] = [
   // ---- materials
   { id: 'plank', station: 'bench', group: 'mat', gives: 'plank', cs: 'Prkno', en: 'Plank', descCs: 'Uřízneš a ohobluješ ze tří polínek od špalku.', descEn: 'Sawn and planed from three pieces of firewood.', need: { firewood: 3 } },
   // round 18: refining – raw materials into the parts better gear is made of
+  { id: 'hayrope', station: 'bench', group: 'mat', gives: 'rope', cs: 'Provaz ze sena', en: 'Hay rope', descCs: 'Stočíš a zakroutíš ze tří hrstí sena (balíky na louce).', descEn: 'Twisted from three handfuls of hay (bales on the meadow).', need: { hay: 3 } },
   { id: 'ironstrip', station: 'bench', group: 'mat', gives: 'ironstrip', cs: 'Kovový pásek', en: 'Iron strip', descCs: 'Vyklepeš ze šrotu nad ohněm. Přezky, výztuhy, pláty.', descEn: 'Beaten out of scrap over a fire. Buckles, stiffeners, plates.', need: { scrap: 3, firewood: 1 } },
   { id: 'tanned', station: 'bench', group: 'mat', gives: 'tanned', cs: 'Vydělaná kůže', en: 'Tanned leather', descCs: 'Dvě kůže napuštěné sádlem (z divočáka nebo jezevce).', descEn: 'Two skins worked with lard (from a boar or a badger).', need: { leather: 2, lard: 1 } },
   { id: 'cord', station: 'bench', group: 'mat', gives: 'cord', count: 2, cs: 'Pevná šňůra (2×)', en: 'Strong cord (2×)', descCs: 'Provaz zkroucený se šlachami.', descEn: 'Rope twisted with sinew.', need: { sinew: 1, rope: 1 } },
@@ -253,7 +265,7 @@ export const RECIPES: Recipe[] = [
   { id: 'stagpack', station: 'bench', group: 'carry', gives: 'stagpack', once: true, cs: 'Jelení krosna', en: 'Stag frame pack', descCs: 'Na záda: +14 míst, 4 úchyty. Jelen, divočák, srna, paroží a kovové pásky. 2,6 kg.', descEn: 'Back: +14 slots, 4 mounts. Stag, boar, deer, antler and iron strips. 2.6 kg.', need: { staghide: 1, boarhide: 1, deerhide: 1, antler: 1, ironstrip: 2 } },
   { id: 'ropebelt', station: 'bench', group: 'carry', gives: 'ropebelt', once: true, cs: 'Provazový opasek', en: 'Rope belt', descCs: 'Opasek se 2 úchyty pro moduly (kapsy, sumky, toulce). 0,1 kg.', descEn: 'Belt with 2 mounts for modules (pockets, pouches, quivers). 0.1 kg.', need: { rope: 2 } },
   { id: 'leatherbelt', station: 'bench', group: 'carry', gives: 'leatherbelt', once: true, cs: 'Kožený opasek', en: 'Leather belt', descCs: 'Opasek se 3 úchyty, přezka ze šrotu. 0,3 kg.', descEn: 'Belt with 3 mounts, a scrap buckle. 0.3 kg.', need: { leather: 1, scrap: 1 } },
-  { id: 'bandolier', station: 'bench', group: 'carry', gives: 'bandolier', once: true, cs: 'Lovecký pás s nábojovnicí', en: 'Hunting bandolier', descCs: 'Opasek se 4 úchyty a nábojovnicí přes hruď: sám nese +1 zásobník / 4 broky. Srnka a liška. 0,6 kg.', descEn: 'Belt with 4 mounts and a cartridge loop: carries +1 magazine / 4 shells itself. Deer and fox. 0.6 kg.', need: { deerhide: 1, claw: 2, sinew: 1, scrap: 1 } },
+  { id: 'bandolier', station: 'bench', group: 'carry', gives: 'bandolier', once: true, cs: 'Lovecký pás s nábojovnicí', en: 'Hunting bandolier', descCs: 'Opasek se 4 úchyty a nábojovnicí přes hruď: sám nese +1 zásobník do každé zbraně / +4 broky. Srnka a liška. 0,6 kg.', descEn: 'Belt with 4 mounts and a cartridge loop: carries +1 magazine / 4 shells itself. Deer and fox. 0.6 kg.', need: { deerhide: 1, claw: 2, sinew: 1, scrap: 1 } },
   { id: 'legbag', station: 'bench', group: 'carry', gives: 'legbag', once: true, cs: 'Stehenní brašna', en: 'Thigh bag', descCs: 'Na nohu jako motorkáři: +2 místa. 0,4 kg.', descEn: 'On the leg, biker style: +2 slots. 0.4 kg.', need: { leather: 1, rope: 1 } },
   { id: 'deerlegbag', station: 'bench', group: 'carry', gives: 'deerlegbag', once: true, cs: 'Srnčí stehenní brašna', en: 'Deerskin thigh bag', descCs: 'Na nohu: +3 místa. Srnka a zajíc. 0,6 kg.', descEn: 'On the leg: +3 slots. Deer and hare. 0.6 kg.', need: { deerhide: 1, harefur: 1, sinew: 1 } },
   { id: 'clothpocket', station: 'bench', group: 'carry', gives: 'clothpocket', cs: 'Hadrová kapsička', en: 'Rag pocket', descCs: 'Modul: +1 místo. 0,1 kg.', descEn: 'Module: +1 slot. 0.1 kg.', need: { cloth: 2 } },
@@ -262,10 +274,14 @@ export const RECIPES: Recipe[] = [
   { id: 'duckpouch', station: 'bench', group: 'carry', gives: 'duckpouch', cs: 'Kachní brašnička', en: 'Duck pouch', descCs: 'Modul: +2 místa, skoro nic neváží (0,05 kg).', descEn: 'Module: +2 slots, weighs next to nothing (0.05 kg).', need: { down: 1, leather: 1, rope: 1 } },
   { id: 'badgerpouch', station: 'bench', group: 'carry', gives: 'badgerpouch', cs: 'Jezevčí brašna', en: 'Badger pouch', descCs: 'Modul: +3 místa. Jezevec a pevná šňůra. 0,3 kg.', descEn: 'Module: +3 slots. Badger and strong cord. 0.3 kg.', need: { badgerfur: 1, cord: 1 } },
   { id: 'boarpack', station: 'bench', group: 'carry', gives: 'boarpack', cs: 'Kančí torna', en: 'Boar-hide pannier', descCs: 'Modul: +5 míst. Divočák, srna a kovový pásek. 0,8 kg.', descEn: 'Module: +5 slots. Boar, deer and an iron strip. 0.8 kg.', need: { boarhide: 1, deerhide: 1, ironstrip: 1, cord: 1 } },
-  { id: 'bigammo', station: 'bench', group: 'carry', gives: 'bigammo', cs: 'Velká sumka', en: 'Big ammo pouch', descCs: 'Modul: +2 zásobníky a +8 broků. 0,5 kg.', descEn: 'Module: +2 magazines and +8 shells. 0.5 kg.', need: { tanned: 1, ironstrip: 1, cord: 1 } },
+  { id: 'bigammo', station: 'bench', group: 'carry', gives: 'bigammo', cs: 'Velká sumka na pistoli', en: 'Big pistol pouch', descCs: 'Modul: +2 zásobníky do pistole (34 nábojů 9 mm). 0,5 kg.', descEn: 'Module: +2 pistol magazines (34 rounds of 9 mm). 0.5 kg.', need: { tanned: 1, ironstrip: 1, cord: 1 } },
+  { id: 'bigammo762', station: 'bench', group: 'carry', gives: 'bigammo762', cs: 'Velká sumka na samopal', en: 'Big rifle pouch', descCs: 'Modul: +2 zásobníky do samopalu (60 nábojů 7,62). 0,5 kg.', descEn: 'Module: +2 rifle magazines (60 rounds of 7.62). 0.5 kg.', need: { tanned: 1, ironstrip: 1, cord: 1 } },
+  { id: 'bigammoshell', station: 'bench', group: 'carry', gives: 'bigammoshell', cs: 'Velká sumka na broky', en: 'Big shell pouch', descCs: 'Modul: +8 broků. 0,5 kg.', descEn: 'Module: +8 shells. 0.5 kg.', need: { tanned: 1, ironstrip: 1, cord: 1 } },
   { id: 'stagbelt', station: 'bench', group: 'carry', gives: 'stagbelt', once: true, cs: 'Jelení opasek', en: 'Stag-hide belt', descCs: 'Opasek s 5 úchyty, přezka z paroží. 0,4 kg.', descEn: 'Belt with 5 mounts, an antler buckle. 0.4 kg.', need: { staghide: 1, antler: 1, ironstrip: 1 } },
   { id: 'badgerlegbag', station: 'bench', group: 'carry', gives: 'badgerlegbag', once: true, cs: 'Jezevčí stehenní brašna', en: 'Badger thigh bag', descCs: 'Na stehno: +4 místa. 0,7 kg.', descEn: 'On the thigh: +4 slots. 0.7 kg.', need: { badgerfur: 1, tanned: 1, cord: 1 } },
-  { id: 'pouch', station: 'bench', group: 'carry', gives: 'pouch', cs: 'Sumka na náboje', en: 'Ammo pouch', descCs: 'Modul: +1 zásobník (17 do pistole, 30 do pušky) a +4 broky. Bez sumek uneseš jen 1 zásobník / 4 broky. 0,3 kg.', descEn: 'Module: +1 magazine (17 pistol, 30 rifle rounds) and +4 shells. Without pouches only 1 magazine / 4 shells. 0.3 kg.', need: { leather: 1, rope: 1 } },
+  { id: 'pouch', station: 'bench', group: 'carry', gives: 'pouch', cs: 'Sumka na pistoli', en: 'Pistol pouch', descCs: 'Modul: +1 zásobník do pistole (17 nábojů 9 mm). Bez sumky uneseš jen to, co je ve zbrani + 1 zásobník celkem. 0,3 kg.', descEn: 'Module: +1 pistol magazine (17 rounds of 9 mm). Without a pouch you carry one magazine in total, loaded included. 0.3 kg.', need: { leather: 1, rope: 1 } },
+  { id: 'pouch762', station: 'bench', group: 'carry', gives: 'pouch762', cs: 'Sumka na samopal', en: 'Rifle pouch', descCs: 'Modul: +1 zásobník do samopalu (30 nábojů 7,62). 0,3 kg.', descEn: 'Module: +1 rifle magazine (30 rounds of 7.62). 0.3 kg.', need: { leather: 1, rope: 1 } },
+  { id: 'pouchshell', station: 'bench', group: 'carry', gives: 'pouchshell', cs: 'Sumka na broky', en: 'Shell pouch', descCs: 'Modul: +4 broky do brokovnice. Bez sumky uneseš jen 2. 0,3 kg.', descEn: 'Module: +4 shotgun shells. Without a pouch you carry only 2. 0.3 kg.', need: { leather: 1, rope: 1 } },
   // ---- hunting & weapons (each kind of arrow has its own quiver)
   { id: 'arrows', station: 'bench', group: 'tools', gives: 'arrow', count: 6, cs: 'Základní šípy (6×)', en: 'Basic arrows (6×)', descCs: 'Průměrné na zvěř i mutanty. Bez toulce jich uneseš 5. Luk je opřený v kůlně u jižní stěny.', descEn: 'So-so on game and mutants. Without a quiver you carry 5. The bow leans on the shed’s south wall.', need: { shaft: 1, tip: 1 } },
   { id: 'arrows3', station: 'bench', group: 'tools', gives: 'arrowhunt', count: 8, cs: 'Lovecké šípy (8×)', en: 'Hunting arrows (8×)', descCs: 'Bažantí letky, úzké hroty: na zvěř o 40 % silnější a kořist nepoškodí. Na mutanty poloviční.', descEn: 'Pheasant fletching, narrow heads: 40% stronger on game and the loot stays whole. Half damage on mutants.', need: { feather: 2, firewood: 1, scrap: 1 } },
@@ -411,7 +427,7 @@ export class Gear {
     this.findObjs.ropeCoil = coil;
     g.hud.inventoryRenderer = (el) => this.renderInventory(el);
     // phone apps: the cookbook and the workshop manual (read-only recipe lists)
-    const crafting = () => !g.arena;
+    const crafting = () => true;
     g.hud.phoneApps.push(
       { id: 'cook', icon: '🍳', color: '#d0642f', name: () => L('Kuchařka', 'Cookbook'), visible: crafting, render: (el) => this.renderRecipes(el, 'kitchen', true) },
       { id: 'craft', icon: '🔨', color: '#8a6a3a', name: () => L('Dílna', 'Workshop'), visible: crafting, render: (el) => this.renderRecipes(el, 'bench', true) },
@@ -420,56 +436,10 @@ export class Gear {
     this.placeFind('pot', LAYOUT.house.x - 4.3, LAYOUT.house.z - 1.4, 0.82); // on the dining table (reachable)
     this.placeFind('gloves', LAYOUT.shed.x - LAYOUT.shed.w / 2 + 0.6, LAYOUT.shed.z + 0.5, 0.9); // on the workbench
     this.buildRagSources();
-    if (!g.arena) this.buildJunkHeap();
   }
 
-  // ------------------------------------------------------------------ the junk heap behind the barn
-  /** searches left today */
-  junkLeft = JUNK_SEARCHES;
-  private buildJunkHeap(): void {
-    const g = this.g;
-    let x = LAYOUT.barn.x;
-    let z = LAYOUT.barn.z - LAYOUT.barn.d / 2 - 2.6;
-    for (const [cx, cz] of [[x, z], [LAYOUT.barn.x + LAYOUT.barn.w / 2 + 2.6, LAYOUT.barn.z], [LAYOUT.barn.x - 4, z]] as [number, number][])
-      if (g.garden.isFree(cx, cz)) {
-        [x, z] = [cx, cz];
-        break;
-      }
-    const heap = group(
-      box(1.2, 0.18, 0.9, '#6e5a44', { y: 0.09, ry: 0.3 }),
-      box(0.9, 0.06, 0.5, '#8a8f93', { y: 0.24, x: 0.1, ry: 1.1, rz: 0.15 }),
-      box(0.12, 0.08, 1.3, '#9b7653', { y: 0.3, x: -0.25, ry: 0.5, rz: 0.2 }),
-      box(0.12, 0.08, 1.1, '#7a5a3a', { y: 0.36, x: 0.2, ry: -0.7 }),
-      cyl(0.22, 0.22, 0.5, '#7d4a2a', 8, { y: 0.25, x: 0.55, z: -0.35 }),
-      cyl(0.3, 0.3, 0.12, '#2b2b2e', 10, { y: 0.32, x: -0.4, z: 0.3, rx: 1.3 }),
-      box(0.35, 0.2, 0.3, '#b9a27a', { y: 0.42, x: -0.05, z: -0.1, ry: 0.8 }),
-    );
-    heap.position.set(x, 0, z);
-    g.scene.add(heap);
-    g.garden.features.push({ kind: 'circle', x, z, r: 0.9, color: '#7d6a5a' });
-    // no planks here any more: those are sawn from firewood at the workbench (round 18)
-    const loot: [string, number][] = [['scrap', 0.5], ['rope', 0.22], ['cloth', 0.23], ['nails', 0.05]];
-    g.interactables.push({
-      x,
-      z,
-      radius: 1.6,
-      label: () => (this.junkLeft > 0 ? `${L('Prohledat hromadu haraburdí', 'Search the junk heap')} (${this.junkLeft}×)` : L('Haraburdí: dnes už nic – zítra zase', 'Junk heap: nothing more today – again tomorrow')),
-      enabled: () => g.state.phase !== 'boss',
-      act: () => {
-        if (this.junkLeft <= 0) return void events.emit('toast', { text: L('Dnes už jsi všechno prohrabala. Zítra se tu něco najde.', 'You dug through it all today. There will be something tomorrow.'), kind: 'info' });
-        const got: string[] = [];
-        for (let k = 0; k < 2; k++) {
-          let r = this.rand();
-          const id = loot.find(([, p]) => (r -= p) < 0)?.[0] ?? 'scrap';
-          if (this.g.state.inventory.add(id, 1) > 0) got.push(t(ITEMS[id].name));
-        }
-        if (!got.length) return void events.emit('toast', { text: L('Už nic neuneseš.', 'You cannot carry any more.'), kind: 'bad' });
-        this.junkLeft--;
-        g.sfx('pickup');
-        events.emit('toast', { text: `🔩 ${L('Haraburdí', 'Junk')}: +${got.join(', +')}`, kind: 'good' });
-      },
-    });
-  }
+  /** rags left in the bedroom wardrobe today */
+  wardrobeLeft = WARDROBE_RAGS;
 
   // ------------------------------------------------------------------ rags: kitchen drawer + clothesline
   /** one-off finds that must survive a reload */
@@ -482,6 +452,22 @@ export class Gear {
 
   private buildRagSources(): void {
     const H = LAYOUT.house;
+    // bedroom wardrobe: old clothes to cut into rags, 5× a day (round 20)
+    this.g.interactables.push({
+      x: H.x + H.w / 2 - 1.1,
+      z: H.z + 0.75 - 0.65,
+      radius: 0.85,
+      label: () => (this.wardrobeLeft > 0 ? `${L('Skříň – probrat staré oblečení (hadr)', 'Wardrobe – sort old clothes (rag)')} ${this.wardrobeLeft}×` : L('Skříň: dnes už žádné staré oblečení', 'Wardrobe: no more old clothes today')),
+      enabled: () => this.g.state.phase !== 'boss',
+      act: () => {
+        if (this.wardrobeLeft <= 0) return void events.emit('toast', { text: L('Ze skříně už dnes nic nevydoluješ – zítra zase.', 'Nothing more from the wardrobe today – again tomorrow.'), kind: 'info' });
+        if (this.g.state.inventory.add('cloth', 1) <= 0) return void events.emit('toast', { text: L('Už nic neuneseš.', 'You cannot carry any more.'), kind: 'bad' });
+        this.wardrobeLeft--;
+        this.g.sfx('drawer');
+        events.emit('toast', { text: `👕 +1× ${t(ITEMS.cloth.name)} (${L('zbývá', 'left')} ${this.wardrobeLeft}×)`, kind: 'good' });
+        events.emit('inventoryChanged');
+      },
+    });
     // kitchen drawer under the worktop (between the sink and the cooktop)
     const { x: dx, z: dz } = HOUSE_SPOTS.kitchenDrawer;
     this.kitchenDrawer = drawerModel(0.7, 0.2, 0.5, '#d4ccbd');
@@ -556,7 +542,7 @@ export class Gear {
     this.ragsOnLine = Math.min(3, this.ragsOnLine + 2);
     this.syncLine();
     this.clearGround();
-    this.junkLeft = JUNK_SEARCHES;
+    this.wardrobeLeft = WARDROBE_RAGS;
   }
 
   private findObjs: Record<string, THREE.Object3D> = {};
@@ -594,7 +580,9 @@ export class Gear {
     if (ARROWS.includes(id)) return ARROWS_FREE + this.worn().reduce((n, w) => n + (GEAR[w].quiver === id ? GEAR[w].arrows ?? 0 : 0), 0);
     const base: Record<string, number> = { ammo9: 17, ammo762: 30, shells: 2 };
     if (!(id in base)) return Infinity;
-    return base[id] * (1 + this.worn().reduce((n, w) => n + (GEAR[w].ammo ?? 0), 0));
+    // one magazine per pouch load (shells: 4); each pouch only for its own kind, the bandolier for all
+    const per: Record<string, number> = { ammo9: 17, ammo762: 30, shells: 4 };
+    return base[id] + per[id] * this.worn().reduce((n, w) => n + (!GEAR[w].ammoKind || GEAR[w].ammoKind === id ? GEAR[w].ammo ?? 0 : 0), 0);
   }
 
   ammoFullMsg(id: string): string {
@@ -602,7 +590,7 @@ export class Gear {
     const what = id === 'shells' ? L('broků', 'shells') : arrows ? `${L('šípů', 'arrows')} (${t(ITEMS[id].name)})` : L('nábojů', 'rounds');
     return arrows
       ? L(`Víc ${what} neuneseš (max ${this.ammoCap(id)}) – každý ${t(ITEMS[QUIVER_OF[id]].name).toLowerCase()} přidá 20 (na opasek, batoh nebo záda).`, `You cannot carry more ${what} (max ${this.ammoCap(id)}) – each ${t(ITEMS[QUIVER_OF[id]].name).toLowerCase()} adds 20 (on a belt, a pack or your back).`)
-      : L(`Víc ${what} neuneseš (max ${this.ammoCap(id)} i s nabitými ve zbrani) – pověs na opasek či batoh sumku na náboje.`, `You cannot carry more ${what} (max ${this.ammoCap(id)} including the loaded ones) – hang an ammo pouch on a belt or pack.`);
+      : L(`Víc ${what} neuneseš (max ${this.ammoCap(id)} i s nabitými ve zbrani) – pověs na opasek či batoh ${POUCH_CS[id] ?? 'sumku'}.`, `You cannot carry more ${what} (max ${this.ammoCap(id)} including the loaded ones) – hang a ${POUCH_EN[id] ?? 'pouch'} on a belt or pack.`);
   }
 
   /** everything worn: equipped items + modules on the mounts */
@@ -771,7 +759,7 @@ export class Gear {
       return false;
     }
     if (!at) {
-      const pref: Carrier[] = s.id === 'pouch' || isQ ? ['belt', 'back'] : ['back', 'belt'];
+      const pref: Carrier[] = GEAR[s.id].ammo || isQ ? ['belt', 'back'] : ['back', 'belt'];
       for (const c of pref) {
         const f = mods[c].indexOf(null);
         if (f >= 0 && !beltFull(c)) {
@@ -1475,69 +1463,6 @@ export class Gear {
     });
   }
 
-  // ------------------------------------------------------------------ scrap scavenging (each research day)
-  private scrap: { obj: THREE.Object3D; x: number; z: number; id: string; avail: boolean }[] = [];
-  spawnScrap(): void {
-    if (!this.scrap.length)
-      for (let i = 0; i < 5; i++) {
-        const o = new THREE.Group();
-        this.g.scene.add(o);
-        const sp = { obj: o, x: 0, z: 0, id: 'scrap', avail: false };
-        this.scrap.push(sp);
-        this.g.interactables.push({
-          get x() {
-            return sp.x;
-          },
-          get z() {
-            return sp.z;
-          },
-          radius: 1.3,
-          label: () => `${L('Prohledat haraburdí', 'Search the junk')}`,
-          enabled: () => sp.avail,
-          act: () => {
-            const n = sp.id === 'plank' ? 1 : 1 + (this.rand() < 0.4 ? 1 : 0);
-            if (this.g.state.inventory.add(sp.id, n) > 0) {
-              sp.avail = false;
-              sp.obj.visible = false;
-              this.g.sfx('pickup');
-              events.emit('toast', { text: `+${n}× ${t(ITEMS[sp.id].name)}`, kind: 'good' });
-            }
-          },
-        });
-      }
-    const kinds = ['scrap', 'scrap', 'cloth', 'rope', 'scrap'];
-    this.scrap.forEach((sp, i) => {
-      let x = 0;
-      let z = 0;
-      for (let k = 0; k < 300; k++) {
-        x = (this.rand() * 2 - 1) * (GARDEN_HALF - 3);
-        z = (this.rand() * 2 - 1) * (GARDEN_HALF - 3);
-        const blocked = this.g.garden.colliders.list.some((c) =>
-          c.kind === 'circle' ? Math.hypot(x - c.x, z - c.z) < c.r + 1 : Math.abs(x - c.x) < c.hw + 1 && Math.abs(z - c.z) < c.hd + 1,
-        );
-        if (!blocked && this.g.garden.isFree(x, z) && Math.abs(x) > 2) break;
-      }
-      sp.x = x;
-      sp.z = z;
-      sp.id = kinds[(i + Math.floor(this.rand() * 5)) % kinds.length];
-      sp.obj.clear();
-      sp.obj.add(
-        group(
-          box(0.5, 0.12, 0.35, '#6e5a44', { y: 0.06, ry: this.rand() * 3 }),
-          box(0.3, 0.1, 0.3, ITEMS[sp.id].color, { y: 0.16, x: 0.08, ry: this.rand() * 3 }),
-          cyl(0.04, 0.04, 0.5, '#8a8f93', 5, { y: 0.15, rz: 1.4, z: 0.1 }),
-        ),
-      );
-      this.g.garden.placeOn(sp.obj, x, z);
-      sp.obj.visible = true;
-      sp.avail = true;
-    });
-  }
-
-  scrapMarkers(): { x: number; z: number }[] {
-    return this.scrap.filter((s) => s.avail).map((s) => ({ x: s.x, z: s.z }));
-  }
-
   // ------------------------------------------------------------------ dresser storage
   openStorage(which: 'dresser' | 'shelf' | 'fridge' = 'dresser', extra?: (acts: HTMLDivElement) => void): void {
     const inv = this.g.state.inventory;
@@ -1799,6 +1724,64 @@ export class Gear {
     });
   }
 
+  /** what mending a worn piece costs: half of its workbench recipe (rounded up) */
+  repairCost(id: string): Record<string, number> {
+    const r = RECIPES.find((x) => x.gives === id && x.station === 'bench');
+    if (!r) return { cloth: 2 };
+    const out: Record<string, number> = {};
+    for (const [k, n] of Object.entries(r.need)) out[k] = Math.ceil(n / 2);
+    return out;
+  }
+
+  /** worn pieces (on her and in the pack) below 90 % – they can be mended */
+  private repairables(): { id: string; dur: number; slot?: EquipSlot; inv?: number }[] {
+    const out: { id: string; dur: number; slot?: EquipSlot; inv?: number }[] = [];
+    for (const [sl, id] of Object.entries(this.equip) as [EquipSlot, string | null][])
+      if (id && durable(id) && (this.dur[sl] ?? 1) < REPAIR_BELOW) out.push({ id, dur: this.dur[sl] ?? 1, slot: sl });
+    this.g.state.inventory.slots.forEach((s, i) => {
+      if (s && durable(s.id) && (s.dur ?? 1) < REPAIR_BELOW) out.push({ id: s.id, dur: s.dur ?? 1, inv: i });
+    });
+    return out;
+  }
+
+  private renderRepairs(el: HTMLElement, view: boolean): void {
+    h('div', 'small', L('Opotřebené oblečení a zbroj (pod 90 %) spravíš za polovinu materiálu z receptu – zpět na 100 %.', 'Worn clothes and armour (below 90 %) are mended for half the recipe’s materials – back to 100 %.'), el).style.cssText = 'font-size:12px;color:var(--ink-dim);margin-bottom:6px';
+    const list = this.repairables();
+    if (!list.length) h('p', 'small', L('Nic opotřebeného u sebe nemáš.', 'You carry nothing worn.'), el);
+    for (const it of list) {
+      const row = h('div', 'row', undefined, el);
+      const sl = h('div', 'slot', undefined, row);
+      iconEl(it.id, sl);
+      this.durBar(sl, it.id, it.dur);
+      const tx = h('div', '', undefined, row);
+      tx.style.flex = '1';
+      h('b', '', `${t(ITEMS[it.id].name)} · ${Math.round(it.dur * 100)} %${it.slot ? L(' (na sobě)', ' (worn)') : ''}`, tx);
+      const cost = this.repairCost(it.id);
+      const ok = Object.entries(cost).every(([k, n]) => this.needHave(k) >= n);
+      h('div', 'small', Object.entries(cost).map(([k, n]) => `${this.needHave(k)}/${n}× ${this.needName(k)}`).join(', '), tx).style.cssText = `font-size:12px;color:${ok ? 'var(--accent)' : '#d98a7a'}`;
+      if (view) continue;
+      const b = h('button', ok ? 'primary' : '', L('Opravit', 'Repair'), row);
+      b.disabled = !ok;
+      b.onclick = () => {
+        for (const [k, n] of Object.entries(cost)) this.needTake(k, n);
+        if (it.slot) {
+          delete this.dur[it.slot];
+          this.applyStats();
+        } else {
+          // the pack may have shifted when materials were taken: find the same worn piece again
+          const inv = this.g.state.inventory;
+          const s = inv.slots[it.inv!]?.id === it.id ? inv.slots[it.inv!] : inv.slots.find((x) => x && x.id === it.id && (x.dur ?? 1) < REPAIR_BELOW);
+          if (s) delete s.dur;
+        }
+        this.g.sfx('hammer');
+        events.emit('toast', { text: `🪡 ${L('Opraveno', 'Repaired')}: ${t(ITEMS[it.id].name)} – 100 %`, kind: 'good' });
+        events.emit('inventoryChanged');
+        this.g.save();
+        this.g.hud.refresh();
+      };
+    }
+  }
+
   /** recipe-app filter on the phone: everything / only what she can make now */
   private recFilter: 'all' | 'can' = 'all';
 
@@ -1811,6 +1794,8 @@ export class Gear {
     let list = RECIPES.filter((r) => (r.station === station || (view && station === 'kitchen' && r.station === 'smoke')) && (!r.onlyWith || this.needHave(r.onlyWith) > 0)).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
     // separate cards (tabs) per kind of thing at the workbench
     const groups = [...new Set(list.map((r) => r.group))];
+    // round 20: worn clothes and armour are mended at the workbench for half the recipe
+    if (station === 'bench') groups.push('repair');
     if (groups.length > 1) {
       if (!groups.includes(this.recTab)) this.recTab = groups[0];
       const tabs = h('div', 'rtabs', undefined, el);
@@ -1824,6 +1809,7 @@ export class Gear {
       }
       list = list.filter((r) => r.group === this.recTab);
     }
+    if (this.recTab === 'repair' && station === 'bench') return this.renderRepairs(el, view);
     if (view) {
       h('div', 'small', station === 'bench'
         ? L('Návody k výrobě – vyrábí se u ponku v kůlně. Zeleně = materiál máš u sebe.', 'Crafting manual – things are made at the workbench in the shed. Green = you carry the materials.')
@@ -1881,8 +1867,8 @@ export class Gear {
       'small',
       station === 'bench'
         ? L(
-            'Šrot, hadry a provazy najdeš na hromadě haraburdí za stodolou (a každý den jinde po zahradě), prkna nařežeš z polínek. Kůže, kosti, drápy, tesáky, šlachy, sádlo, kly a paroží dává zvěř (zpracuj ji nožem), šupiny a rybí kůži ryby. Na kartě Materiál z nich uděláš kovové pásky, vydělanou kůži, pevnou šňůru, kostěné destičky a vycpávku – na lepší výbavu. Nepotřebné vybavení jde v inventáři rozebrat.',
-            'Scrap, rags and rope are on the junk heap behind the barn (and somewhere new around the garden each day); saw planks from firewood. Game gives skins, bones, claws, fangs, sinew, lard, tusks and antlers (process it with a knife), fish give scales and fish skin. The Materials card turns them into iron strips, tanned leather, strong cord, bone plates and padding – for better gear. Gear you no longer need can be taken apart in the inventory.',
+            'Šrot vykopeš lopatou v díře v severozápadním rohu zahrady, hadry jsou ve skříni v ložnici (5× denně) a na šňůře s prádlem, provaz stočíš ze sena (karta Materiál), prkna nařežeš z polínek. Kůže, kosti, drápy, tesáky, šlachy, sádlo, kly a paroží dává zvěř (zpracuj ji nožem), šupiny a rybí kůži ryby. Na kartě Materiál z nich uděláš kovové pásky, vydělanou kůži, pevnou šňůru, kostěné destičky a vycpávku – na lepší výbavu. Nepotřebné vybavení jde v inventáři rozebrat.',
+            'Dig scrap with the shovel in the hole in the north-west corner of the garden, rags are in the bedroom wardrobe (5× a day) and on the clothesline, twist rope from hay (Materials card), saw planks from firewood. Game gives skins, bones, claws, fangs, sinew, lard, tusks and antlers (process it with a knife), fish give scales and fish skin. The Materials card turns them into iron strips, tanned leather, strong cord, bone plates and padding – for better gear. Gear you no longer need can be taken apart in the inventory.',
           )
         : station === 'smoke'
           ? L('Udí se na polínkách od špalku (naštípat jde kdykoli). Ryby z jezírka, maso ze zvěře a z porážky.', 'Smoked over firewood from the chopping block (split as much as you like). Fish from the pond, meat from game and the slaughter.')
@@ -1895,16 +1881,16 @@ export class Gear {
   }
 
   serialize(): object {
-    return { equip: this.equip, dur: this.dur, mods: this.mods, flags: this.flags, crafted: this.crafted, found: this.found, ragsOnLine: this.ragsOnLine, storage: this.storage.slots, shelf: this.shelf.slots, fridge: this.fridge.slots, piles: this.piles.map((p) => ({ id: p.id, n: p.n, x: p.x, z: p.z, loot: p.loot.slots })), junk: this.junkLeft };
+    return { equip: this.equip, dur: this.dur, mods: this.mods, flags: this.flags, crafted: this.crafted, found: this.found, ragsOnLine: this.ragsOnLine, storage: this.storage.slots, shelf: this.shelf.slots, fridge: this.fridge.slots, piles: this.piles.map((p) => ({ id: p.id, n: p.n, x: p.x, z: p.z, loot: p.loot.slots })), wardrobe: this.wardrobeLeft };
   }
 
-  restore(d: { equip: Gear['equip']; dur?: Gear['dur']; mods?: Gear['mods']; flags: Record<string, boolean>; crafted: Record<string, boolean>; found?: Record<string, boolean>; ragsOnLine?: number; storage?: Gear['storage']['slots']; shelf?: Gear['storage']['slots']; fridge?: Gear['storage']['slots']; piles?: { id: string; n: number; x: number; z: number; loot: Gear['storage']['slots'] }[]; junk?: number } | undefined): void {
+  restore(d: { equip: Gear['equip']; dur?: Gear['dur']; mods?: Gear['mods']; flags: Record<string, boolean>; crafted: Record<string, boolean>; found?: Record<string, boolean>; ragsOnLine?: number; storage?: Gear['storage']['slots']; shelf?: Gear['storage']['slots']; fridge?: Gear['storage']['slots']; piles?: { id: string; n: number; x: number; z: number; loot: Gear['storage']['slots'] }[]; wardrobe?: number } | undefined): void {
     if (!d) return;
     if (d.storage) this.storage.slots = d.storage;
     if (d.shelf) this.shelf.slots = d.shelf;
     if (d.fridge) this.fridge.slots = d.fridge;
     this.found = d.found ?? {};
-    if (d.junk !== undefined) this.junkLeft = d.junk;
+    if (d.wardrobe !== undefined) this.wardrobeLeft = d.wardrobe;
     for (const p of d.piles ?? []) {
       const loot = new Inventory(p.loot.length);
       loot.slots = p.loot;

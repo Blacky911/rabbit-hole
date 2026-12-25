@@ -62,7 +62,17 @@ export const BLADES: WeaponId[] = ['knife'];
 
 /** land = a duck gliding down onto the pond; swim = on the water; home = a badger running back to its sett;
  *  den = hidden inside (comes out again later); emerge = climbing out */
-type State = 'enter' | 'wander' | 'idle' | 'prowl' | 'leave' | 'flee' | 'fly' | 'dead' | 'land' | 'swim' | 'home' | 'den' | 'emerge';
+type State = 'enter' | 'wander' | 'idle' | 'prowl' | 'leave' | 'flee' | 'fly' | 'dead' | 'land' | 'swim' | 'home' | 'den' | 'emerge' | 'charge';
+
+/** free play only (round 20): these fight back. `near` = attacks when she comes this close standing up (0 = only when hit) */
+const AGGRO: Partial<Record<GameKind, { dmg: [number, number]; knock: number; reach: number; near: number; speed: number }>> = {
+  boar: { dmg: [15, 20], knock: 1.3, reach: 0.9, near: 6, speed: 0.8 },
+  stag: { dmg: [18, 22], knock: 1.9, reach: 1.15, near: 0, speed: 0.75 },
+  badger: { dmg: [6, 8], knock: 0.4, reach: 0.6, near: 3, speed: 1 },
+};
+/** a charge gives up after this long (s); below this share of HP it runs for it instead */
+const CHARGE_MAX = 14;
+const CHARGE_QUIT_HP = 0.35;
 
 interface Animal {
   kind: GameKind;
@@ -99,6 +109,8 @@ interface Animal {
   lure?: Trap;
   /** badger: times it went back into the sett */
   hides?: number;
+  /** charging (free play): time to the next blow */
+  biteCd?: number;
 }
 
 /** lying on the side: height of the torso centre when standing, half its width (its height when lying) */
@@ -504,7 +516,31 @@ export class Wildlife {
       return;
     }
     this.g.sfx(KINDS[a.kind].cry, { volume: 0.8 });
+    // free play: a wounded boar / stag / badger turns on her (until it is badly hurt)
+    if (this.aggro(a) && a.hp > KINDS[a.kind].hp * CHARGE_QUIT_HP && a.pos.y < 0.5 && !this.hidden(a)) return this.charge(a);
+    if (a.state === 'charge') a.state = 'wander';
     this.scare(a, this.g.player.pos);
+  }
+
+  /** free play only: the kinds that fight back */
+  private aggro(a: Animal): (typeof AGGRO)[GameKind] | null {
+    return this.g.mode === 'free' ? AGGRO[a.kind] ?? null : null;
+  }
+
+  /** it lowers its head, snorts – and goes for her */
+  private charge(a: Animal): void {
+    if (a.state === 'charge' || a.state === 'dead') return;
+    a.state = 'charge';
+    a.t = 0;
+    a.biteCd = 0;
+    a.alert = 0;
+    if (a.lure) {
+      a.lure.lured = false;
+      a.lure = undefined;
+    }
+    this.g.sfx(KINDS[a.kind].cry, { volume: 1, pitch: 0.75 });
+    const what = a.kind === 'boar' ? L('🐗 Divočák frká a řítí se na tebe!', '🐗 The boar snorts and charges at you!') : a.kind === 'stag' ? L('🦌 Zraněný jelen sklopil paroží a útočí!', '🦌 The wounded stag lowers its antlers and attacks!') : L('🦡 Jezevec syčí a jde po tobě!', '🦡 The badger hisses and goes for you!');
+    events.emit('toast', { text: what, kind: 'bad' });
   }
 
   /** melee swing: hit the closest animal in the arc */
@@ -536,7 +572,7 @@ export class Wildlife {
   }
 
   private scare(a: Animal, from: THREE.Vector3): void {
-    if (a.state === 'flee' || a.state === 'fly' || a.state === 'dead' || a.state === 'home' || a.state === 'den') return;
+    if (a.state === 'charge' || a.state === 'flee' || a.state === 'fly' || a.state === 'dead' || a.state === 'home' || a.state === 'den') return;
     a.t = 0;
     this.g.sfx(KINDS[a.kind].cry, { volume: 0.6 });
     // the badger runs back into its sett
@@ -729,8 +765,14 @@ export class Wildlife {
     const crouch = this.g.player.crouched;
     // crouched she is hard to make out: a much shorter range, and it first stops to look before it bolts
     const range = K.flee * (crouch ? 0.3 : slow ? 0.55 : 1);
-    const calm = !['dead', 'flee', 'fly', 'land', 'home', 'den'].includes(a.state);
-    if (calm && dP < range) {
+    const calm = !['dead', 'flee', 'fly', 'land', 'home', 'den', 'charge'].includes(a.state);
+    const ag = this.aggro(a);
+    // free play: standing up too close to a boar or a badger = it attacks (crouched she can still sneak by)
+    if (calm && ag && ag.near && !crouch && dP < ag.near && a.pos.y < 0.5 && !this.g.player.dead) this.charge(a);
+    else if (calm && ag && a.kind === 'boar' && !crouch && dP < range) {
+      // a boar does not bolt from her – it stands its ground and watches until she comes too close
+      a.alert = Math.min(1, (a.alert ?? 0) + dt);
+    } else if (calm && dP < range) {
       if (crouch) {
         a.alert = (a.alert ?? 0) + dt;
         if (a.alert > ALERT_T) this.scare(a, player);
@@ -788,6 +830,40 @@ export class Wildlife {
         }
         if (a.state === 'wander' && a.life <= 0) this.leave(a);
         break;
+      case 'charge': {
+        const A = AGGRO[a.kind]!;
+        const p = this.g.player;
+        const inHouse = this.g.garden.isInsideHouse(player.x, player.z, p.pos.y);
+        if (a.t > CHARGE_MAX || p.dead || inHouse || this.g.state.phase === 'boss' || this.g.mode !== 'free') {
+          // gives up: back to the forest (the badger into its sett)
+          a.state = 'wander';
+          this.leave(a);
+          break;
+        }
+        const to = player.clone().sub(a.pos).setY(0);
+        if (a.t < 0.7) {
+          // wind-up: head down, facing her
+          a.yaw += Math.atan2(Math.sin(Math.atan2(to.x, to.z) - a.yaw), Math.cos(Math.atan2(to.x, to.z) - a.yaw)) * Math.min(1, dt * 8);
+          break;
+        }
+        a.biteCd = (a.biteCd ?? 0) - dt;
+        if ((a.biteCd ?? 0) > 0.7) {
+          // after a blow it backs off a little before going again
+          speed = K.walk * 1.4;
+          this.moveTo(a, to.clone().normalize().negate(), speed, dt);
+        } else if (dP > K.r + A.reach) {
+          speed = K.run * A.speed;
+          const way = route(a.pos, player, K.r + 0.4);
+          this.moveTo(a, way.clone().sub(a.pos).setY(0).normalize(), speed, dt);
+          if ((a.stuckT ?? 0) > 0.8) this.unstick(a);
+        } else if ((a.biteCd ?? 0) <= 0) {
+          const dmg = A.dmg[0] + Math.round(Math.random() * (A.dmg[1] - A.dmg[0]));
+          this.g.combat.hurt(dmg, a.pos.clone(), A.knock, true);
+          this.g.sfx(a.kind === 'badger' ? 'hit_cut' : 'hit_blunt', { volume: 0.9 });
+          a.biteCd = a.kind === 'badger' ? 1.2 : 1.8;
+        }
+        break;
+      }
       case 'idle':
         // graze / peck, then wander on (or leave)
         if (a.t > 2.5 + Math.random() * 3) {
@@ -960,7 +1036,7 @@ export class Wildlife {
     const s = Math.sin(a.anim);
     a.legs.forEach((l, i) => (l.rotation.x = a.state === 'dead' ? 0.4 : s * (i % 2 ? 1 : -1) * Math.min(0.9, speed * 0.25)));
     if (a.kind === 'hare') a.body.position.y = a.state !== 'dead' && speed > 0 ? Math.abs(s) * 0.12 * Math.min(1, speed / 3) : a.body.position.y;
-    a.head.rotation.x = wary ? -0.25 : a.state === 'idle' ? (a.kind === 'pheasant' ? 0.9 + Math.sin(a.t * 9) * 0.35 : 0.7) : 0;
+    a.head.rotation.x = a.state === 'charge' ? 0.5 : wary ? -0.25 : a.state === 'idle' ? (a.kind === 'pheasant' ? 0.9 + Math.sin(a.t * 9) * 0.35 : 0.7) : 0;
     for (const w of a.wings) w.rotation.z = Math.sin(a.t * 24) * 0.9 * (w.position.x > 0 ? 1 : -1);
     void run;
     // cartoon squash (shovel)

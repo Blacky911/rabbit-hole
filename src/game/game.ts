@@ -13,7 +13,7 @@ import { Player } from '../entities/player';
 import { Dialog, type Line } from '../ui/dialog';
 import { Hud } from '../ui/hud';
 import type { MapMarker } from '../ui/map';
-import { Garden } from '../world/garden';
+import { Garden, PROP_ZONES } from '../world/garden';
 import { blob, rng } from '../world/lowpoly';
 import { audio, type MusicTrack, type SfxName } from '../core/audio';
 import { Combat } from './combat';
@@ -35,9 +35,7 @@ import { RabbitInfo } from './rabbitInfo';
 import { Traps } from './traps';
 import { Wildlife } from './wildlife';
 import { saveKey, type GameMode } from './modes';
-import { Arena } from './arena';
 import { Farm } from './farm';
-import { Survival } from './survival';
 import { growBlock } from './pathing';
 import { Aiming } from './aim';
 import { qtyCancel, qtyOpen } from '../ui/qtyDialog';
@@ -87,7 +85,7 @@ export class Game {
   /** When set, the camera looks here instead of at the player (cutscenes). */
   camFocus: THREE.Vector3 | null = null;
   padNav: PadNav;
-  private fadeEl: HTMLDivElement;
+  readonly fadeEl: HTMLDivElement;
   hemi!: THREE.HemisphereLight;
   private timer = new THREE.Timer();
   private raycaster = new THREE.Raycaster();
@@ -97,14 +95,10 @@ export class Game {
   private stats = { moved: 0, mapOpened: false, picked: false, invOpened: false, crouched: false };
   private lastPos = new THREE.Vector3();
   paused = false;
-  /** tester build: a single feeding period (story) / every mutant unlocked (arena) */
+  /** tester build: a single feeding period (story) / raids every other night (free play) */
   tester = false;
-  /** mutant arena controller (arena mode only) */
-  arena: Arena | null = null;
-  /** free-play farm controller (free mode only) */
+  /** free-play farm controller (free mode only; Survival merged into it in round 20) */
   farm: Farm | null = null;
-  /** survival controller (survival mode only) */
-  survival: Survival | null = null;
 
   setTester(on: boolean): void {
     this.tester = on;
@@ -181,9 +175,7 @@ export class Game {
     this.aim = new Aiming(this, uiRoot);
     this.player.floorAt = (x, z, y) => this.garden.floorAt(x, z, y);
     this.hud.onMenu = () => this.toMainMenu();
-    if (mode === 'arena') this.arena = new Arena(this);
     if (mode === 'free') this.farm = new Farm(this);
-    if (mode === 'survival') this.survival = new Survival(this);
     events.on('inventoryChanged', () => {
       this.refreshObjective();
       if (this.state.phase === 'collect' && this.tutorial?.finished) this.save();
@@ -203,9 +195,8 @@ export class Game {
   }
 
   // ------------------------------------------------------------ save / load
-  /** the arena has nothing to resume (every fight starts fresh) */
   static hasSave(mode: GameMode = 'story'): boolean {
-    return mode !== 'arena' && !!localStorage.getItem(saveKey(mode));
+    return !!localStorage.getItem(saveKey(mode));
   }
 
   static clearSave(mode: GameMode = 'story'): void {
@@ -214,12 +205,11 @@ export class Game {
 
   /** back to the start screen (the story autosaves first) */
   toMainMenu(): void {
-    if (this.mode !== 'arena') this.save();
+    this.save();
     location.reload();
   }
 
   save(): boolean {
-    if (this.mode === 'arena') return false;
     const ph = this.state.phase;
     if (ph === 'boss' || ph === 'results' || ph === 'build' || ph === 'choose') return false;
     const d = {
@@ -245,7 +235,6 @@ export class Game {
       wild: this.wildlife.serialize(),
       traps: this.traps.serialize(),
       farm: this.farm?.serialize(),
-      survival: this.survival?.serialize(),
     };
     try {
       localStorage.setItem(saveKey(this.mode), JSON.stringify(d));
@@ -288,7 +277,6 @@ export class Game {
       this.wildlife.restore(d.wild);
       this.traps.restore(d.traps);
       if (this.farm && d.farm) this.farm.restore(d.farm);
-      if (this.survival && d.survival) this.survival.restore(d.survival);
       this.roof.syncFinds();
       this.player.pos.set(d.pos[0], 0, d.pos[1]);
       this.lastPos.copy(this.player.pos);
@@ -316,15 +304,9 @@ export class Game {
       },
       () => this.refreshObjective(),
     );
-    if (this.arena) {
-      this.tutorial.finished = true;
-      this.arena.begin();
-    } else if (this.farm && !this.loaded) {
+    if (this.farm && !this.loaded) {
       this.tutorial.finished = true;
       this.farm.begin();
-    } else if (this.survival && !this.loaded) {
-      this.tutorial.finished = true;
-      this.survival.begin();
     } else if (this.loaded) {
       this.tutorial.finished = true;
       if (this.state.phase !== 'evening') this.music('garden');
@@ -468,7 +450,7 @@ export class Game {
   private objTimer = 0;
   refreshObjective(): void {
     if (!this.hud) return;
-    const ro = this.arena?.objective() ?? this.farm?.objective() ?? this.survival?.objective() ?? this.finale?.objective() ?? this.research?.objective();
+    const ro = this.farm?.objective() ?? this.finale?.objective() ?? this.research?.objective();
     if (ro) {
       this.hud.setObjective(ro.title, ro.text, ro.list);
       return;
@@ -489,7 +471,7 @@ export class Game {
 
   private markers(): MapMarker[] {
     const m: MapMarker[] = [];
-    m.push(...this.research.markers(), ...this.finale.markers(), ...(this.farm?.markers() ?? []), ...(this.survival?.markers() ?? []));
+    m.push(...this.research.markers(), ...this.finale.markers(), ...(this.farm?.markers() ?? []));
     m.push({ x: this.max.pos.x, z: this.max.pos.z, k: 'max' });
     m.push(...this.wildlife.markers());
     if (this.state.phase !== 'boss') {
@@ -497,7 +479,7 @@ export class Game {
       if (this.gear.has('rod')) m.push({ x: P.x2 + 0.45, z: P.z, k: 'fish' }, { x: this.garden.bench.x, z: this.garden.bench.z, k: 'fish' });
       m.push({ x: this.garden.ladder.footX, z: this.garden.ladder.z, k: 'ladder' });
     }
-    if (this.state.phase === 'raise') for (const p of this.gear.scrapMarkers()) m.push({ x: p.x, z: p.z, k: 'junk' });
+    m.push({ x: PROP_ZONES.hole.x, z: PROP_ZONES.hole.z, k: 'junk' });
     if (this.state.phase === 'collect') {
       const inv = this.state.inventory;
       if (!inv.has(HUTCH_RECIPE))
@@ -507,7 +489,7 @@ export class Game {
     return m;
   }
 
-  /** hide the story's hutch materials (arena, farm – the farm keeps the hammer on the workbench) */
+  /** hide the story's hutch materials (farm – it keeps the hammer on the workbench) */
   hideStoryPickups(keepHammer = false): void {
     for (const p of this.pickups) {
       if (keepHammer && p.def.item === 'hammer') continue;
@@ -590,13 +572,10 @@ export class Game {
       this.hud.toggleWindow('inventory');
       if (this.hud.window === 'inventory') this.stats.invOpened = true;
     }
-    if (!this.arena && inp.wasPressed('KeyJ', true) && (this.hud.window === 'none' || this.hud.window === 'custom' || this.hud.window === 'phone')) {
+    if (inp.wasPressed('KeyJ', true) && (this.hud.window === 'none' || this.hud.window === 'custom' || this.hud.window === 'phone')) {
       if (this.hud.window === 'custom' || this.hud.window === 'phone') {
         if (this.hud.customClosable) this.hud.closeWindow();
       } else if (this.farm) this.farm.openPanel('book');
-      else if (this.survival) {
-        if (this.survival.state === 'day' && !this.survival.busy) this.survival.openPanel();
-      }
       else this.research.openLogbook();
     }
     const modal = (this.hud.window === 'custom' || this.hud.window === 'phone') && !this.hud.customClosable;
@@ -688,10 +667,8 @@ export class Game {
       this.achievements.update(dt);
       this.wildlife.update(dt);
       this.gear.smokehouse.update(dt);
-      this.arena?.update(dt, uiBlocking);
-      this.farm?.update(dt);
-      this.survival?.update(dt, uiBlocking);
-      if (!this.arena && !this.farm && !this.survival) this.checkPhaseEnd();
+      this.farm?.update(dt, uiBlocking);
+      if (!this.farm) this.checkPhaseEnd();
       // footsteps
       const sp = this.player.vel.length();
       if (sp > 1 && !this.player.dead) {

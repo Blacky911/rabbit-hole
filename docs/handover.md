@@ -1,4 +1,4 @@
-# Handover – Rabbit Hole (stav k 25. 12. 2026, v0.19.0 – opotřebení zbroje, munice vč. nabitých, fullscreen, přesouvání stacků)
+# Handover – Rabbit Hole (stav k 25. 12. 2026, v0.20.0 – díra se šrotem, opravy zbroje, sumky po zbraních, Volné hraní = farma + Přežití, Aréna zrušená)
 
 Dárková webová hra pro studentku zootechniky (bakalářka o jatečné výtěžnosti králíků). Three.js + TypeScript + Vite,
 vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnice i gamepad (hraje se i na ASUS ROG Ally).
@@ -32,8 +32,9 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
 - Headless běží pomalu (dt je omezeno na 0,05 s) – čekat přes `waitForFunction`/smyčky, ne pevné pauzy.
 - Regresní sada: `full`, `full` s TESTER=1, `finalday`, `elders` (občas flaky – zopakovat; totéž `padtest` a `full` při souběhu více testů – pouštět testy po jednom), `inv`, `save`, `r6`, `r7`, `r8`, `r8fetch`,
   `r8scene`, `r9`, `r9reload`, `r10env`, `r10hunt`, `r10mutants`, `r10specials`, `brood` pro všech 9 plemen, `node tools/padtest.mjs <url> <out>`,
-  `node tools/padarena.mjs <url> <out>` (aréna jen gamepadem), `MODE=survival survival` (Přežití: pravidla, krmení, opravy, 3 noci, útěk, zabití, reload, konec hry, smrt hladem), `node tools/padsurv.mjs <url> <out>` (Přežití gamepadem), `SIDE=<0-3> MODE=survival survdbg` (ladění cesty mutanta od plotu), `MODE=survival squash` (lopata), `MODE=survival crouch` (přikrčení, plachost zvěře, obcházení budov), `MODE=survival gear2` (moduly, váha, migrace, luk a šípy), `MODE=survival gearlook` (výbava na postavě), `FROM=x,z TO=x,z KIND=deer MODE=survival wilddbg` (trasa zvířete), `MODE=free farm` (farma: start, krmení, noci, vrh, křížení, odstav, prodej, rozbor, reload), `node tools/padfarm.mjs <url> <out>` (farma gamepadem), `MODE=arena arena` a `MODE=arena ARENA_ALL=1 arena` (aréna; `MODE=<režim>` v `shot.mjs` klikne na kartu režimu, `ARENA_ALL` zaškrtne testery).
+  `MODE=free crouch` (přikrčení, plachost zvěře, obcházení budov), `MODE=free gear2` (moduly, váha, migrace, luk a šípy), `MODE=free gearlook` (výbava na postavě), `FROM=x,z TO=x,z KIND=deer MODE=free wilddbg` (trasa zvířete), `MODE=free farm` (farma: start, krmení, noci, vrh, křížení, odstav, prodej, rozbor, reload), `node tools/padfarm.mjs <url> <out>` (farma gamepadem). `MODE=<režim>` v `shot.mjs` klikne na kartu režimu, `ARENA_ALL=1` zaškrtne „Verze pro testery“. Scénáře Arény a Přežití (arena, survival, survdbg, squash v Přežití, padarena, padsurv) jsou smazané s režimy.
 - `r16` (telefon, výběr plemene, inventář, úložiště, ryby, luk, zvěř – 30 kontrol OK/FAIL), `r16look` (podlaha domu, prut s navijákem).
+- v0.20.0: `r20story` (díra + kopání, skříň, provaz ze sena, opravy, sumky, legenda mapy), `MODE=free r20free` (+ `TESTER=1`: ukazatele, zbraně, kód trezoru, útočná zvěř, omdlení, nájezd: stopy, plot, králíkárna, noc, sežraný králík, zabití, ráno, odznaky), `r20dig` (snímky pózy kopání). V headless `r20free` jednou zůstal mutant v úvodní pozici (hra stála) – nepodařilo se zopakovat, při selhání pustit znovu.
 - v0.19.0: `r19` (13 bodů 4. kola: mapa, munice, koš, stav zbroje, tutoriál skok/přikrčení, nápověda nad zbraněmi, fullscreen, přesouvání, toulec, okno ložnice, box, váha).
 - v0.18.0: `r18wild` (nová zvěř), `r18content` (udírna, štípání, haraburdí, pasti), `r18gear` (rafinace, zbroj, batohy, váhy), `r18ui` (hlad, čas, koš, krev, mířidla, 3D inventář, podlahy, broky), `r18ui2` (zima, čas v inventáři, stacky, dělení stacků).
 - Paralelní práce (v0.18.0 osvědčené): fork v `isolation: worktree` na UI, hlavní vlákno na obsahu; fork servíruje build přes `python3 -m http.server 4174`, na konci merge do pracovní větve a plná regrese.
@@ -44,6 +45,10 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
   zvěř zmrazit (`W.frozen`), před střelbou vyprázdnit šípy (sdílený limit), mířit přes override `gm.aimTarget` na střed zvířete.
 
 ## Architektura (src/)
+- v0.20.0: díra `PROP_ZONES.hole` (layout), kopání v `nature.ts` (`startDig/updateDig/endDig`, `DIG_TIME` 10 s, póza `dig` v `player.ts`, lopata `place: 'dug'`), hromada haraburdí a `spawnScrap` smazané;
+  skříň `gear.wardrobeLeft` (5/den, `refillLine`), recept `hayrope`; opravy `gear.renderRepairs/repairCost/repairables` (karta `repair` na ponku); sumky `GEAR.ammoKind` (`pouch`=pistole, `pouch762`, `pouchshell`, `bigammo*`), `ammoCap` = základ + zásobník × moduly daného druhu (bez `ammoKind` = všem).
+  Režimy jen `story | free` (`modes.ts`), `arena.ts`/`survival.ts` smazané. Volné hraní: `game/raids.ts` (`Raids` uvnitř `Farm`: `morning(day)` hodí kostkou → `pending` + strana plotu, `repair('fence'|'hutch')`, `startNight` → `finale.spawnArenaMutant` + `noBrood`, ½ HP, `steer/onRaid/eat` přes `RaidHost.eatFrom`, `endNight` → `Farm.sleep(lines, during)`, `abort()` při omdlení, save `farm.raids`).
+  `Farm.knockOut()` (= `combat.onPlayerDeath` ve farmě, i během nájezdu), `Farm.sleep(extra, during)`. Zvěř: `AGGRO` + stav `charge` ve `wildlife.ts` (jen `mode === 'free'`), `combat.hurt(..., any=true)` mimo souboj; HP pruh ve farmě vždy vidět. Odznaky `legacy` (aréna/přežití skryté), nové `raidkill`, `raidsafe`.
 - v0.19.0: opotřebení – `Slot.dur` (0–1, chybí = nový) v `core/state.ts`, `gear.dur[slot]` pro oblečené kusy, `durable(id)` / `durMul()` v `gear.ts`
   (head/body/hands/legs s `armor`/`warm`), `gear.wearDown(dmg)` z `combat.hurt`, `applyStats()` škáluje armor/melee/crit, `vitals.insulation` teplo.
   Stav cestuje v `gear.change()` (inventář ↔ postava), `drop/dropAt` (zem), `openStore.move` (úložiště); `durBar/durTip` kreslí proužek.
@@ -74,22 +79,14 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
 - `main.ts` – úvodní menu (`ui/menu.ts`, výběr režimu) → `new Game(el, ui, name, mode)`, `game.load()` při „Pokračovat“, `game.start()`.
 - `game/modes.ts` – `GameMode`, karty režimů (`ready` = hratelný), `saveKey(mode)` (příběh dál `rh.save.v1`, ostatní `rh.save.<mode>.v1`),
   `MODE_KEY` = naposledy zvolený režim. `Game.hasSave(mode)/clearSave(mode)`, `game.mode`, `game.toMainMenu()` (pauza → 🏠 Hlavní menu = reload).
-- `game/arena.ts` – Aréna: `begin()` (skryje sběrné věci a zbraně v zahradě, `phase = 'boss'` → bez hladu/zimy/zvěře), okno nastavení,
-  `startFight()` (výbava → `gear.apply`, munice do `ammoCap`, `combat.armArena`, `finale.spawnArenaMutant`), časomíra v `update`,
-  `victory()/onDeath()` volané z `finale`, žebříček `rh.arena.best` (klíč `plemeno:obtížnost`), nastavení `rh.arena.prefs`.
-  Finále je pro to zobecněné: `fightBreed` (= `arenaBreed` nebo plemeno z výzkumu), `boost`, `clearFight()`, `startFight()` veřejné.
+- (`game/arena.ts` smazán v v0.20.0; `finale.spawnArenaMutant/arenaBreed/startFight/clearFight` dál slouží nájezdům.)
 - `game/farm.ts` – Volné hraní (farma): `begin()` (`hideStoryPickups(true)` = kladivo zůstává, `research.restore({built:true…})` = králíkárna stojí,
   `finale.placeTable()`, fáze `choose` → okno startovního plemene → `raise`), `boxes[6]` (`FarmRabbit`: jednotlivec nebo skupina mladých `sex:'mix'`,
   `preg`, `litter`, `sire`), `advance()` = noc = `PERIOD` 14 dní (růst `weightAt` = křivka studie → dospělá hmotnost, březost 31 d, vrh `FARM[b].litter`,
   odstav `WEAN` 30 d), okno králíkárny `openPanel('boxes'|'shop'|'book')` (J = kniha chovu), porážkový stůl `process()`, spánek `sleep()`,
   save `d.farm`. Krmení v „dávkách“ (1 kus krmiva × `FEEDS.equiv`), potřeba `need()`. Odhady pro farmu (dospělá hmotnost, vrh, cena) v `FARM`.
   Výzkum na ni reaguje: boxy výzkumu jen s `raising`, `research.spawnSessionFood()` veřejné, `FEED_SPOTS` export, seno z balíků i na farmě.
-- `game/survival.ts` – Přežití: `begin()` (králíkárna postavená, 6 králíků `boxes`, náhodný kód trezoru, `vitals.floor = 0`), stav `day/night/dawn/over`,
-  `startNight()` (ve 20:00 `env.late` nebo z postele; `finale.spawnArenaMutant` za plotem + `finale.spawnExtra` od 4. noci, `boss.roam` = smí být mimo plot),
-  `steer()` = cíl AI každého mutanta přes `Boss.raid` (plot zvenku → průnik `teleport` dovnitř → králíkárna, když je hráčka > 7 m; po zásahu z ≤ 25 m jde po ní;
-  obcházení budov přes rohy `route()`), `onRaid()` hryže plot/králíkárnu (`GNAW`), `eat()` = sežraný králík, `endNight('dawn'|'fled'|'killed')` → `morning()`
-  (hlad králíků, balíček munice, nový králík každé 3 noci, nové místo na plotě `side`), `gameOver()` + žebříček `rh.survival.best`, save `d.survival`.
-  `Colliders.resolve(..., limit=false)` pro mutanty mimo plot.
+- (`game/survival.ts` smazán v v0.20.0 – noční nájezd žije v `game/raids.ts`, viz výše; `Colliders.resolve(..., limit=false)` pro mutanty mimo plot.)
 - `game/pathing.ts` – obcházení budov přes rohy (`route`, `BLOCKS` = dům vč. žebříku přes `growBlock`, kůlna, stodola, skleník) pro mutanty v Přežití i zvěř.
 - Přikrčení (v0.14.1): `player.crouched` (Ctrl/C přepíná, gamepad RS = akce `Crouch`, mezerník postaví), rychlost ×0,45, bez sprintu, póza aditivně v `applyAct`.
   Zvěř (`wildlife.ts`): dosah všimnutí ×0,3 při přikrčení, `alert` 1,6 s (zvedne hlavu) před útěkem, tichý zásah ×2, `stuckT` → `unstick()`, klouže po zdi domu.
@@ -128,7 +125,7 @@ vše procedurální (modely, zvuky, hudba), CZ + EN, ovládání myš/klávesnic
 Pravidla, která se osvědčila: pózy smí měnit jen transformace, které se každý snímek resetují; vše nové musí jít ovládat i gamepadem;
 UI texty vždy přes `L('cz', 'en')`; každá nová věc v uloženém stavu musí mít zpětnou kompatibilitu se staršími savy.
 
-## Další práce: herní režimy (každý v samostatném vlákně)
+## Herní režimy – historie (od v0.20.0 jen Výzkum + Volné hraní; Aréna zrušená, Přežití sloučené do Volného hraní)
 Zkouškové bylo zrušeno. Pořadí: **Aréna → Volné hraní → Přežití** (všechny tři hotové, v0.14.0). Společný základ (hotový od v0.12.0 – pro nový režim stačí
 v `modes.ts` přepnout `ready: true`, v `Game` větvit podle `this.mode` jako u `arena`):
 výběr režimu v úvodním menu (`ui/menu.ts` → `main.ts`), `Game.mode: 'story' | 'arena' | 'free' | 'survival'`, ukládání podle režimu
@@ -165,16 +162,13 @@ výzkumné jsou vypnuté, když `research.raising` chybí) a jak udělat vlastn�
 ## Odložené drobnosti
 Uživatel má další připomínky (pošle v novém vlákně) – zpracovat jako běžný číslovaný seznam.
 
-Otevřené otázky z v0.19.0 (čekají na odpověď uživatele, nic neimplementovat bez dohody):
-- Oprava opotřebeného oblečení/zbroje zatím neexistuje (stav jen klesá) – chce ji? (např. recept v dílně / šicí sada).
-- Sumka na munici je jedna obecná (+1 zásobník pro všechny druhy). Uživatel psal „sumky na samopal/pistoli/broky“ – možná chtěl samostatné.
-- Fullscreen: Esc v Chrome/Edge zůstává hře (Keyboard Lock), ven = podržet Esc nebo F; ve Firefoxu Esc ukončí fullscreen + pauza. Návrh – potvrdit.
-- Aréna záměrně dál dává plnou zbraň + plnou kapsu (limit munice se tam neuplatňuje).
-- Text tlačítka v boxu zkrácen na „Vyčistit box“ (místo „Vyčistit a podestlat“).
-- Poslední plná regrese (v0.19.0) prošla: r19, r18ui, r18ui2, r16, r17a, r18gear, r18content, r18wild, inv, save, r6, r7, finalday,
-  full (+TESTER), survival, gear2, farm, arena, padtest, padsurv.
+Rozhodnutí v0.20.0: opravy zbroje na ponku za ½ receptu; sumky samostatně po zbraních; Aréna zrušená; Přežití sloučené do Volného hraní
+(nájezdy z lesa místo mutace králíků v boxech – uživatel vybral variantu A); omdlení = ráno v posteli −20 % peněz; díra jen šrot, bez limitu;
+provaz se vyrábí ze sena (balík dává jen seno); skříň 5 hadrů denně.
+Stále otevřené (z v0.19.0, bez odpovědi): fullscreen přes Keyboard Lock (Esc zůstává hře) – návrh; text „Vyčistit box“.
 
 ## Historie posledních verzí
+- v0.20.0 (25. 12.): 5. kolo – díra se šrotem, provaz ze sena, skříň s hadry, opravy, sumky po zbraních; Aréna pryč, Volné hraní = farma + Přežití (útočná zvěř, noční nájezdy, omdlení).
 - v0.19.0 (25. 12.): 4. kolo z Výzkumu (13 bodů) – viz `docs/roadmap.md`.
 - v0.18.0 (24. 12.): 3. kolo z Výzkumu (19 bodů + doplňky) – viz `docs/roadmap.md`.
 - v0.18.1–0.18.2 (24. 12.): balanc zvěře – divočák váha 10, šero do 9:30 / od 16:30; jelen váha 7, šero do 9:00 / od 17:00 (za šera ~5–7 % příchodů každý).

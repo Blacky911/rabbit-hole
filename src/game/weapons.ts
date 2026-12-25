@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { L } from '../core/L';
 import { box, cone, cyl, group } from '../world/lowpoly';
 import type { SwingStyle } from '../entities/player';
-import { HOUSE_SPOTS, LAYOUT } from '../world/garden';
+import { HOUSE_SPOTS, LAYOUT, PROP_ZONES } from '../world/garden';
 
 export type WoundType =
   | 'bruise'
@@ -182,7 +182,7 @@ export function weaponModel(id: WeaponId): THREE.Group {
 /** How a weapon is displayed in the world:
  *  ground – lying flat; lean – standing against a wall (top tilted towards local +Z, i.e. `rot` faces the wall);
  *  surface – lying on a bench/dresser at `y`; stuck – axe chopped into the block; crate – inside the ammo crate. */
-export type WeaponPlacement = 'ground' | 'lean' | 'surface' | 'stuck' | 'crate';
+export type WeaponPlacement = 'ground' | 'lean' | 'surface' | 'stuck' | 'crate' | 'dug';
 
 const SHED = LAYOUT.shed;
 const BARN = LAYOUT.barn;
@@ -196,8 +196,8 @@ export const CRATE = { x: BARN.x + BARN.w / 2 - 0.65, z: BARN.z + 3.0, w: 0.55, 
 export const WEAPON_SPOTS: { id: WeaponId; x: number; z: number; rot: number; y?: number; place?: WeaponPlacement; hidden?: 'drawer' | 'safe' | 'crate' }[] = [
   { id: 'stick', x: 3.5, z: -1.5, rot: 0.4 },
   { id: 'rake', x: LAYOUT.beds.x - LAYOUT.beds.w / 2 - 1.2, z: LAYOUT.beds.z + 1.5, rot: 1.2 },
-  // leaning on the outside of the shed's sunny south wall (seen from the garden)
-  { id: 'shovel', x: SHED.x - 0.8, z: SHED.z + SHED.d / 2 + 0.13, rot: Math.PI, place: 'lean' },
+  // stuck in the dirt at the junk hole in the north-west corner (round 20)
+  { id: 'shovel', x: PROP_ZONES.hole.x + 1.25, z: PROP_ZONES.hole.z + 0.3, rot: -0.4, place: 'dug' },
   { id: 'pitchfork', x: LAYOUT.compost.x - 2.5, z: LAYOUT.compost.z + 1.8, rot: 2.6 },
   { id: 'knife', x: HOUSE.x - 5.0, z: HOUSE.z - 1.5, rot: 0.8, y: 0.82 }, // on the dining table
   { id: 'shears', x: LAYOUT.greenhouse.x - LAYOUT.greenhouse.w / 2 + 1.0, z: LAYOUT.greenhouse.z + 0.1, rot: 1.9 }, // inside the greenhouse, in the aisle

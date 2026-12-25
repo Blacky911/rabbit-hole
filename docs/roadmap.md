@@ -195,3 +195,17 @@ Zkouškové zrušeno (21. 12.).
 - [x] 11 Okno v ložnici je vycentrované nad postelí.
 - [x] 12 Okno boxu králíka: pevná šířka, tlačítka v pevné mřížce (krmivo 3 sloupce, akce 4), dva řádky (název / spotřeba) – nic se nezalamuje.
 - [x] 13 Digitální váha: pevná šířka okna (400 px) bez ohledu na počet číslic.
+
+### v0.20.0 – 5. kolo: Výzkum + sloučení režimů (25. 12.)
+Výzkum:
+- [x] 1 Díra se šrotem v severozápadním rohu (−26, −36,5; 11,5 m od smrčků), lopata zapíchnutá vedle (od kůlny pryč). Akce „Kopat“ = animace kopání ~10 s (ukazatel postupu, hroudy hlíny), 1–3 šroty, bez denního limitu; odejít = přerušit bez odměny. Hromada haraburdí za stodolou zrušená, rybník už nedává šrot (víc provazů a hadrů).
+- [x] 2 Provaz ze sena na ponku (karta Materiál, 3 seno = 1 provaz; balík dál dává jen seno). Skříň v ložnici: „probrat staré oblečení“ = 1 hadr, 5× denně. Rozházené haraburdí po zahradě zrušené (mapa: „Díra se šrotem“).
+- [x] 3 Oprava zbroje a oblečení na ponku (karta Opravy): kusy pod 90 % na sobě i v batohu, cena = polovina materiálu z receptu (nahoru), zpět na 100 %.
+- [x] 4 Samostatné sumky: na pistoli (+17), na samopal (+30), na broky (+4) a velké varianty (+2 zásobníky / +8 broků); lovecký pás dál +1 ke všemu. Stará „sumka na náboje“ = sumka na pistoli (savy beze změny).
+Režimy:
+- [x] Aréna mutantů zrušená (z menu i kódu; její odznaky skryté, pokud nejsou získané).
+- [x] Přežití sloučené do Volného hraní (farma zůstává celá): zbraně po zahradě, náhodný kód trezoru v úkolech, HP / sytost / teplo vždy na obrazovce.
+- [x] Útočná zvěř (jen Volné hraní): divočák zaútočí, když se k němu přiblížíš vestoje na 6 m (15–20), jezevec kousne do 3 m (6–8), jelen jen zraněný (18–22); zraněné zvíře útočí, pod 35 % HP utíká; přikrčená se proplížíš.
+- [x] Noční nájezdy (z Přežití): od 3. dne s šancí 25 % ráno stopy drápů na jednom plotě → zpevnit plot (prkno +25 % / polínko +12 % + kladivo), opravit králíkárnu (zezadu); večer nebo z postele noc: mutant náhodného plemene s polovičními HP, bez dělení na potomstvo, prohryže plot a pak králíkárnu (sežere králíka / mládě), noc 2 min; zabitý = odměna 400 Kč; nikdy dvě noci po sobě. Testeři: od 2. dne každou druhou noc, noc 45 s.
+- [x] HP na 0 (zvíře, mutant) = omdlí → ráno v posteli, −20 % peněz, polovina HP.
+- [x] Nové odznaky: Lovkyně mutantů (zabít nájezdníka), Ochránkyně (nájezd bez ztráty).

@@ -43,7 +43,7 @@ export class Boss {
   pos = new THREE.Vector3();
   yaw = 0;
   hp: number;
-  readonly maxHp: number;
+  maxHp: number;
   state: BossState = 'intro';
   private t = 0;
   private biteCd = 0;

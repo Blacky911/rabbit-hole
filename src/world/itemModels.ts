@@ -491,7 +491,13 @@ export function itemModel(id: string): THREE.Object3D {
     case 'bigpouch':
       return group(box(0.26, 0.2, 0.1, '#8a6a46', { y: 0.1 }), box(0.265, 0.07, 0.105, '#6e4628', { y: 0.18 }), ...[-0.07, 0.07].map((x) => box(0.03, 0.03, 0.01, '#c9a227', { x, y: 0.15, z: 0.055 })));
     case 'pouch':
-      return group(box(0.2, 0.16, 0.08, '#7a5a3a', { y: 0.08 }), box(0.21, 0.06, 0.085, '#5a3a1e', { y: 0.15, z: 0.005 }), box(0.03, 0.03, 0.01, '#c9a227', { y: 0.12, z: 0.045 }));
+    case 'pouch762':
+    case 'pouchshell': {
+      // one per gun (round 20): brown = pistol, olive = rifle, red-brown = shells; a cartridge tip shows the kind
+      const c = id === 'pouch762' ? ['#5a6a3a', '#3e4a26'] : id === 'pouchshell' ? ['#7a3a2e', '#552520'] : ['#7a5a3a', '#5a3a1e'];
+      const tip = id === 'pouchshell' ? cyl(0.022, 0.022, 0.05, '#c23b2f', 8, { y: 0.2 }) : id === 'pouch762' ? cyl(0.01, 0.008, 0.08, '#c9a227', 6, { y: 0.21 }) : cyl(0.011, 0.011, 0.04, '#c9a227', 6, { y: 0.19 });
+      return group(box(0.2, 0.16, 0.08, c[0], { y: 0.08 }), box(0.21, 0.06, 0.085, c[1], { y: 0.15, z: 0.005 }), box(0.03, 0.03, 0.01, '#c9a227', { y: 0.12, z: 0.045 }), tip);
+    }
     case 'bandolier':
       return group(torus(0.22, 0.025, '#5a3d27', { y: 0.02, rx: Math.PI / 2 }), ...Array.from({ length: 9 }, (_, k) => cyl(0.018, 0.018, 0.07, '#c23b2f', 6, { x: Math.cos(k * 0.35 - 1.4) * 0.22, y: 0.04, z: Math.sin(k * 0.35 - 1.4) * 0.22 })));
     case 'harestew':
@@ -624,7 +630,12 @@ export function itemModel(id: string): THREE.Object3D {
     case 'boarpack':
       return group(box(0.28, 0.22, 0.12, '#3d3229', { y: 0.11 }), box(0.285, 0.06, 0.125, '#8a9096', { y: 0.19 }), box(0.03, 0.03, 0.01, '#d9a62c', { y: 0.15, z: 0.065 }));
     case 'bigammo':
-      return group(box(0.22, 0.14, 0.08, '#5a3d27', { y: 0.07 }), box(0.225, 0.04, 0.085, '#8a9096', { y: 0.13 }), ...[-0.06, 0, 0.06].map((x) => cyl(0.012, 0.012, 0.05, '#c23b2f', 6, { x, y: 0.17 })));
+    case 'bigammo762':
+    case 'bigammoshell': {
+      const c = id === 'bigammo762' ? '#4a5530' : id === 'bigammoshell' ? '#6a2e26' : '#5a3d27';
+      const tc = id === 'bigammoshell' ? '#c23b2f' : '#c9a227';
+      return group(box(0.22, 0.14, 0.08, c, { y: 0.07 }), box(0.225, 0.04, 0.085, '#8a9096', { y: 0.13 }), ...[-0.06, 0, 0.06].map((x) => cyl(0.012, 0.012, 0.05, tc, 6, { x, y: 0.17 })));
+    }
     case 'stagbelt':
       return group(torus(0.2, 0.02, '#7a4a2e', { y: 0.02, rx: Math.PI / 2 }), box(0.06, 0.04, 0.025, '#d9c9a8', { z: 0.2, y: 0.02 }));
     case 'badgerlegbag':

@@ -1,8 +1,8 @@
 // close-ups of the worn carrying gear (pack modules incl. a quiver, belt modules, thigh bag)
 export default async function (page, out) {
   const g = (fn, arg) => page.evaluate(fn, arg);
-  await page.waitForFunction(() => window.__game?.survival && document.querySelector('.window.surv'));
-  await page.locator('.surv button', { hasText: 'Začít' }).click();
+  await page.waitForFunction(() => window.__game?.farm && document.querySelector('.window.farmstart'));
+  await page.locator('.farmstart button.primary', { hasText: 'Začít s plemenem' }).click();
   for (let i = 0; i < 30; i++) { await g(() => { window.__game.dialog.advance(); window.__game.dialog.advance(); }); await page.waitForTimeout(150); }
   await g(() => {
     const gm = window.__game;

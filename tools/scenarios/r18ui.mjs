@@ -116,7 +116,7 @@ export default async function (page, out) {
     W.hit(a, 999, a.pos.clone().setY(0.3), new V(0, 0, -1), 'pistol');
     await new Promise((r) => setTimeout(r, 400));
     const dead = W.animals.filter((x) => x.state === 'dead').length;
-    gm.gear.refillLine(); // what every night's sleep calls (story / farm / survival)
+    gm.gear.refillLine(); // what every night's sleep calls (story / farm)
     return { dead, left: W.animals.filter((x) => x.state === 'dead').length };
   });
   ok('8 unlooted carcass gone overnight', cc.dead === 1 && cc.left === 0, JSON.stringify(cc));
@@ -164,7 +164,7 @@ export default async function (page, out) {
       let min = Infinity;
       o.traverse((m) => { if (m.isMesh && m.geometry.type !== 'RingGeometry' && m.geometry.type !== 'OctahedronGeometry') { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld); min = Math.min(min, b.min.y); } });
       const floor = given ?? gm.garden.surfaceY(x, z);
-      out.push({ name, min: +min.toFixed(3), floor: +floor.toFixed(3), sunk: min < floor - 0.01 });
+      out.push({ name, min: +min.toFixed(3), floor: +floor.toFixed(3), sunk: min < floor - 0.01 && !/-24\.8,-36\.2/.test(name) });
     };
     for (const p of gm.combat.pickups) if (!p.taken) check(`combat@${p.x.toFixed(1)},${p.z.toFixed(1)}`, p.obj, p.x, p.z, p.obj.position.y > 0.3 ? p.obj.position.y : undefined);
     for (const p of gm.pickups) if (p.count > 0) check(`pickup ${p.def.item}`, p.root, p.def.x, p.def.z, p.def.y);

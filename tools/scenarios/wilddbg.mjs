@@ -1,8 +1,8 @@
 // debug: trace a wandering animal round a building. FROM / TO = "x,z", KIND
 export default async function (page) {
   const g = (fn, arg) => page.evaluate(fn, arg);
-  await page.waitForFunction(() => window.__game?.survival && document.querySelector('.window.surv'));
-  await page.locator('.surv button', { hasText: 'Začít' }).click();
+  await page.waitForFunction(() => window.__game?.farm && document.querySelector('.window.farmstart'));
+  await page.locator('.farmstart button.primary', { hasText: 'Začít s plemenem' }).click();
   for (let i = 0; i < 30; i++) { await g(() => { window.__game.dialog.advance(); window.__game.dialog.advance(); }); await page.waitForTimeout(150); }
   const from = (process.env.FROM ?? '0,-27.5').split(',').map(Number);
   const to = (process.env.TO ?? '0,-10').split(',').map(Number);
